@@ -15,7 +15,7 @@ use super::{ConfigReloader, ReloadTriggers};
 /// Spawns the background tasks for the requested triggers, returning their handles so the
 /// caller can abort them on shutdown. Unsupported requests (SIGHUP off-Unix, watching
 /// without the `watch` feature) are logged and skipped.
-pub(crate) fn spawn_reload_triggers(
+pub fn spawn_reload_triggers(
     reloader: ConfigReloader,
     triggers: ReloadTriggers,
 ) -> Vec<JoinHandle<()>> {

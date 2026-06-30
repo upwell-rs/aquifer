@@ -6,8 +6,10 @@
 //! property path — the same type may appear at several paths — with a type-only
 //! shorthand that resolves only when exactly one binding of that type exists.
 
+mod dirs;
 mod reload;
 mod source;
+mod store;
 mod trigger;
 
 use std::path::PathBuf;
@@ -15,17 +17,25 @@ use std::sync::Arc;
 
 use serde::de::DeserializeOwned;
 
-use crate::descriptors::{BoxedComponent, Injectable, Live, LiveRef, TypeDescriptor};
+use overseerd_core::TypeDescriptor;
+use overseerd_di::{BoxedComponent, Injectable, Live, LiveRef};
 
+pub use dirs::DirectoriesResolver;
 use reload::ConfigSlot;
 pub use reload::{
     CONFIG_RELOADER_ID, CONFIG_RELOADER_NAME, ChangedBinding, ComponentHookReport, ConfigReload,
     ConfigReloadError, ConfigReloadReport, ConfigReloader, HookOutcome, ReloadProposal,
     ReloadableConfig,
 };
-pub(crate) use trigger::spawn_reload_triggers;
+pub use store::{ConfigStore, ContainerConfigExt};
+pub use trigger::spawn_reload_triggers;
 
-pub use overseerd_config::{DefaultSpec, EnumTag};
+use crate::DefaultSpec;
+
+/// Link-time registry of every auto-registered config binding (a `#[config(path = "..")]`
+/// type), collected by [`ConfigManager::auto_discover`].
+#[linkme::distributed_slice]
+pub static CONFIG_BINDINGS: [ConfigBindingDescriptor];
 
 /// Runtime, object-safe access to a config type's [`DefaultSpec`].
 ///
@@ -62,7 +72,7 @@ pub enum ConfigError {
     Parse {
         path: PathBuf,
         #[source]
-        source: overseerd_config::ConfigError,
+        source: crate::TemplateError,
     },
 
     #[error("no configuration found at path '{path}'")]
@@ -72,7 +82,7 @@ pub enum ConfigError {
     Substitution {
         path: String,
         #[source]
-        source: overseerd_config::ConfigError,
+        source: crate::TemplateError,
     },
 }
 
@@ -199,7 +209,7 @@ pub trait ConfigProperties: DeserializeOwned + Send + Sync + 'static + Sized {
     /// The type's `#[default = ".."]` field defaults, emitted by the `#[config]` macro as a
     /// compile-time constant.
     ///
-    /// Defaults to [`DefaultSpec::None`](overseerd_config::DefaultSpec::None) — no fields
+    /// Defaults to [`DefaultSpec::None`](crate::DefaultSpec::None) — no fields
     /// carry a default. The values are template strings merged *under* the config so they
     /// resolve through the normal `${...}` pipeline (see
     /// [`ConfigManager::get_config`](crate::ConfigManager::get_config)). For runtime access
@@ -268,9 +278,9 @@ impl std::fmt::Debug for ConfigBinding {
 /// The link-time form of a [`ConfigBinding`]: a config type with a fixed property
 /// path, registered by `#[config(path = "..")]` so it is picked up by
 /// [`ConfigManager::auto_discover`]. The same type may still be bound at extra paths
-/// explicitly via [`ConfigManager::with_config`] / [`DaemonBuilder::config`](crate::DaemonBuilder::config).
+/// explicitly via [`ConfigManager::with_config`].
 /// It is also exposed on the type itself as
-/// [`Descriptor<ConfigBindingDescriptor>`](crate::Descriptor).
+/// `Descriptor<ConfigBindingDescriptor>`.
 pub struct ConfigBindingDescriptor {
     pub ty: TypeDescriptor,
     pub path: &'static str,

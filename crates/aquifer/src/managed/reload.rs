@@ -6,7 +6,7 @@
 //! re-deserialized into a proposed value first, the affected `#[hook(ConfigReload)]`
 //! hooks run against those proposals and may **abort** the reload, and only if every
 //! hook accepts are the new values committed into their shared
-//! [`Live`](crate::descriptors::Live) slots. On any failure nothing is published.
+//! `Live` slots. On any failure nothing is published.
 
 use std::any::{Any, TypeId};
 use std::collections::{HashMap, HashSet};
@@ -14,12 +14,11 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use overseerd_config::ConfigValue;
+use overseerd_core::{Cardinality, DependencyDescriptor, TypeDescriptor};
+use overseerd_di::{BoxedComponent, Injectable};
+use overseerd_hooks::{HookKind, HookManager, HookParam};
 
-use crate::descriptors::{
-    BoxedComponent, Cardinality, DependencyDescriptor, Injectable, TypeDescriptor,
-};
-use crate::hooks::{HookKind, HookManager, HookParam};
+use crate::ConfigValue;
 
 use super::{Cfg, CfgNext, ConfigError, ConfigManager, ConfigProperties};
 
@@ -107,9 +106,9 @@ impl<T: ConfigProperties> HookParam<ConfigReload> for CfgNext<T> {
         }
     }
 
-    fn extract(cx: &ReloadProposal, path: Option<&'static str>) -> crate::Result<Self> {
+    fn extract(cx: &ReloadProposal, path: Option<&'static str>) -> overseerd_hooks::Result<Self> {
         cx.next::<T>(path)
-            .ok_or(crate::Error::MissingComponent(T::NAME))
+            .ok_or(overseerd_hooks::Error::MissingParam(T::NAME))
     }
 }
 
@@ -136,7 +135,7 @@ pub enum ConfigReloadError {
     Hook {
         component: &'static str,
         #[source]
-        source: Box<crate::Error>,
+        source: Box<overseerd_hooks::Error>,
     },
 }
 
@@ -291,7 +290,7 @@ struct ReloaderInner {
 impl ConfigReloader {
     /// Builds a reloader over the manager, the reloadable slots of every bound config
     /// (sharing their live cells), and the hook manager that fires reload hooks.
-    pub(crate) fn new(
+    pub fn new(
         manager: ConfigManager,
         slots: Vec<Box<dyn ReloadableConfig>>,
         hooks: HookManager,
@@ -484,7 +483,7 @@ fn bindings_by_type_index(manager: &ConfigManager) -> HashMap<TypeId, Vec<String
 /// Whether a hook targets a changed path: any of its `CfgNext<T>` params resolves (by
 /// `#[config("path")]` qualifier, or its type's sole binding) to a path that changed.
 fn hook_targets_changed(
-    hook: &crate::hooks::HookDescriptor,
+    hook: &overseerd_hooks::HookDescriptor,
     changed_paths: &HashSet<String>,
     bindings_by_type: &HashMap<TypeId, Vec<String>>,
 ) -> bool {
@@ -510,7 +509,7 @@ pub const CONFIG_RELOADER_ID: &str = "overseerd:config-reloader";
 /// The display name of the seeded [`ConfigReloader`] singleton.
 pub const CONFIG_RELOADER_NAME: &str = "ConfigReloader";
 
-impl crate::descriptors::Component for ConfigReloader {
+impl overseerd_di::Component for ConfigReloader {
     const ID: &'static str = CONFIG_RELOADER_ID;
     const NAME: &'static str = CONFIG_RELOADER_NAME;
     type Handle = ConfigReloader;
@@ -535,4 +534,4 @@ impl Injectable for ConfigReloader {
 
 /// Under `di-check`, the reloader is framework-seeded, so it is always provided.
 #[cfg(feature = "di-check")]
-impl crate::descriptors::Provide<ConfigReloader> for crate::descriptors::Wiring {}
+impl overseerd_di::Provide<ConfigReloader> for overseerd_di::Wiring {}

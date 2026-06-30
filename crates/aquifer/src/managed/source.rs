@@ -2,20 +2,19 @@ use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use overseerd_config::{ConfigValue, Resolver, ResolverChain, from_value_in};
+use overseerd_dirs::DirectoriesManager;
 use serde::de::DeserializeOwned;
 use tracing::{debug, info, instrument, trace};
 
-use crate::descriptors::CONFIG_BINDINGS;
-use crate::dirs::{Config, Dir, DirectoriesManager};
+use crate::{ConfigValue, Resolver, ResolverChain, from_value_in};
 
-use super::{ConfigBinding, ConfigError, ConfigProperties};
+use super::{CONFIG_BINDINGS, ConfigBinding, ConfigError, ConfigProperties, DirectoriesResolver};
 
 /// A parser from source text to the normalized config tree.
-type Parser = fn(&str) -> Result<ConfigValue, overseerd_config::ConfigError>;
+type Parser = fn(&str) -> Result<ConfigValue, crate::TemplateError>;
 
 /// Which automatic reload triggers a [`ConfigManager`] requests, beyond the always-available
-/// manual [`ConfigReloader::reload`](crate::config::ConfigReloader::reload). The daemon reads
+/// manual [`ConfigReloader::reload`](super::ConfigReloader::reload). The daemon reads
 /// these at `serve`/`run` and spawns the matching background tasks.
 #[derive(Clone, Copy, Debug)]
 pub struct ReloadTriggers {
@@ -65,7 +64,7 @@ impl Format for Toml {
     const ID: FormatId = FormatId::Toml;
 
     fn parsers() -> Vec<(&'static str, Parser)> {
-        vec![("toml", overseerd_config::format::toml::from_str)]
+        vec![("toml", crate::format::toml::from_str)]
     }
 }
 
@@ -79,8 +78,8 @@ impl Format for Yaml {
 
     fn parsers() -> Vec<(&'static str, Parser)> {
         vec![
-            ("yaml", overseerd_config::format::yaml::from_str),
-            ("yml", overseerd_config::format::yaml::from_str),
+            ("yaml", crate::format::yaml::from_str),
+            ("yml", crate::format::yaml::from_str),
         ]
     }
 }
@@ -94,12 +93,12 @@ impl Format for Dynamic {
     fn parsers() -> Vec<(&'static str, Parser)> {
         #[allow(unused_mut)]
         let mut parsers: Vec<(&'static str, Parser)> =
-            vec![("toml", overseerd_config::format::toml::from_str)];
+            vec![("toml", crate::format::toml::from_str)];
 
         #[cfg(feature = "yaml")]
         {
-            parsers.push(("yaml", overseerd_config::format::yaml::from_str));
-            parsers.push(("yml", overseerd_config::format::yaml::from_str));
+            parsers.push(("yaml", crate::format::yaml::from_str));
+            parsers.push(("yml", crate::format::yaml::from_str));
         }
 
         parsers
@@ -109,8 +108,7 @@ impl Format for Dynamic {
 /// The merged configuration tree, owning the format it was read in.
 ///
 /// Built by the application (typically in `main`) so values can configure the
-/// transport *before* the daemon exists, then handed to
-/// [`DaemonBuilder::config_source`](crate::DaemonBuilder::config_source) to seed the
+/// transport *before* the daemon exists, then handed to the daemon builder to seed the
 /// dependency-injection bindings. The `Format` type optimizes *what gets loaded*; it
 /// is irrelevant once the tree is parsed, so the DI path uses the format-erased
 /// [`ConfigManager<Dynamic>`]. The original format is retained as runtime data
@@ -155,15 +153,16 @@ impl<F: Format> ConfigManager<F> {
         Ok(Self::wrap(root, Vec::new()))
     }
 
-    /// Discovers and deep-merges config from the directory `dir` (typically a
-    /// `Dir<Config>` from the [`DirectoriesManager`](crate::dirs::DirectoriesManager)).
+    /// Discovers and deep-merges config from the directory `dir` (typically the config
+    /// directory from a `DirectoriesManager`).
     ///
-    /// The base `application.<ext>` underlies the per-profile overlays
+    /// Takes a plain [`Path`] rather than a `Dir<Config>`, so config need not name the
+    /// directory kind types. The base `application.<ext>` underlies the per-profile overlays
     /// `application-<profile>.<ext>`, each overriding the previous. Profiles come from
     /// `OVERSEERD_PROFILES` (comma-separated) first, then `profiles`. A missing file is
     /// skipped; a malformed one is an error.
-    #[instrument(target = "overseerd::config", level = "debug", skip(dir, profiles), fields(dir = %dir.path().display()))]
-    pub fn load_in(dir: &Dir<Config>, profiles: &[String]) -> Result<Self, ConfigError> {
+    #[instrument(target = "overseerd::config", level = "debug", skip(dir, profiles), fields(dir = %dir.display()))]
+    pub fn load_in(dir: &Path, profiles: &[String]) -> Result<Self, ConfigError> {
         let parsers = F::parsers();
         let active = resolve_profiles(profiles);
 
@@ -172,12 +171,12 @@ impl<F: Format> ConfigManager<F> {
 
         debug!(target: "overseerd::config", profiles = ?active, "loading config");
 
-        merge_stem(&mut root, dir.path(), "application", &parsers, &mut sources)?;
+        merge_stem(&mut root, dir, "application", &parsers, &mut sources)?;
 
         for profile in &active {
             let stem = format!("application-{profile}");
 
-            merge_stem(&mut root, dir.path(), &stem, &parsers, &mut sources)?;
+            merge_stem(&mut root, dir, &stem, &parsers, &mut sources)?;
         }
 
         info!(target: "overseerd::config", sources = sources.len(), profiles = active.len(), "config loaded");
@@ -190,7 +189,7 @@ impl<F: Format> ConfigManager<F> {
     /// and friends.
     ///
     /// The one-call equivalent of
-    /// [`load_in`](Self::load_in)`(&directories.dir::<Config>(), profiles)` followed by
+    /// [`load_in`](Self::load_in)`(&directories.config_path(), profiles)` followed by
     /// [`with_directories`](Self::with_directories)`(directories)`. Prefer this over
     /// `load_in` whenever a [`DirectoriesManager`] is on hand — `load_in` only receives the
     /// config directory, so it cannot wire the namespace itself.
@@ -198,7 +197,7 @@ impl<F: Format> ConfigManager<F> {
         directories: &DirectoriesManager,
         profiles: &[String],
     ) -> Result<Self, ConfigError> {
-        let manager = Self::load_in(&directories.dir::<Config>(), profiles)?;
+        let manager = Self::load_in(&directories.config_path(), profiles)?;
 
         Ok(manager.with_directories(directories))
     }
@@ -321,9 +320,11 @@ impl<F> ConfigManager<F> {
 
     /// Registers the directory namespace, so config values may reference application
     /// directories as `${@runtime}`, `${@config}`, `${@data}`, `${@cache}`, `${@state}`,
-    /// and `${@tmp}` (e.g. `socket = "${@runtime}/app.sock"`).
+    /// and `${@tmp}` (e.g. `socket = "${@runtime}/app.sock"`). Builds a
+    /// [`DirectoriesResolver`] from the manager's directory list — config owns the resolver,
+    /// dirs just supplies the data.
     pub fn with_directories(self, directories: &DirectoriesManager) -> Self {
-        self.with_resolver(Box::new(directories.resolver()))
+        self.with_resolver(Box::new(DirectoriesResolver::from_manager(directories)))
     }
 
     /// Whether `path` resolves to a present subtree.
