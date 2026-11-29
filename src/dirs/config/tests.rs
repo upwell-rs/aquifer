@@ -1,0 +1,69 @@
+use std::fs;
+use std::path::PathBuf;
+
+use tempfile::TempDir;
+
+use crate::dirs::{DirKind, Directories, Rooted};
+use crate::{ConfigManager, DirectoriesResolver, Resolver, ResolverChain, Toml};
+
+fn socket_in(directories: &Directories<Rooted>) -> String {
+    format!("{}/app.sock", directories.path(DirKind::Runtime).display())
+}
+
+#[test]
+fn a_resolver_converted_from_directories_answers_their_paths() {
+    let directories = Directories::from_path("/srv/app");
+
+    let resolver = DirectoriesResolver::from(&directories);
+
+    assert_eq!(
+        resolver.resolve("@config").as_deref().map(PathBuf::from),
+        Some(directories.config_dir().to_path_buf())
+    );
+}
+
+#[test]
+fn a_manager_with_directories_resolves_directory_placeholders() {
+    let directories = Directories::from_path("/srv/app");
+
+    let manager = ConfigManager::<Toml>::from_str("socket = \"${@runtime}/app.sock\"")
+        .expect("parse config")
+        .with_resolvers(ResolverChain::empty())
+        .with_directories(&directories);
+
+    assert_eq!(
+        manager.get::<String>("socket").expect("resolve socket"),
+        socket_in(&directories)
+    );
+}
+
+#[test]
+fn load_from_reads_the_config_directory_with_its_profiles_and_placeholders() {
+    let root = TempDir::new().expect("create root");
+    let directories = Directories::from_path(root.path());
+
+    fs::create_dir(directories.config_dir()).expect("create config directory");
+    fs::write(
+        directories.config_dir().join("application.toml"),
+        "level = \"info\"\nsocket = \"${@runtime}/app.sock\"\n",
+    )
+    .expect("write base config");
+    fs::write(
+        directories.config_dir().join("application-dev.toml"),
+        "level = \"debug\"\n",
+    )
+    .expect("write profile config");
+
+    let manager = ConfigManager::<Toml>::load_from_with_resolvers(
+        &directories,
+        &[String::from("dev")],
+        ResolverChain::empty(),
+    )
+    .expect("load config");
+
+    assert_eq!(manager.get::<String>("level").expect("read level"), "debug");
+    assert_eq!(
+        manager.get::<String>("socket").expect("resolve socket"),
+        socket_in(&directories)
+    );
+}

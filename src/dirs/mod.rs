@@ -17,8 +17,11 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
-//! [`Directories::resolver`] answers `${@config}`, `${@runtime}`, ... in config values.
+//! [`ConfigManager::load_from`](crate::ConfigManager::load_from) loads config from the
+//! config directory, and [`ConfigManager::with_directories`](crate::ConfigManager::with_directories)
+//! lets config values say `${@config}`, `${@runtime}`, ...
 
+mod config;
 mod directories;
 mod error;
 mod kind;

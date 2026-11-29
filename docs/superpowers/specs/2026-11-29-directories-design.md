@@ -60,11 +60,17 @@ dirs.ensure(DirKind::State)? -> EnsuredDir               // Deref<Target = Path>
   `FILE_SHARE_DELETE` until dropped (replacing upwell's `Mutex` inside `Dir`). Tmp is
   `create_dir_all`.
 - Tracing target `aquifer`. The `${@label}` resolver stays ungated in `managed/dirs.rs`.
+- Config over directories (asked for by the owner in review): `From<&Directories<L>> for
+  DirectoriesResolver`, `ConfigManager::with_directories(&dirs)` and
+  `ConfigManager::load_from(&dirs, profiles)` / `load_from_with_resolvers`, which load from
+  `dirs.config_dir()` like `load_in` and register the `${@label}` namespace last.
+- FFI: every libc and windows-sys call sits in a cfg-gated `private/{unix,windows}/sys.rs` of
+  thin safe wrappers with owned handles and allocations (the only `allow(unsafe_code)` in the
+  crate); the checks and the component walk are safe code in `private/{unix,windows}/mod.rs`.
 
 ## Non-goals
 
-Typed `Dir<K>` markers and DI injectables (upwell, #14); directory loads (`load_from`) over
-`Directories` (a follow-up once upwell's adapter shows the shape it needs).
+Typed `Dir<K>` markers and DI injectables (upwell, #14).
 
 ## Left to the builder (my calls)
 
