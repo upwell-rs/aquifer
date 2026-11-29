@@ -1,0 +1,71 @@
+When you need to commit anything use `mise exec -- git <command>` in order to load the correct git profiles via mise.
+
+## What aquifer is
+
+A standalone, layered configuration crate, extracted from `upwell-config` with its history
+(upwell-rs/upwell). Upwell will depend on aquifer through a thin adapter (aquifer#14); aquifer
+must stay usable by projects that have never heard of upwell. The design roadmap is the
+GitHub issues aquifer#1–#15.
+
+## Crate boundaries
+
+- **The main crate lives at the repository root.** Companion crates live in `crates/<name>`
+  (`aquifer-toml`, `aquifer-yaml`, `aquifer-profiles`, `aquifer-tokio`, ...) and are created
+  only when an issue needs one (aquifer#11). Add `"crates/*"` to `workspace.members` with the
+  first one.
+- **No new `upwell-*` dependencies.** The existing ones are transitional and are removed by
+  aquifer#1; until then the crate stays `publish = false`.
+- **Heavy dependencies go to companion crates**, light concepts are additive features.
+- **Features only add API.** Enabling a feature never changes an existing signature or
+  behaviour.
+- The core stays synchronous and runtime-agnostic: tokio and other runtimes belong in a
+  companion crate (aquifer#7).
+
+## GitHub delivery workflow
+
+- **PR ownership.** The project owner reviews, approves, and merges pull requests. Agents must never
+  merge a pull request, even when CI and automated review are green.
+- **Completion gate.** Do not consider a feature or issue complete until automated review explicitly
+  reports that no issues remain.
+- **Review conversations.** After addressing a review finding, resolve its GitHub review conversation.
+- **Early tracking PRs.** When starting an epic, immediately create its branch and tracking pull
+  request so progress and automated review are visible as work is added.
+- **Branch names.** Prefer `<branch-type>/<epic-or-module>/<issue-or-feature>/<optional-additional-path>`.
+  Examples: `feat/sources/3/plans` and `fix/reload/6/catch-unwind`.
+- The default branch is `master`.
+
+## Before every commit / PR
+
+- **Format.** Run `just fmt` before committing. `cargo fmt --all -- --check` must pass; CI
+  enforces it, so never push without it.
+- **Lint.** `cargo lint` (alias for `cargo clippy --workspace --all-targets --all-features -- -D
+  warnings`, the CI invocation) must be clean. Reproduce failures with it, not a per-crate clippy.
+- **Everything.** `just check` runs every gate CI runs: fmt, lint, tests, doctests and
+  `cargo deny check`.
+
+## Standard tests
+
+- `just test` runs nextest with all features, then with the default features only.
+- Run doctests with `just test-doc`; nextest does not execute them.
+- Do not enable retries in repository test commands. Intermittent failures must remain visible.
+
+## Test layout
+
+Test modules always live in their own file, never inline in an impl file. For a module `foo`
+(`foo.rs` or `foo/mod.rs`), declare `#[cfg(test)] mod tests;` in the module and put the tests in a
+sibling `foo/tests.rs` (a `foo.rs` file may keep its `foo/tests.rs` submodule without becoming
+`foo/mod.rs`). This keeps impl files clean and avoids the `clippy::items_after_test_module` lint.
+
+## Code organization
+
+- Apply the boy-scout rule when touching code: improve nearby structure rather than adding to an
+  already difficult file or function.
+- Treat files around 400 lines as a strong decomposition signal, not a hard limit. Split large files
+  into cohesive directory modules when practical.
+- Keep functions small enough to understand independently. Extract reusable logical steps instead of
+  extending long orchestration functions.
+- Put substantial feature-gated concerns in dedicated cfg-gated modules rather than scattering many
+  item-level `cfg` attributes through a large shared module.
+- When an issue is discovered outside the immediate change, fix it if the change is low-risk and can
+  be verified without regressions. Otherwise record a concrete, discoverable follow-up (an issue)
+  rather than silently ignoring it.
