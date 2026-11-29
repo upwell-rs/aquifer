@@ -38,6 +38,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `di-check` feature, and the reloader's `catch_unwind` and poisoned-mutex recovery
   (#6). The trigger tasks still isolate panics until they move to `aquifer-tokio` (#7).
 
+### Fixed
+
+- A reload reads what a fresh load would: it repeats the load's file search with the profile
+  selection frozen at load, instead of replaying the files found at load. A profile file
+  created after load is now read (#17), and a deleted optional file is skipped instead of
+  failing every reload (#18); an exact `load_file` base stays required. Reloading a
+  `from_str` manager keeps its document instead of emptying the tree. `Reloader::sources`
+  reports the files of the committed tree.
+
 ## 0.19.0 - 2026-07-21
 
 ### Added

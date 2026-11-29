@@ -1,5 +1,6 @@
 //! A staged, not yet published reload.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde::de::DeserializeOwned;
@@ -8,6 +9,7 @@ use super::binding::{Binding, Publish, StagedValue};
 use super::error::ReloadError;
 use super::reloader::Shared;
 use super::state::{Bound, State};
+use crate::managed::Discovered;
 use crate::{ConfigError, ConfigOverlay, ConfigValue, ReloadSummary};
 
 /// A binding whose value a staged reload changes.
@@ -26,6 +28,7 @@ pub struct StagedReload {
     shared: Arc<Shared>,
     base: Arc<State>,
     root: Arc<ConfigValue>,
+    sources: Arc<[PathBuf]>,
     entries: Vec<Entry>,
     changed: Vec<Changed>,
 }
@@ -42,7 +45,7 @@ impl StagedReload {
         overlay: &ConfigOverlay,
     ) -> Result<Self, ReloadError> {
         let base = shared.state.load_full();
-        let root = shared
+        let Discovered { root, sources } = shared
             .manager
             .reread(overlay)
             .map_err(|error| ReloadError::Load(Box::new(error)))?;
@@ -80,16 +83,17 @@ impl StagedReload {
             shared,
             base,
             root: Arc::new(root),
+            sources: sources.into(),
             entries,
             changed,
         })
     }
 
-    /// Whether committing would change nothing: the re-read tree is identical to the
-    /// committed one and no binding changed (a binding also changes when only a placeholder
-    /// it consumed now resolves differently).
+    /// Whether committing would change nothing: the re-read tree and the files it was read
+    /// from are identical to the committed ones, and no binding changed (a binding also
+    /// changes when only a placeholder it consumed now resolves differently).
     pub fn is_empty(&self) -> bool {
-        self.changed.is_empty() && self.root == self.base.root
+        self.changed.is_empty() && self.root == self.base.root && self.sources == self.base.sources
     }
 
     /// The bindings whose values this reload changes, in binding order.
@@ -153,6 +157,7 @@ impl StagedReload {
 
         let next = Arc::new(State {
             root: Arc::clone(&self.root),
+            sources: Arc::clone(&self.sources),
             generation,
             bindings,
         });

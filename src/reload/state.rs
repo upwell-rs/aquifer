@@ -1,15 +1,17 @@
 //! The committed reloader state, swapped as a whole by every commit and binding.
 
 use std::any::Any;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::binding::Binding;
 use crate::ConfigValue;
 
-/// One committed generation: the merged tree and, for every binding, the value committed
-/// from it.
+/// One committed generation: the merged tree, the files it was read from and, for every
+/// binding, the value committed from it.
 pub(crate) struct State {
     pub(crate) root: Arc<ConfigValue>,
+    pub(crate) sources: Arc<[PathBuf]>,
     pub(crate) generation: u64,
     pub(crate) bindings: Vec<Bound>,
 }
@@ -39,6 +41,7 @@ impl State {
 
         Self {
             root: Arc::clone(&self.root),
+            sources: Arc::clone(&self.sources),
             generation: self.generation,
             bindings,
         }

@@ -169,7 +169,7 @@ pub fn load_exact(fixture: &Fixture, file: &str, explicit: &[&str]) -> Result<Tr
     root(&manager)
 }
 
-/// A live reloader over a TOML directory load, bound at `app`.
+/// A live reloader over a TOML load, bound at `app`.
 pub struct Reload {
     reloader: Reloader,
     app: Live<Tree>,
@@ -184,6 +184,26 @@ impl Reload {
             ResolverChain::empty(),
         )
         .expect("initial load");
+
+        Self::over(manager)
+    }
+
+    /// Loads exactly `file` (required) plus its `<stem>-<profile>.<ext>` siblings and binds `app`.
+    pub fn open_exact(fixture: &Fixture, file: &str, explicit: &[&str]) -> Self {
+        let manager = ConfigManager::<Toml>::load_file(&fixture.dir().join(file), &owned(explicit))
+            .expect("initial load");
+
+        Self::over(manager)
+    }
+
+    /// Parses `text` as an in-memory TOML document and binds `app`.
+    pub fn in_memory(text: &str) -> Self {
+        let manager = ConfigManager::<Toml>::from_str(text).expect("parse the document");
+
+        Self::over(manager)
+    }
+
+    fn over(manager: ConfigManager<Toml>) -> Self {
         let reloader = Reloader::new(manager);
         let app = reloader.bind::<Tree>("app").expect("bind app");
 
@@ -216,6 +236,20 @@ impl Reload {
     /// The live `app` value.
     pub fn live(&self) -> Tree {
         Tree::clone(&self.app.get())
+    }
+
+    /// The file names the committed tree was read from, in merge order.
+    pub fn sources(&self) -> Vec<String> {
+        self.reloader
+            .sources()
+            .iter()
+            .map(|path| {
+                path.file_name()
+                    .expect("a source is a file")
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect()
     }
 }
 

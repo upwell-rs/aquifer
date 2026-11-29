@@ -6,6 +6,7 @@
 
 mod declared;
 mod dirs;
+mod discovery;
 mod overlay;
 mod source;
 mod trigger;
@@ -17,6 +18,7 @@ use serde::de::DeserializeOwned;
 
 pub use declared::ConfigPath;
 pub use dirs::DirectoriesResolver;
+pub(crate) use discovery::Discovered;
 pub use overlay::{ConfigOverlay, ConfigOverlayError};
 pub(crate) use source::ConfigSnapshot;
 pub use trigger::{
