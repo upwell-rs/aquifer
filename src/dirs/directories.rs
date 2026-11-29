@@ -74,9 +74,11 @@ impl<L: Layout> Directories<L> {
     ///
     /// A private kind (every kind but [`DirKind::Tmp`]) is created accessible to the current
     /// user only, and an existing one must already be: on unix mode `0700`, owned by the
-    /// current user, not a symlink, with no writable ancestor lacking the sticky bit; on
-    /// Windows a private DACL. An existing directory that fails the check is an error and is
-    /// left unchanged. The layout's [`secure_root`](Layout::secure_root) is secured first.
+    /// current user and not a symlink, with every ancestor owned by root or the current user
+    /// and none writable by others without the sticky bit (a relative path is checked from
+    /// the filesystem root through the working directory); on Windows a private DACL. An
+    /// existing directory that fails the check is an error and is left unchanged. The layout's
+    /// [`secure_root`](Layout::secure_root) is secured first.
     pub fn ensure(&self, kind: DirKind) -> std::io::Result<EnsuredDir> {
         let path = self.path(kind);
 

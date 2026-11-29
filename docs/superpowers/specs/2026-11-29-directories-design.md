@@ -55,7 +55,8 @@ dirs.ensure(DirKind::State)? -> EnsuredDir               // Deref<Target = Path>
   shared `~/.config` itself, or escape it).
 - `ensure` is ported from upwell-dirs unchanged in behaviour: private kinds (all but tmp) are
   created `0700` on unix, refusing symlinked targets, foreign owners, group/other-writable
-  targets (without chmod-ing them) and unsafe writable ancestors; on Windows a private DACL is
+  targets (without chmod-ing them), ancestors another user owns (even sticky ones; found in review)
+  and unsafe writable ancestors, walking a relative path from the root; on Windows a private DACL is
   applied and verified, and the returned `EnsuredDir` keeps every component open without
   `FILE_SHARE_DELETE` until dropped (replacing upwell's `Mutex` inside `Dir`). Tmp is
   `create_dir_all`.
