@@ -27,6 +27,7 @@ pub(crate) fn ensure_private_directory(path: &Path) -> io::Result<Guard> {
 
     let private = sys::SecurityDescriptor::from_sddl(&private_sddl(&sys::current_user_sid()?))?;
     let mut current = PathBuf::new();
+    let mut checked = Vec::new();
     let mut held = Vec::new();
 
     for component in path.components() {
@@ -53,9 +54,11 @@ pub(crate) fn ensure_private_directory(path: &Path) -> io::Result<Guard> {
         };
 
         check_component(&current, &opened)?;
+        checked.push(current.clone());
         held.push(opened.handle);
     }
 
+    verify_chain(&checked, &held)?;
     verify_private_acl(path, &private)?;
 
     Ok(Guard { _components: held })
@@ -89,6 +92,31 @@ fn check_component(path: &Path, opened: &sys::OpenedComponent) -> io::Result<()>
     Ok(())
 }
 
+/// Fails unless every held component is still not a reparse point and its path still opens
+/// the same file.
+///
+/// The walk opens each component by path, so an empty ancestor turned into a junction between
+/// its check and the next open would redirect the rest of the walk. Once every component is
+/// held, each ancestor contains the next one and NTFS refuses to make a non-empty directory a
+/// reparse point, while the missing delete sharing stops renames; a chain that passes here
+/// therefore stays pinned until the [`Guard`] drops.
+fn verify_chain(paths: &[PathBuf], held: &[OwnedHandle]) -> io::Result<()> {
+    for (path, handle) in paths.iter().zip(held) {
+        let reopened = sys::open_component(path)?;
+
+        if sys::is_reparse_point(handle)?
+            || sys::identity(&reopened.handle)? != sys::identity(handle)?
+        {
+            return Err(permission_denied(format!(
+                "application directory path changed while it was checked: {}",
+                path.display()
+            )));
+        }
+    }
+
+    Ok(())
+}
+
 /// Fails unless the owner and DACL of `path` are exactly `expected`'s.
 fn verify_private_acl(path: &Path, expected: &sys::SecurityDescriptor) -> io::Result<()> {
     let actual = sys::SecurityDescriptor::owner_and_dacl_of(path)?.owner_and_dacl_sddl()?;
@@ -112,3 +140,6 @@ fn permission_denied(message: String) -> io::Error {
 pub(crate) fn apply_world_access_for_test(path: &Path) -> io::Result<()> {
     sys::SecurityDescriptor::from_sddl("D:P(A;OICI;FA;;;WD)")?.apply_protected_dacl(path)
 }
+
+#[cfg(test)]
+mod tests;

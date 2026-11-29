@@ -78,22 +78,22 @@ impl<L: Layout> Directories<L> {
     /// and none writable by others without the sticky bit (a relative path is checked from
     /// the filesystem root through the working directory); on Windows a private DACL. An
     /// existing directory that fails the check is an error and is left unchanged. The layout's
-    /// [`secure_root`](Layout::secure_root) is secured first.
+    /// [`secure_root`](Layout::secure_root) is secured first for every kind, tmp included, so
+    /// creating tmp never leaves the root with default permissions.
     pub fn ensure(&self, kind: DirKind) -> std::io::Result<EnsuredDir> {
         let path = self.path(kind);
+        let mut guards = Vec::with_capacity(2);
 
         debug!(target: "aquifer", path = %path.display(), "ensuring directory exists");
+
+        if let Some(root) = self.layout.secure_root() {
+            guards.push(private::ensure_private_directory(root)?);
+        }
 
         if !kind.is_private() {
             std::fs::create_dir_all(path)?;
 
-            return Ok(EnsuredDir::new(path.to_path_buf(), Vec::new()));
-        }
-
-        let mut guards = Vec::with_capacity(2);
-
-        if let Some(root) = self.layout.secure_root() {
-            guards.push(private::ensure_private_directory(root)?);
+            return Ok(EnsuredDir::new(path.to_path_buf(), guards));
         }
 
         guards.push(private::ensure_private_directory(path)?);

@@ -32,8 +32,8 @@ use windows_sys::Win32::Security::{PROTECTED_DACL_SECURITY_INFORMATION, SetFileS
 use windows_sys::Win32::Storage::FileSystem::{
     CreateDirectoryW, CreateFileW, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT,
     FILE_ATTRIBUTE_TAG_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
-    FILE_SHARE_READ, FILE_SHARE_WRITE, FileAttributeTagInfo, GetFileInformationByHandleEx,
-    OPEN_EXISTING,
+    FILE_ID_INFO, FILE_SHARE_READ, FILE_SHARE_WRITE, FileAttributeTagInfo, FileIdInfo,
+    GetFileInformationByHandleEx, OPEN_EXISTING,
 };
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows_sys::core::PWSTR;
@@ -94,7 +94,7 @@ impl SecurityDescriptor {
 
     /// The owner and DACL of the file or directory at `path`.
     pub(super) fn owner_and_dacl_of(path: &Path) -> io::Result<Self> {
-        let encoded = wide_null(path.as_os_str());
+        let encoded = wide_null(path.as_os_str())?;
         let mut descriptor: PSECURITY_DESCRIPTOR = ptr::null_mut();
 
         // SAFETY: `encoded` is NUL-terminated and outlives the call. Only the self-contained
@@ -162,7 +162,7 @@ impl SecurityDescriptor {
     /// Replaces the DACL of `path` with this descriptor's, protected from inheritance.
     #[cfg(test)]
     pub(super) fn apply_protected_dacl(&self, path: &Path) -> io::Result<()> {
-        let encoded = wide_null(path.as_os_str());
+        let encoded = wide_null(path.as_os_str())?;
 
         // SAFETY: `encoded` is NUL-terminated and `self.raw()` is a live descriptor; both
         // outlive the call.
@@ -198,8 +198,12 @@ impl SecurityDescriptor {
     }
 }
 
-/// One path component opened without following reparse points and without delete sharing,
-/// so it cannot be renamed or replaced while [`handle`](Self::handle) is open.
+/// One path component opened without following reparse points and without delete sharing.
+///
+/// While [`handle`](Self::handle) is open the component cannot be renamed or deleted, but an
+/// empty directory can still be turned into a reparse point (a junction) by anyone allowed to
+/// write to it; the walk re-verifies the chain with [`identity`] and [`is_reparse_point`]
+/// once every component is held and therefore non-empty.
 pub(super) struct OpenedComponent {
     /// The open handle that pins the component in place.
     pub(super) handle: OwnedHandle,
@@ -220,7 +224,7 @@ impl OpenedComponent {
 
 /// Opens the existing component at `path` itself, never a reparse-point target.
 pub(super) fn open_component(path: &Path) -> io::Result<OpenedComponent> {
-    let encoded = wide_null(path.as_os_str());
+    let encoded = wide_null(path.as_os_str())?;
 
     // SAFETY: `encoded` is NUL-terminated and outlives the call; the security-attributes
     // and template pointers may be null.
@@ -242,6 +246,48 @@ pub(super) fn open_component(path: &Path) -> io::Result<OpenedComponent> {
 
     // SAFETY: `raw` is a valid handle `CreateFileW` just returned, owned by nothing else.
     let handle = unsafe { OwnedHandle::from_raw_handle(raw) };
+    let attributes = attribute_tag(&handle)?.FileAttributes;
+
+    Ok(OpenedComponent { handle, attributes })
+}
+
+/// The identity of an open file: its volume serial number and 128-bit file id.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct FileIdentity {
+    volume: u64,
+    file: [u8; 16],
+}
+
+/// The identity of the file `handle` refers to.
+pub(super) fn identity(handle: &OwnedHandle) -> io::Result<FileIdentity> {
+    let mut info = FILE_ID_INFO::default();
+
+    // SAFETY: `handle` is open, and `info` is writable storage of exactly the size passed.
+    let queried = unsafe {
+        GetFileInformationByHandleEx(
+            handle.as_raw_handle(),
+            FileIdInfo,
+            ptr::addr_of_mut!(info).cast(),
+            size_of::<FILE_ID_INFO>() as u32,
+        )
+    };
+
+    if queried == 0 {
+        return Err(io::Error::last_os_error());
+    }
+
+    Ok(FileIdentity {
+        volume: info.VolumeSerialNumber,
+        file: info.FileId.Identifier,
+    })
+}
+
+/// Whether the file `handle` refers to is a reparse point now.
+pub(super) fn is_reparse_point(handle: &OwnedHandle) -> io::Result<bool> {
+    Ok(attribute_tag(handle)?.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0)
+}
+
+fn attribute_tag(handle: &OwnedHandle) -> io::Result<FILE_ATTRIBUTE_TAG_INFO> {
     let mut info = FILE_ATTRIBUTE_TAG_INFO::default();
 
     // SAFETY: `handle` is open, and `info` is writable storage of exactly the size passed.
@@ -258,16 +304,13 @@ pub(super) fn open_component(path: &Path) -> io::Result<OpenedComponent> {
         return Err(io::Error::last_os_error());
     }
 
-    Ok(OpenedComponent {
-        handle,
-        attributes: info.FileAttributes,
-    })
+    Ok(info)
 }
 
 /// Creates the directory at `path` with `descriptor` installed atomically, so it is never
 /// visible with inherited permissions. An existing directory is not an error.
 pub(super) fn create_directory(path: &Path, descriptor: &SecurityDescriptor) -> io::Result<()> {
-    let encoded = wide_null(path.as_os_str());
+    let encoded = wide_null(path.as_os_str())?;
     let attributes = SECURITY_ATTRIBUTES {
         nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
         lpSecurityDescriptor: descriptor.raw(),
@@ -394,8 +437,21 @@ unsafe fn nul_terminated<'a>(value: *const u16) -> &'a [u16] {
     unsafe { std::slice::from_raw_parts(value, length) }
 }
 
-fn wide_null(value: &OsStr) -> Vec<u16> {
-    value.encode_wide().chain(std::iter::once(0)).collect()
+/// `value` as a NUL-terminated UTF-16 path. An embedded NUL is rejected: Win32 would treat
+/// it as the end of the path and silently act on a truncated one.
+fn wide_null(value: &OsStr) -> io::Result<Vec<u16>> {
+    let mut encoded: Vec<u16> = value.encode_wide().collect();
+
+    if encoded.contains(&0) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "path contains an embedded NUL",
+        ));
+    }
+
+    encoded.push(0);
+
+    Ok(encoded)
 }
 
 fn invalid_data(message: &'static str) -> io::Error {

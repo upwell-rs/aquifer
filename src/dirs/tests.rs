@@ -141,6 +141,15 @@ fn invalid_project_names_are_rejected() {
     }
 }
 
+#[cfg(windows)]
+#[test]
+fn names_with_a_windows_drive_prefix_are_rejected() {
+    for name in ["C:escape", "C:"] {
+        assert_rejected::<Native>(name);
+        assert_rejected::<Xdg>(name);
+    }
+}
+
 #[test]
 fn for_app_is_from_project_with_only_an_application() {
     let from_app = Directories::<Xdg>::for_app("frobnicator").expect("resolve xdg dirs");

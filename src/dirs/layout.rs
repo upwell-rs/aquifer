@@ -1,6 +1,6 @@
 //! The layouts that decide where each directory lives.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use etcetera::AppStrategy;
 use etcetera::app_strategy::AppStrategyArgs;
@@ -184,17 +184,21 @@ fn project_args(
     })
 }
 
-/// Rejects a name that would not name a directory of its own.
+/// Rejects a name that would not name a directory of its own: anything but one plain path
+/// component (so `.`, `..` and, on Windows, a drive prefix such as `C:escape` are rejected),
+/// or a name with a `/` or `\` on any platform.
 fn check_name(
     field: &'static str,
     value: &str,
     may_be_empty: bool,
 ) -> Result<(), DirectoriesError> {
-    let empty = value.is_empty() && !may_be_empty;
-    let relative = value == "." || value == "..";
-    let separated = value.contains(['/', '\\']);
+    let invalid = if value.is_empty() {
+        !may_be_empty
+    } else {
+        value.contains(['/', '\\']) || !is_one_plain_component(value)
+    };
 
-    if empty || relative || separated {
+    if invalid {
         return Err(DirectoriesError::InvalidName {
             field,
             value: value.to_string(),
@@ -202,4 +206,14 @@ fn check_name(
     }
 
     Ok(())
+}
+
+/// Whether `value` parses as exactly one normal path component equal to itself.
+fn is_one_plain_component(value: &str) -> bool {
+    let mut components = Path::new(value).components();
+
+    matches!(
+        (components.next(), components.next()),
+        (Some(Component::Normal(name)), None) if name == value
+    )
 }

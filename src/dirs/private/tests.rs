@@ -101,12 +101,12 @@ fn group_writable_ancestor_is_rejected() {
 
 #[cfg(unix)]
 #[test]
-fn ensuring_tmp_creates_it_without_securing_it_or_the_root() {
+fn ensuring_tmp_leaves_an_existing_tmp_unchanged_under_a_secure_root() {
     let fixture = temp_dir("tmp");
     let root = fixture.path().join("app");
     let tmp = root.join("tmp");
     std::fs::create_dir_all(&tmp).expect("create tmp");
-    set_mode(&root, 0o770);
+    set_mode(&root, 0o700);
     set_mode(&tmp, 0o777);
 
     let dirs = Directories::from_path(&root);
@@ -115,7 +115,44 @@ fn ensuring_tmp_creates_it_without_securing_it_or_the_root() {
 
     assert_eq!(ensured.path(), tmp);
     assert_eq!(mode(&tmp), 0o777, "tmp keeps its mode");
-    assert_eq!(mode(&root), 0o770, "the root is not secured for tmp");
+    assert_eq!(mode(&root), 0o700, "the root stays private");
+}
+
+#[cfg(unix)]
+#[test]
+fn ensuring_tmp_first_creates_a_private_root() {
+    let fixture = temp_dir("tmp-first");
+    let root = fixture.path().join("app");
+
+    let dirs = Directories::from_path(&root);
+
+    dirs.ensure(DirKind::Tmp).expect("ensure tmp");
+
+    assert_eq!(
+        mode(&root),
+        0o700,
+        "the root is secured before tmp is created"
+    );
+    dirs.ensure(DirKind::State)
+        .expect("a later private kind accepts the root");
+}
+
+#[test]
+fn a_path_with_an_embedded_nul_is_rejected_before_touching_the_filesystem() {
+    let fixture = temp_dir("nul");
+    let root = fixture.path().join("app\0ignored");
+
+    let dirs = Directories::from_path(&root);
+
+    let error = dirs
+        .ensure(DirKind::State)
+        .expect_err("an embedded NUL must be rejected");
+
+    assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+    assert!(
+        !fixture.path().join("app").exists(),
+        "the truncated path must not be created"
+    );
 }
 
 #[test]

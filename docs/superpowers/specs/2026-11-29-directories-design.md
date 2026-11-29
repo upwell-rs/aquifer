@@ -58,8 +58,10 @@ dirs.ensure(DirKind::State)? -> EnsuredDir               // Deref<Target = Path>
   targets (without chmod-ing them), ancestors another user owns (even sticky ones; found in review)
   and unsafe writable ancestors, walking a relative path from the root; on Windows a private DACL is
   applied and verified, and the returned `EnsuredDir` keeps every component open without
-  `FILE_SHARE_DELETE` until dropped (replacing upwell's `Mutex` inside `Dir`). Tmp is
-  `create_dir_all`.
+  `FILE_SHARE_DELETE` until dropped (replacing upwell's `Mutex` inside `Dir`); after the walk
+  every held component must still be no reparse point and its path must still open the same
+  file id, so a junction planted mid-walk is caught (found in review). Paths with an embedded
+  NUL are rejected. Tmp is `create_dir_all`, after the layout's secure root is secured.
 - Tracing target `aquifer`. The `${@label}` resolver stays ungated in `managed/dirs.rs`.
 - Config over directories (asked for by the owner in review): `From<&Directories<L>> for
   DirectoriesResolver`, `ConfigManager::with_directories(&dirs)` and
