@@ -11,14 +11,14 @@ use std::path::Path;
 #[cfg(feature = "yaml")]
 use aquifer::Dynamic;
 use aquifer::{
-    ConfigError, ConfigManager, ConfigProperties, Live, MapResolver, ReloadError, Reloader,
-    ResolverChain, Toml,
+    ConfigError, ConfigManager, Live, MapResolver, ReloadError, Reloader, ResolverChain, Toml,
 };
+use aquifer_macros::Config;
 use serde::Deserialize;
 use tempfile::TempDir;
 
 /// A format-agnostic merged tree. Table order is not part of the contract.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Config)]
 #[serde(untagged)]
 pub enum Tree {
     Bool(bool),
@@ -40,10 +40,6 @@ impl Tree {
             .cloned()
             .unwrap_or_else(|| panic!("expected `{key}` in {self:?}"))
     }
-}
-
-impl ConfigProperties for Tree {
-    const NAME: &'static str = "Tree";
 }
 
 /// Why a load or reload failed, independent of the error type that reports it (aquifer#10).

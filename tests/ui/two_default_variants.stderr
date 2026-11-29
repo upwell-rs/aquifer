@@ -1,0 +1,5 @@
+error: only one variant may be marked `#[config(default)]`
+ --> tests/ui/two_default_variants.rs:9:5
+  |
+9 |     Udp,
+  |     ^^^

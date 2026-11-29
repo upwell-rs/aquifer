@@ -9,6 +9,34 @@
 //!
 //! The parser's substitution failure type is [`TemplateError`]; loading and reading report
 //! [`ConfigError`]; reloads report [`ReloadError`].
+//!
+//! # Config types
+//!
+//! A config type is `Deserialize` and [`ConfigProperties`]. With the `derive` feature,
+//! `#[derive(Config)]` implements it with the type's static [`schema`] and defaults as
+//! constants, and `#[config(path = "..")]` also implements [`ConfigPath`]:
+//!
+#![cfg_attr(
+    all(feature = "derive", feature = "toml"),
+    doc = r#"```
+use aquifer::{Config, ConfigManager, ConfigProperties, Toml};
+
+/// The HTTP server.
+#[derive(serde::Deserialize, Config)]
+#[config(path = "app.http")]
+struct Http {
+    /// Port to listen on.
+    #[config(default = "8080")]
+    port: u16,
+}
+
+let manager = ConfigManager::<Toml>::from_str("[app.http]\n")?;
+
+assert_eq!(manager.get_declared::<Http>()?.port, 8080);
+assert_eq!(Http::SCHEMA.docs, "The HTTP server.");
+# Ok::<(), aquifer::ConfigError>(())
+```"#
+)]
 
 pub mod condition;
 mod de;
@@ -24,6 +52,13 @@ mod resolve;
 pub mod schema;
 mod value;
 
+#[cfg(feature = "derive")]
+pub use aquifer_macros::Config;
+#[cfg(all(test, not(feature = "derive")))]
+use aquifer_macros::Config;
+
+#[cfg(test)]
+extern crate self as aquifer;
 pub use de::{ValueDeserializer, from_value, from_value_in};
 pub use defaults::{DefaultSpec, EnumTag};
 #[cfg(feature = "dirs")]
@@ -38,6 +73,6 @@ pub use managed::Toml;
 pub use managed::Yaml;
 pub use managed::{
     ConfigBinding, ConfigDefaults, ConfigError, ConfigManager, ConfigOverlay, ConfigOverlayError,
-    ConfigProperties, DirectoriesResolver, Dynamic, Format, FormatId, ReloadCause, ReloadSummary,
-    ReloadTarget, ReloadTriggers, spawn_reload_triggers, stop_reload_triggers,
+    ConfigPath, ConfigProperties, DirectoriesResolver, Dynamic, Format, FormatId, ReloadCause,
+    ReloadSummary, ReloadTarget, ReloadTriggers, spawn_reload_triggers, stop_reload_triggers,
 };

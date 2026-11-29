@@ -1,6 +1,5 @@
 [workspace]
-# Add "crates/*" with the first companion crate: Cargo rejects a glob that names a missing directory.
-members = ["."]
+members = [".", "crates/*"]
 resolver = "3"
 
 [workspace.package]
@@ -14,17 +13,22 @@ keywords = ["config", "configuration", "settings", "toml", "yaml"]
 categories = ["config"]
 
 [workspace.dependencies]
+aquifer-macros = { version = "=0.1.0", path = "crates/aquifer-macros" }
 arc-swap = "1.9.1"
 etcetera = "0.11"
 libc = "0.2"
 notify = "6"
+proc-macro2 = "1.0.107"
+quote = "1.0.47"
 serde = { version = "1", features = ["derive"] }
 serde_yaml_ng = "0.10"
+syn = { version = "2.0.119", features = ["full"] }
 tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["full"] }
 toml = "1.1"
 tracing = "0.1"
+trybuild = "1"
 windows-sys = "0.61"
 
 [workspace.lints.rust]
@@ -50,15 +54,18 @@ include = ["/src/**", "/Cargo.toml", "/README.md", "/CHANGELOG.md"]
 workspace = true
 
 [features]
-default = ["toml", "dirs"]
+default = ["toml", "dirs", "derive"]
 toml = ["dep:toml"]
 yaml = ["dep:serde_yaml_ng"]
 # Watch config files and reload on change (`ConfigManager::watch_config`), via `notify`.
 watch = ["dep:notify"]
 # Application directories (`dirs::Directories`) with native or XDG layouts, via `etcetera`.
 dirs = ["dep:etcetera", "dep:libc", "dep:windows-sys"]
+# `#[derive(Config)]`: a config type's static schema and defaults as constants.
+derive = ["dep:aquifer-macros"]
 
 [dependencies]
+aquifer-macros = { workspace = true, optional = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
@@ -82,4 +89,6 @@ windows-sys = { workspace = true, optional = true, features = [
 ] }
 
 [dev-dependencies]
+aquifer-macros = { workspace = true }
 tempfile = { workspace = true }
+trybuild = { workspace = true }

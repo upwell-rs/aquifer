@@ -18,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   state, runtime and tmp directories through a layout chosen by type: `Native`, `Xdg` on
   every platform, or `Rooted` under one path. `ensure` creates private directories (ported
   from upwell-dirs) and `resolver()` answers `${@<label>}` (#20).
+- `ConfigPath`, a config type's declared property path, and its path-free twins
+  `ConfigBinding::declared`, `ConfigManager::{get_declared, with_declared}` and
+  `Reloader::bind_declared` (#23).
+- `#[derive(Config)]` (default-on `derive` feature, from the new `aquifer-macros` crate):
+  implements `ConfigProperties` with the type's full static schema (serde names, types, docs,
+  defaults, declaration positions) and defaults as constants. `#[config(..)]` is its only
+  helper attribute: `name`, `path` (implements `ConfigPath`) and `crate` on the type,
+  `default = ".."` on a field, `default` on a variant (#23).
 - `ConfigManager::load_from(&dirs, profiles)` and `load_from_with_resolvers` load from a
   `Directories` config directory with `${@<label>}` registered; `with_directories(&dirs)`
   and `DirectoriesResolver::from(&dirs)` register the namespace on any manager (#20).

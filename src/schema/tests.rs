@@ -159,3 +159,33 @@ fn tracing_retries_strict_values_and_skips_fields_that_reject_every_candidate() 
         ValueSchema::Integer { signed: false }
     ));
 }
+
+#[derive(Deserialize, crate::Config)]
+struct Derived {
+    port: u16,
+}
+
+#[derive(Deserialize)]
+struct HandWritten {
+    port: u16,
+}
+
+impl crate::ConfigProperties for HandWritten {
+    const NAME: &'static str = "HandWritten";
+}
+
+#[test]
+fn a_derived_type_is_described_by_its_declared_schema() {
+    let schema = config_value_schema::<Derived>();
+
+    assert!(matches!(schema, ValueSchema::Config { schema, .. } if schema.is_declared()));
+}
+
+#[test]
+fn a_hand_written_type_without_a_schema_is_traced_through_serde() {
+    let schema = config_value_schema::<HandWritten>();
+
+    assert!(
+        matches!(schema, ValueSchema::Struct { ref fields, .. } if fields.len() == 1 && fields[0].name == "port")
+    );
+}

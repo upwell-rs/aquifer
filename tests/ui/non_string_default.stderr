@@ -1,0 +1,5 @@
+error: expected string literal
+ --> tests/ui/non_string_default.rs:6:24
+  |
+6 |     #[config(default = 8080)]
+  |                        ^^^^

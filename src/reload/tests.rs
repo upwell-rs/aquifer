@@ -11,26 +11,16 @@ use tempfile::TempDir;
 use super::live::{Published, publish};
 use super::{Changed, Live, ReloadError, Reloader};
 use crate::managed::ConfigSnapshot;
-use crate::{
-    ConfigError, ConfigManager, ConfigProperties, DefaultSpec, Resolver, ResolverChain, Toml,
-};
+use crate::{Config, ConfigError, ConfigManager, Resolver, ResolverChain, Toml};
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Config)]
 struct Server {
     port: u16,
 }
 
-impl ConfigProperties for Server {
-    const NAME: &'static str = "Server";
-}
-
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Config)]
 struct Client {
     port: u16,
-}
-
-impl ConfigProperties for Client {
-    const NAME: &'static str = "Client";
 }
 
 /// A resolver whose `PORT` value a test can change between reloads.
@@ -383,16 +373,12 @@ fn a_reload_staged_while_an_earlier_commit_is_still_publishing_wins() {
     );
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Config)]
 struct Listener {
+    #[config(default = "80")]
     port: u16,
+    #[config(default = "host:${listener.port}")]
     addr: String,
-}
-
-impl ConfigProperties for Listener {
-    const NAME: &'static str = "Listener";
-    const DEFAULTS: DefaultSpec =
-        DefaultSpec::Fields(&[("port", "80"), ("addr", "host:${listener.port}")]);
 }
 
 #[test]

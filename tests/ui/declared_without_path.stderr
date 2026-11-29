@@ -1,0 +1,21 @@
+error[E0277]: `Http` declares no config path
+  --> tests/ui/declared_without_path.rs:12:36
+   |
+12 |     let _ = manager.get_declared::<Http>();
+   |                     ------------   ^^^^ `Http` has no default path
+   |                     |
+   |                     required by a bound introduced by this call
+   |
+help: the trait `ConfigPath` is not implemented for `Http`
+  --> tests/ui/declared_without_path.rs:5:1
+   |
+ 5 | struct Http {
+   | ^^^^^^^^^^^
+   = note: add `#[config(path = "..")]` to its `#[derive(Config)]`, or pass a path to the path-taking API
+note: required by a bound in `aquifer::managed::declared::<impl ConfigManager<F>>::get_declared`
+  --> src/managed/declared.rs
+   |
+   | impl<F> ConfigManager<F> {
+...
+   |     pub fn get_declared<T: ConfigPath>(&self) -> Result<T, ConfigError> {
+   |                            ^^^^^^^^^^ required by this bound in `aquifer::managed::declared::<impl ConfigManager<F>>::get_declared`

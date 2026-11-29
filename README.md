@@ -11,20 +11,20 @@ deserializing, and staged, all-or-nothing reload.
 > The roadmap is tracked in the [issues](https://github.com/upwell-rs/aquifer/issues).
 
 ```rust,ignore
-use aquifer::{ConfigManager, ConfigProperties, Reloader, Toml};
+use aquifer::{Config, ConfigManager, Reloader, Toml};
 
-#[derive(serde::Deserialize)]
+/// The HTTP server.
+#[derive(serde::Deserialize, Config)]
+#[config(path = "server")]
 struct Server {
+    /// Port to listen on.
+    #[config(default = "${PORT:8080}")]
     port: u16,
-}
-
-impl ConfigProperties for Server {
-    const NAME: &'static str = "Server";
 }
 
 let manager = ConfigManager::<Toml>::load_in("config".as_ref(), &[])?;
 let reloader = Reloader::new(manager);
-let server = reloader.bind::<Server>("server")?;
+let server = reloader.bind_declared::<Server>()?;
 
 let staged = reloader.stage()?;          // re-read every source, nothing published yet
 for change in staged.changed() {
@@ -40,6 +40,7 @@ println!("port {}", server.get().port);
 | Path | Crate |
 |---|---|
 | `/` (root) | `aquifer`, the configuration core. |
+| `crates/aquifer-macros` | `#[derive(Config)]`, re-exported as `aquifer::Config`. |
 | `crates/*` | Companion crates (`aquifer-toml`, `aquifer-tokio`, ...) as they are split out (aquifer#11). |
 
 The root crate holds two layers. The **parser** is the format-agnostic core: a normalized
@@ -49,6 +50,11 @@ discovers and merges `application[-<profile>].<ext>` files, and `Reloader` re-re
 publishes changed values into typed `Live<T>` handles: staged, inspectable, and committed
 atomically with no locks.
 
+`#[derive(Config)]` gives a config type its full static schema as constants: fields with
+their serde names, types, docs, defaults and declaration positions, so editor tooling can
+offer completions and validation without running the application. `#[config(path = "..")]`
+also declares where the type lives, for `get_declared` and the other `*_declared` APIs.
+
 ## Feature flags (`aquifer`)
 
 | Feature | Default | Effect |
@@ -57,6 +63,7 @@ atomically with no locks.
 | `yaml` | no | YAML sources (`serde_yaml_ng`). |
 | `watch` | no | File watching and reload on change (`notify`). |
 | `dirs` | yes | Application directories with native or XDG layouts (`etcetera`). |
+| `derive` | yes | `#[derive(Config)]` with static schema and defaults (`aquifer-macros`). |
 
 ## Development
 
