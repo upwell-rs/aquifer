@@ -68,5 +68,6 @@ Typed `Dir<K>` markers and DI injectables (upwell, #14); directory loads (`load_
 
 ## Left to the builder (my calls)
 
-Module split under `src/dirs/`; a Windows CI job so the ported ACL code compiles and its tests
-run (aquifer CI is Ubuntu-only today).
+Module split under `src/dirs/`. Clippy and the tests run on Linux, macOS and Windows (the
+owner asked for all three), so each native layout and the ported ACL code is checked where it
+compiles; aquifer CI was Ubuntu-only.

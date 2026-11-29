@@ -56,6 +56,7 @@ atomically with no locks.
 | `toml` | yes | TOML sources. |
 | `yaml` | no | YAML sources (`serde_yaml_ng`). |
 | `watch` | no | File watching and reload on change (`notify`). |
+| `dirs` | yes | Application directories with native or XDG layouts (`etcetera`). |
 
 ## Development
 

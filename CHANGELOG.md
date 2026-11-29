@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   binding fails with `ReloadError::Stale` and publishes nothing (#1).
 - `ResolvedConfig::deserialize`, `DirectoriesResolver::from_entries`, and
   `schema::{SourceLocation, ItemLocation}`.
+- `dirs::Directories<L>` (default-on `dirs` feature): an application's config, data, cache,
+  state, runtime and tmp directories through a layout chosen by type: `Native`, `Xdg` on
+  every platform, or `Rooted` under one path. `ensure` creates private directories (ported
+  from upwell-dirs) and `resolver()` answers `${@<label>}` (#20).
 
 ### Removed
 

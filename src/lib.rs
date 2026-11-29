@@ -4,7 +4,8 @@
 //! placeholder grammar (`${KEY}` / `${KEY:default}`), a [`Resolver`] chain, and a custom
 //! [`from_value`] deserializer that resolves placeholders *while* deserializing. The
 //! [`ConfigManager`] discovers, merges and reads config files, and the [`Reloader`] re-reads
-//! them and publishes changed values into typed [`Live`] handles.
+//! them and publishes changed values into typed [`Live`] handles. With the `dirs` feature,
+//! [`Directories`] locates the application's directories for `${@config}`, `${@runtime}`, ...
 //!
 //! The parser's substitution failure type is [`TemplateError`]; loading and reading report
 //! [`ConfigError`]; reloads report [`ReloadError`].
@@ -12,6 +13,8 @@
 pub mod condition;
 mod de;
 mod defaults;
+#[cfg(feature = "dirs")]
+pub mod dirs;
 mod error;
 pub mod format;
 mod managed;
@@ -23,6 +26,8 @@ mod value;
 
 pub use de::{ValueDeserializer, from_value, from_value_in};
 pub use defaults::{DefaultSpec, EnumTag};
+#[cfg(feature = "dirs")]
+pub use dirs::{DirKind, Directories, DirectoriesError};
 pub use error::{TemplateError, TemplateErrorKind};
 pub use reload::{Changed, Live, ReloadError, Reloader, StagedReload};
 pub use resolve::{EnvResolver, MapResolver, ResolveCtx, Resolver, ResolverChain};

@@ -34,8 +34,14 @@ jobs:
       - run: cargo fmt --all --check
 
   clippy:
-    name: Clippy
-    runs-on: ubuntu-latest
+    name: Clippy (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix: &platforms
+        # Every platform, so the platform-specific directory layouts and private-directory
+        # code are linted and tested where they compile.
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - *checkout
       - &cache
@@ -48,8 +54,11 @@ jobs:
       - run: cargo lint
 
   test:
-    name: Tests
-    runs-on: ubuntu-latest
+    name: Tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix: *platforms
+    runs-on: ${{ matrix.os }}
     steps:
       - *checkout
       - *cache

@@ -52,4 +52,4 @@ resolver}`, `DirectoriesError`.
 
 - [ ] Port the upwell-dirs unix and windows tests; add tmp-is-not-private.
 - [ ] Port `ensure_private_directory` (unix, windows, other); `cargo nextest run --all-features dirs::` → PASS.
-- [ ] Add a `windows-latest` tests job; commit `feat(dirs): create private directories with ensure`.
+- [ ] Run Clippy and Tests on ubuntu, macos and windows; commit `feat(dirs): create private directories with ensure`.
