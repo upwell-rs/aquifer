@@ -11,7 +11,6 @@
 use std::fmt::Display;
 use std::path::PathBuf;
 
-#[cfg(any(unix, feature = "watch"))]
 use tokio::task::JoinHandle;
 use tracing::error;
 #[cfg(any(unix, feature = "watch"))]

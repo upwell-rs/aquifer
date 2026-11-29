@@ -15,6 +15,8 @@ categories = ["config"]
 
 [workspace.dependencies]
 arc-swap = "1.9.1"
+etcetera = "0.11"
+libc = "0.2"
 notify = "6"
 serde = { version = "1", features = ["derive"] }
 serde_yaml_ng = "0.10"
@@ -23,6 +25,7 @@ thiserror = "2"
 tokio = { version = "1", features = ["full"] }
 toml = "1.1"
 tracing = "0.1"
+windows-sys = "0.61"
 
 [workspace.lints.rust]
 unsafe_code = "warn"
@@ -47,11 +50,13 @@ include = ["/src/**", "/Cargo.toml", "/README.md", "/CHANGELOG.md"]
 workspace = true
 
 [features]
-default = ["toml"]
+default = ["toml", "dirs"]
 toml = ["dep:toml"]
 yaml = ["dep:serde_yaml_ng"]
 # Watch config files and reload on change (`ConfigManager::watch_config`), via `notify`.
 watch = ["dep:notify"]
+# Application directories (`dirs::Directories`) with native or XDG layouts, via `etcetera`.
+dirs = ["dep:etcetera", "dep:libc", "dep:windows-sys"]
 
 [dependencies]
 serde = { workspace = true }
@@ -62,6 +67,19 @@ tokio = { workspace = true }
 toml = { workspace = true, optional = true }
 serde_yaml_ng = { workspace = true, optional = true }
 notify = { workspace = true, optional = true }
+etcetera = { workspace = true, optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true, optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, optional = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Threading",
+] }
 
 [dev-dependencies]
 tempfile = { workspace = true }
