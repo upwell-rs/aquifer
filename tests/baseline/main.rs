@@ -3,6 +3,8 @@
 //! Only [`harness`] names the current API. A behaviour change must show up as an edited row
 //! in the same pull request.
 
+#![cfg(feature = "toml")]
+
 mod harness;
 mod precedence;
 mod reload;

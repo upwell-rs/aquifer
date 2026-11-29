@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::fs;
 
-use super::{ConfigManager, Toml};
+use super::{ConfigManager, Format, FormatId, Parser, Toml};
 use crate::managed::ConfigError;
 use crate::{MapResolver, ResolverChain};
 use tempfile::{Builder, TempDir};
@@ -132,4 +132,24 @@ fn empty_explicit_chain_ignores_an_in_memory_profile_sentinel() {
     );
     assert_eq!(isolated.get::<String>("value").expect("base value"), "base");
     assert_eq!(isolated.sources(), &[root.path().join("application.toml")]);
+}
+
+/// A format with no parser, as `Dynamic` is when no format feature is enabled.
+struct NoFormat;
+
+impl Format for NoFormat {
+    const ID: FormatId = FormatId::Dynamic;
+
+    fn parsers() -> Vec<(&'static str, Parser)> {
+        Vec::new()
+    }
+}
+
+#[test]
+fn from_str_without_a_parser_is_an_unsupported_format() {
+    let result = ConfigManager::<NoFormat>::from_str("port = 1");
+
+    assert!(
+        matches!(result, Err(ConfigError::UnsupportedFormat { path }) if path.as_os_str() == "<in-memory>")
+    );
 }

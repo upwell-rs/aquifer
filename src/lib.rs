@@ -68,6 +68,7 @@ pub use reload::{Changed, Live, ReloadError, Reloader, StagedReload};
 pub use resolve::{EnvResolver, MapResolver, ResolveCtx, Resolver, ResolverChain};
 pub use value::{ConfigStr, ConfigValue, Placeholder, Segment};
 
+#[cfg(feature = "toml")]
 pub use managed::Toml;
 #[cfg(feature = "yaml")]
 pub use managed::Yaml;
