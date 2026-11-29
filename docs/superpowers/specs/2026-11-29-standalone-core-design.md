@@ -80,6 +80,11 @@ source }` and aborts the whole stage.
 defaults. Both quirks pinned by the baseline (#17, #18) are preserved; this change does not fix
 them.
 
+*Superseded by the #17/#18 fix:* `stage` repeats the load's file search (the private
+`managed::discovery::Discovery`, a precursor of #3's plans) with the profile selection frozen,
+so it reads what a fresh load would. The reloader's committed state records the files it was
+read from, and `Reloader::sources` reports them.
+
 ## Errors
 
 `ReloadError { Load(ConfigError), Bind { .. }, Stale }`. Typed provider errors (aquifer#10) are

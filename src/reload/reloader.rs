@@ -36,6 +36,7 @@ impl Reloader {
         let manager = manager.into_dynamic();
         let state = State {
             root: Arc::new(manager.root().clone()),
+            sources: manager.sources().into(),
             generation: 0,
             bindings: Vec::new(),
         };
@@ -74,7 +75,8 @@ impl Reloader {
         }
     }
 
-    /// Stages a reload: re-reads the sources retained at load, diffs every binding and
+    /// Stages a reload: reads the configuration again the way it was loaded (repeating the
+    /// file search with the profile selection frozen at load), diffs every binding and
     /// deserializes the changed ones. Nothing is published until
     /// [`StagedReload::commit`].
     pub fn stage(&self) -> Result<StagedReload, ReloadError> {
@@ -111,9 +113,11 @@ impl Reloader {
         self.shared.manager.get_in(&state.root, path)
     }
 
-    /// The source files a reload re-reads, in merge order.
+    /// The files the committed tree was read from, in merge order. A reload searches for
+    /// them again, so this follows the commits: a profile file created after load appears
+    /// once a reload that read it commits.
     pub fn sources(&self) -> Vec<PathBuf> {
-        self.shared.manager.sources().to_vec()
+        self.shared.state.load().sources.to_vec()
     }
 }
 

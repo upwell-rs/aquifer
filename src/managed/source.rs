@@ -9,10 +9,11 @@ use crate::condition::ResolvedConfig;
 use crate::resolve::{ResolveCtx, ResolvedDependency};
 use crate::{ConfigValue, Resolver, ResolverChain, from_value_in};
 
+use super::discovery::{Discovered, Discovery};
 use super::{ConfigBinding, ConfigError, ConfigOverlay, ConfigProperties};
 
 /// A parser from source text to the normalized config tree.
-type Parser = fn(&str) -> Result<ConfigValue, crate::TemplateError>;
+pub(super) type Parser = fn(&str) -> Result<ConfigValue, crate::TemplateError>;
 
 /// Which automatic reload triggers a [`ConfigManager`] requests, beyond manual reloads. Pass
 /// them to [`spawn_reload_triggers`](crate::spawn_reload_triggers) to start the matching
@@ -116,6 +117,8 @@ pub struct ConfigManager<F = Dynamic> {
     root: ConfigValue,
     resolvers: ResolverChain,
     format: FormatId,
+    /// How the tree was read; a reload runs it again.
+    discovery: Discovery,
     sources: Vec<PathBuf>,
     /// The config types registered at property paths, whose defaults are seeded into the
     /// tree so one path's default may reference another.
@@ -129,7 +132,7 @@ impl<F: Format> ConfigManager<F> {
     /// An empty configuration, for applications that bind no config. Reads no files but retains
     /// environment placeholder resolution; replace the resolver chain for deterministic tests.
     pub fn empty() -> Self {
-        Self::wrap(ConfigValue::Table(Vec::new()), Vec::new())
+        Self::from_root(ConfigValue::Table(Vec::new()))
     }
 
     /// Parses one in-memory document in this format (the first parser wins for
@@ -149,7 +152,7 @@ impl<F: Format> ConfigManager<F> {
             source,
         })?;
 
-        Ok(Self::wrap(root, Vec::new()))
+        Ok(Self::from_root(root))
     }
 
     /// Discovers and deep-merges config from the directory `dir`. The base `application.<ext>` underlies the per-profile overlays
@@ -188,41 +191,12 @@ impl<F: Format> ConfigManager<F> {
     /// The base file is required. Missing profile files are skipped, and the selected file
     /// extension must be supported by this manager's format.
     pub fn load_file(path: &Path, profiles: &[String]) -> Result<Self, ConfigError> {
-        let parsers = F::parsers();
-        let parent = path.parent().unwrap_or_else(|| Path::new("."));
-        let stem = path
-            .file_stem()
-            .and_then(|stem| stem.to_str())
-            .ok_or_else(|| ConfigError::UnsupportedFormat {
-                path: path.to_path_buf(),
-            })?;
-        let extension = path
-            .extension()
-            .and_then(|extension| extension.to_str())
-            .ok_or_else(|| ConfigError::UnsupportedFormat {
-                path: path.to_path_buf(),
-            })?;
-        let parser = parser_for(path, &parsers)?;
-        let mut root = ConfigValue::Table(Vec::new());
-        let mut sources = Vec::new();
+        let discovery = Discovery::File {
+            path: path.to_path_buf(),
+            profiles: profiles.to_vec(),
+        };
 
-        merge_required_file(&mut root, path, parser)?;
-        sources.push(path.to_path_buf());
-
-        for profile in profiles {
-            let profile_path = parent.join(format!("{stem}-{profile}.{extension}"));
-
-            if !profile_path.exists() {
-                trace!(target: "aquifer", path = %profile_path.display(), "config profile absent, skipping");
-
-                continue;
-            }
-
-            merge_required_file(&mut root, &profile_path, parser)?;
-            sources.push(profile_path);
-        }
-
-        Ok(Self::wrap(root, sources))
+        Self::discover(discovery, ResolverChain::env_default())
     }
 
     fn load_in_profiles(
@@ -230,40 +204,50 @@ impl<F: Format> ConfigManager<F> {
         active: &[String],
         resolvers: ResolverChain,
     ) -> Result<Self, ConfigError> {
-        let parsers = F::parsers();
-
-        let mut root = ConfigValue::Table(Vec::new());
-        let mut sources = Vec::new();
+        let discovery = Discovery::Directory {
+            dir: dir.to_path_buf(),
+            profiles: active.to_vec(),
+        };
 
         debug!(target: "aquifer", profiles = ?active, "loading config");
 
-        merge_stem(&mut root, dir, "application", &parsers, &mut sources)?;
+        let manager = Self::discover(discovery, resolvers)?;
 
-        for profile in active {
-            let stem = format!("application-{profile}");
+        info!(target: "aquifer", sources = manager.sources.len(), profiles = active.len(), "config loaded");
 
-            merge_stem(&mut root, dir, &stem, &parsers, &mut sources)?;
-        }
-
-        info!(target: "aquifer", sources = sources.len(), profiles = active.len(), "config loaded");
-
-        Ok(Self::wrap_with_resolvers(root, sources, resolvers))
+        Ok(manager)
     }
 
-    fn wrap(root: ConfigValue, sources: Vec<PathBuf>) -> Self {
-        Self::wrap_with_resolvers(root, sources, ResolverChain::env_default())
+    fn discover(discovery: Discovery, resolvers: ResolverChain) -> Result<Self, ConfigError> {
+        let discovered = discovery.read(&F::parsers())?;
+
+        Ok(Self::wrap_with_resolvers(discovered, discovery, resolvers))
+    }
+
+    fn from_root(root: ConfigValue) -> Self {
+        let discovered = Discovered {
+            root: root.clone(),
+            sources: Vec::new(),
+        };
+
+        Self::wrap_with_resolvers(
+            discovered,
+            Discovery::Memory(root),
+            ResolverChain::env_default(),
+        )
     }
 
     fn wrap_with_resolvers(
-        root: ConfigValue,
-        sources: Vec<PathBuf>,
+        discovered: Discovered,
+        discovery: Discovery,
         resolvers: ResolverChain,
     ) -> Self {
         Self {
-            root,
+            root: discovered.root,
             resolvers,
             format: F::ID,
-            sources,
+            discovery,
+            sources: discovered.sources,
             bindings: Vec::new(),
             triggers: ReloadTriggers::default(),
             _marker: PhantomData,
@@ -449,8 +433,8 @@ impl<F> ConfigManager<F> {
         self.format
     }
 
-    /// The files this manager was loaded from, in merge order — the inputs a future
-    /// reload re-reads.
+    /// The files this manager was loaded from, in merge order. A reload searches for them
+    /// again, so a [`Reloader`](crate::Reloader) reports the files of its committed tree.
     pub fn sources(&self) -> &[PathBuf] {
         &self.sources
     }
@@ -463,6 +447,7 @@ impl<F> ConfigManager<F> {
             root: self.root,
             resolvers: self.resolvers,
             format: self.format,
+            discovery: self.discovery,
             sources: self.sources,
             bindings: self.bindings,
             triggers: self.triggers,
@@ -578,23 +563,20 @@ impl<F> ConfigManager<F> {
         })
     }
 
-    /// Re-reads every retained source from disk and rebuilds a fresh merged tree
-    /// (defaults seeded), **without** adopting it. Rebuilding from empty in the
-    /// original merge order preserves precedence: if profile `b` changed, `c` still
-    /// overrides `b` and `b` overrides `a`. A non-empty `overlay` merges above every
-    /// source, before defaults fill the remaining gaps. Returns the new tree for diffing.
-    pub(crate) fn reread(&self, overlay: &ConfigOverlay) -> Result<ConfigValue, ConfigError> {
-        let parsers = parsers_for(self.format);
-        let mut root = ConfigValue::Table(Vec::new());
+    /// Reads the configuration again the way it was loaded and rebuilds a fresh merged tree
+    /// (defaults seeded), **without** adopting it. The file search is repeated with the
+    /// profile selection frozen at load, so a profile file created since is read and an
+    /// optional file deleted since is skipped, exactly as a fresh load would. Merging from
+    /// empty in the original order preserves precedence: if profile `b` changed, `c` still
+    /// overrides `b` and `b` overrides `a`. A non-empty `overlay` merges above every source,
+    /// before defaults fill the remaining gaps. Returns the new tree, for diffing, and its files.
+    pub(crate) fn reread(&self, overlay: &ConfigOverlay) -> Result<Discovered, ConfigError> {
+        let mut discovered = self.discovery.read(&parsers_for(self.format))?;
 
-        for source in &self.sources {
-            merge_file(&mut root, source, &parsers)?;
-        }
+        overlay.apply(&mut discovered.root);
+        seed_defaults_into(&mut discovered.root, &self.bindings);
 
-        overlay.apply(&mut root);
-        seed_defaults_into(&mut root, &self.bindings);
-
-        Ok(root)
+        Ok(discovered)
     }
 
     /// The merged tree as loaded.
@@ -650,66 +632,6 @@ fn parsers_for(format: FormatId) -> Vec<(&'static str, Parser)> {
     }
 }
 
-/// Merges a single source file into `root`, selecting the parser by the file's
-/// extension. A source with no matching parser is skipped.
-fn merge_file(
-    root: &mut ConfigValue,
-    path: &Path,
-    parsers: &[(&'static str, Parser)],
-) -> Result<(), ConfigError> {
-    let extension = path.extension().and_then(|ext| ext.to_str());
-
-    let Some((_, parse)) = parsers.iter().find(|(ext, _)| Some(*ext) == extension) else {
-        trace!(target: "aquifer", path = %path.display(), "no parser for source extension, skipping");
-
-        return Ok(());
-    };
-
-    let text = std::fs::read_to_string(path).map_err(|source| ConfigError::Io {
-        path: path.to_path_buf(),
-        source,
-    })?;
-    let parsed = parse(&text).map_err(|source| ConfigError::Parse {
-        path: path.to_path_buf(),
-        source,
-    })?;
-
-    merge_into(root, parsed);
-
-    Ok(())
-}
-
-fn parser_for(path: &Path, parsers: &[(&'static str, Parser)]) -> Result<Parser, ConfigError> {
-    let extension = path.extension().and_then(|extension| extension.to_str());
-
-    parsers
-        .iter()
-        .find(|(candidate, _)| Some(*candidate) == extension)
-        .map(|(_, parser)| *parser)
-        .ok_or_else(|| ConfigError::UnsupportedFormat {
-            path: path.to_path_buf(),
-        })
-}
-
-fn merge_required_file(
-    root: &mut ConfigValue,
-    path: &Path,
-    parser: Parser,
-) -> Result<(), ConfigError> {
-    let text = std::fs::read_to_string(path).map_err(|source| ConfigError::Io {
-        path: path.to_path_buf(),
-        source,
-    })?;
-    let parsed = parser(&text).map_err(|source| ConfigError::Parse {
-        path: path.to_path_buf(),
-        source,
-    })?;
-
-    merge_into(root, parsed);
-
-    Ok(())
-}
-
 /// Navigates a dotted `path` through `root`, creating an empty table for each missing
 /// segment, and returns a mutable reference to the node at that path. Returns `None` if a
 /// segment traverses a non-table (a conflicting scalar/array already occupies the path).
@@ -755,41 +677,6 @@ fn resolve_profiles(explicit: &[String], resolvers: &ResolverChain) -> Vec<Strin
     profiles.extend(explicit.iter().cloned());
 
     profiles
-}
-
-/// Merges every present `stem.<ext>` file under `dir` into `root`, in parser order.
-fn merge_stem(
-    root: &mut ConfigValue,
-    dir: &Path,
-    stem: &str,
-    parsers: &[(&'static str, Parser)],
-    sources: &mut Vec<PathBuf>,
-) -> Result<(), ConfigError> {
-    for (ext, parse) in parsers {
-        let path = dir.join(format!("{stem}.{ext}"));
-
-        if !path.exists() {
-            trace!(target: "aquifer", path = %path.display(), "config file absent, skipping");
-
-            continue;
-        }
-
-        let text = std::fs::read_to_string(&path).map_err(|source| ConfigError::Io {
-            path: path.clone(),
-            source,
-        })?;
-        let parsed = parse(&text).map_err(|source| ConfigError::Parse {
-            path: path.clone(),
-            source,
-        })?;
-
-        merge_into(root, parsed);
-        sources.push(path.clone());
-
-        debug!(target: "aquifer", path = %path.display(), "merged config file");
-    }
-
-    Ok(())
 }
 
 /// Deep-merges `overlay` into `base`: tables recurse key-by-key, every other value

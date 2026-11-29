@@ -25,7 +25,8 @@ silently. A change in behaviour must show up as an edited table row in the same 
 - Profiles from `UPWELL_PROFILES` come from an in-memory `MapResolver`; no process environment.
 - **Quirks are pinned as they are** (owner's call) and each gets a follow-up issue:
   reload ignores a profile file created after load; reload fails with an IO error while a file
-  that existed at load is missing.
+  that existed at load is missing. Both are now fixed (#17, #18), and their rows assert what a
+  fresh load reads.
 - The "borrowing paths really borrow" item of #13 is deferred to #5/#8: today's deserializer
   is `DeserializeOwned` only, so nothing borrows yet.
 
