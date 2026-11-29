@@ -38,6 +38,6 @@ pub use managed::Toml;
 pub use managed::Yaml;
 pub use managed::{
     ConfigBinding, ConfigDefaults, ConfigError, ConfigManager, ConfigOverlay, ConfigOverlayError,
-    ConfigProperties, DirectoriesResolver, Dynamic, Format, FormatId, ReloadCause, ReloadSummary,
-    ReloadTarget, ReloadTriggers, spawn_reload_triggers, stop_reload_triggers,
+    ConfigPath, ConfigProperties, DirectoriesResolver, Dynamic, Format, FormatId, ReloadCause,
+    ReloadSummary, ReloadTarget, ReloadTriggers, spawn_reload_triggers, stop_reload_triggers,
 };
