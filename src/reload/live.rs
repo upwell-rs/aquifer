@@ -11,6 +11,12 @@ use crate::managed::ConfigSnapshot;
 ///
 /// Cloning is cheap and every clone observes the same value. [`get`](Self::get) is a
 /// lock-free load that returns the value published by the latest committed reload.
+///
+/// Each read is atomic on its own, and once [`StagedReload::commit`](super::StagedReload::commit)
+/// returns every handle shows that commit's values. While a commit is still publishing, two
+/// reads (of two handles, or of a handle and [`Reloader::get`](super::Reloader::get)) can come
+/// from adjacent generations; compare [`generation`](Self::generation) when a consistent pair
+/// matters.
 pub struct Live<T> {
     cell: Arc<ArcSwap<Published<T>>>,
 }

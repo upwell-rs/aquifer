@@ -560,6 +560,13 @@ impl<F> ConfigManager<F> {
             return false;
         }
 
+        // An identical raw subtree fills identically (`T::DEFAULTS` is a constant) and the
+        // committed snapshot exists only because that fill succeeded, so a binding that
+        // consumed no placeholder is unchanged without cloning the tree.
+        if committed.resolved.is_empty() {
+            return true;
+        }
+
         let Ok((_, root)) = Self::filled_root::<T>(base, path) else {
             return false;
         };

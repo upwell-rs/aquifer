@@ -12,7 +12,6 @@ use std::fmt::Display;
 use std::path::PathBuf;
 
 #[cfg(any(unix, feature = "watch"))]
-use futures::FutureExt;
 use tokio::task::JoinHandle;
 use tracing::error;
 #[cfg(any(unix, feature = "watch"))]
@@ -26,7 +25,7 @@ use super::ReloadTriggers;
 /// implements it so triggered reloads take that path too.
 pub trait ReloadTarget: Clone + Send + Sync + 'static {
     /// The error a failed reload reports.
-    type Error: Display + Send;
+    type Error: Display + Send + 'static;
 
     /// A snapshot of the config source files a file watcher observes.
     fn sources(&self) -> Vec<PathBuf>;
@@ -127,16 +126,39 @@ pub async fn stop_reload_triggers(handles: Vec<JoinHandle<()>>) {
     }
 }
 
+/// How one triggered reload ended.
+#[cfg(any(unix, feature = "watch"))]
+#[derive(Debug)]
+enum ReloadOutcome {
+    Reloaded(ReloadSummary),
+    Failed(String),
+    Panicked,
+    Aborted(String),
+}
+
+/// Runs one reload in its own task, so a panicking reload surfaces as a [`JoinError`] and
+/// the trigger stays active.
+///
+/// [`JoinError`]: tokio::task::JoinError
+#[cfg(any(unix, feature = "watch"))]
+async fn reload_once<T: ReloadTarget>(target: &T, reload_cause: ReloadCause) -> ReloadOutcome {
+    let task = target.clone();
+
+    match tokio::spawn(async move { task.trigger_reload(reload_cause).await }).await {
+        Ok(Ok(report)) => ReloadOutcome::Reloaded(report),
+        Ok(Err(error)) => ReloadOutcome::Failed(error.to_string()),
+        Err(error) if error.is_panic() => ReloadOutcome::Panicked,
+        Err(error) => ReloadOutcome::Aborted(error.to_string()),
+    }
+}
+
 /// Runs one reload and logs its outcome.
 #[cfg(any(unix, feature = "watch"))]
 async fn run_reload<T: ReloadTarget>(target: &T, reload_cause: ReloadCause) {
     let cause = reload_cause.as_str();
 
-    match std::panic::AssertUnwindSafe(target.trigger_reload(reload_cause))
-        .catch_unwind()
-        .await
-    {
-        Ok(Ok(report)) => info!(
+    match reload_once(target, reload_cause).await {
+        ReloadOutcome::Reloaded(report) => info!(
             target: "aquifer",
             cause,
             generation = report.generation,
@@ -144,17 +166,24 @@ async fn run_reload<T: ReloadTarget>(target: &T, reload_cause: ReloadCause) {
             "configuration reloaded"
         ),
 
-        Ok(Err(error)) => error!(
+        ReloadOutcome::Failed(error) => error!(
             target: "aquifer",
             cause,
             %error,
             "configuration reload failed"
         ),
 
-        Err(_) => error!(
+        ReloadOutcome::Panicked => error!(
             target: "aquifer",
             cause,
             "configuration reload panicked; trigger remains active"
+        ),
+
+        ReloadOutcome::Aborted(error) => error!(
+            target: "aquifer",
+            cause,
+            %error,
+            "configuration reload task was cancelled"
         ),
     }
 }
