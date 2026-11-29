@@ -9,6 +9,34 @@
 //!
 //! The parser's substitution failure type is [`TemplateError`]; loading and reading report
 //! [`ConfigError`]; reloads report [`ReloadError`].
+//!
+//! # Config types
+//!
+//! A config type is `Deserialize` and [`ConfigProperties`]. With the `derive` feature,
+//! `#[derive(Config)]` implements it with the type's static [`schema`] and defaults as
+//! constants, and `#[config(path = "..")]` also implements [`ConfigPath`]:
+//!
+#![cfg_attr(
+    all(feature = "derive", feature = "toml"),
+    doc = r#"```
+use aquifer::{Config, ConfigManager, ConfigProperties, Toml};
+
+/// The HTTP server.
+#[derive(serde::Deserialize, Config)]
+#[config(path = "app.http")]
+struct Http {
+    /// Port to listen on.
+    #[config(default = "8080")]
+    port: u16,
+}
+
+let manager = ConfigManager::<Toml>::from_str("[app.http]\n")?;
+
+assert_eq!(manager.get_declared::<Http>()?.port, 8080);
+assert_eq!(Http::SCHEMA.docs, "The HTTP server.");
+# Ok::<(), aquifer::ConfigError>(())
+```"#
+)]
 
 pub mod condition;
 mod de;

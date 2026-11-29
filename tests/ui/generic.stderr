@@ -1,0 +1,5 @@
+error: `Config` cannot be derived for a generic type
+ --> tests/ui/generic.rs:5:15
+  |
+5 | struct Wrapper<T> {
+  |               ^^^

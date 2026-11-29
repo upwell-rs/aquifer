@@ -1,0 +1,5 @@
+error: `Config` cannot be derived for a union
+ --> tests/ui/union.rs:4:1
+  |
+4 | union Bits {
+  | ^^^^^

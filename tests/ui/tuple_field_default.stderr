@@ -1,0 +1,5 @@
+error: `#[config(default = "..")]` is only supported on named fields
+ --> tests/ui/tuple_field_default.rs:5:32
+  |
+5 | struct Port(#[config(default = "8080")] u16);
+  |                                ^^^^^^

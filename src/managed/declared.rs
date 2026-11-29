@@ -7,6 +7,11 @@ use crate::{Live, Reloader};
 ///
 /// `#[derive(Config)]` implements it only when the type carries `#[config(path = "..")]`, so
 /// the `*_declared` APIs reject a type without one at compile time.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` declares no config path",
+    label = "`{Self}` has no default path",
+    note = "add `#[config(path = \"..\")]` to its `#[derive(Config)]`, or pass a path to the path-taking API"
+)]
 pub trait ConfigPath: ConfigProperties {
     /// The property path the type is read from by default, such as `app.server`.
     const PATH: &'static str;

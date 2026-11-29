@@ -47,8 +47,12 @@ exactly that. The schema must always be present and cost nothing at runtime (con
 - `cfg_attr` needs no special handling: rustc expands it before a derive sees the item.
 - Generic types are rejected with a clear error (`ConfigProperties` needs `'static`,
   `DeserializeOwned` and `Send + Sync`, which a generic impl cannot promise); lift later if needed.
-- `extern crate self as aquifer;` in `lib.rs`, so the derive's `::aquifer::..` paths also resolve
-  inside aquifer's own tests.
+- One proc-macro crate, no separate `-core` library: its `proc_macro2` functions are unit-tested
+  in place, and no second macro crate shares the logic yet.
+- The derive is exercised from integration tests (`tests/derive.rs`, `tests/ui`), so aquifer
+  needs no `extern crate self as aquifer;`.
+- `ConfigPath` carries `#[diagnostic::on_unimplemented]`, so a `*_declared` call on a path-less
+  type says to add `#[config(path = "..")]`.
 - The `_declared` APIs live in one new `managed/declared.rs` (`source.rs` is already 817 lines).
 - Compile-fail cases are `trybuild` UI tests (approved with the proc-macro dependencies).
 
