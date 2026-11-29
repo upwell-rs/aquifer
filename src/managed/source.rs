@@ -318,8 +318,17 @@ impl<F> ConfigManager<F> {
     /// point shared by transport setup in `main` and DI-seeded `Cfg<T>` injection.
     #[instrument(target = "upwell::config", level = "debug", skip(self))]
     pub fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, ConfigError> {
-        let subtree = self
-            .root
+        self.get_in(&self.root, path)
+    }
+
+    /// [`get`](Self::get) against an explicit base tree rather than the manager's current
+    /// `root`, so a reloader can read a candidate or committed tree it owns.
+    pub(crate) fn get_in<T: DeserializeOwned>(
+        &self,
+        base: &ConfigValue,
+        path: &str,
+    ) -> Result<T, ConfigError> {
+        let subtree = base
             .get_path(path)
             .ok_or_else(|| ConfigError::MissingPath {
                 path: path.to_string(),
@@ -327,7 +336,7 @@ impl<F> ConfigManager<F> {
 
         // Deserialize the subtree, but resolve placeholders against the full tree so
         // absolute property-path references (`${app.server.port}`) still resolve.
-        let value = from_value_in(&self.root, subtree, &self.resolvers).map_err(|source| {
+        let value = from_value_in(base, subtree, &self.resolvers).map_err(|source| {
             ConfigError::Substitution {
                 path: path.to_string(),
                 source,
@@ -654,10 +663,15 @@ impl<F> ConfigManager<F> {
     pub(crate) fn adopt(&mut self, root: ConfigValue) {
         self.root = root;
     }
+
+    /// The merged tree as loaded (or as last adopted).
+    pub(crate) fn root(&self) -> &ConfigValue {
+        &self.root
+    }
 }
 
 /// The dependency-aware view of one config binding at its last successful commit.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 pub(crate) struct ConfigSnapshot {
     raw: Option<ConfigValue>,
     resolved: Vec<ResolvedDependency>,

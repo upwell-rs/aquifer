@@ -1,0 +1,118 @@
+//! The reloader: binding typed handles and staging reloads over a shared state.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use arc_swap::ArcSwap;
+use serde::de::DeserializeOwned;
+
+use super::binding::TypedBinding;
+use super::error::ReloadError;
+use super::live::Live;
+use super::staged::StagedReload;
+use super::state::State;
+use crate::{
+    ConfigError, ConfigManager, ConfigOverlay, ConfigProperties, ReloadCause, ReloadSummary,
+    ReloadTarget,
+};
+
+/// Reloads a loaded configuration and publishes changed values into typed [`Live`] handles.
+///
+/// Cheap to clone; every clone drives the same state. See the [module docs](super).
+#[derive(Clone)]
+pub struct Reloader {
+    shared: Arc<Shared>,
+}
+
+/// What every clone of a [`Reloader`] and every [`StagedReload`] shares.
+pub(crate) struct Shared {
+    pub(crate) manager: ConfigManager,
+    pub(crate) state: ArcSwap<State>,
+}
+
+impl Reloader {
+    /// Takes over a loaded manager. Its merged tree becomes generation `0`.
+    pub fn new<F>(manager: ConfigManager<F>) -> Self {
+        let manager = manager.into_dynamic();
+        let state = State {
+            root: Arc::new(manager.root().clone()),
+            generation: 0,
+            bindings: Vec::new(),
+        };
+
+        Self {
+            shared: Arc::new(Shared {
+                manager,
+                state: ArcSwap::from_pointee(state),
+            }),
+        }
+    }
+
+    /// Deserializes `T` from `path` of the committed tree (filling its defaults) and returns
+    /// a handle that every later commit updates when the value changes.
+    ///
+    /// Fails like [`ConfigManager::get_config`]. A binding added while a reload is staged
+    /// makes that reload's commit fail with [`ReloadError::Stale`].
+    pub fn bind<T: ConfigProperties>(&self, path: &str) -> Result<Live<T>, ConfigError> {
+        loop {
+            let current = self.shared.state.load_full();
+            let (value, snapshot) = self
+                .shared
+                .manager
+                .get_config_in_with_snapshot::<T>(&current.root, path)?;
+            let live = Live::new(value, snapshot, current.generation);
+            let next = Arc::new(current.with_binding(Arc::new(TypedBinding::new(path, &live))));
+            let previous = self.shared.state.compare_and_swap(&current, next);
+
+            if Arc::ptr_eq(&previous, &current) {
+                return Ok(live);
+            }
+        }
+    }
+
+    /// Stages a reload: re-reads the sources retained at load, diffs every binding and
+    /// deserializes the changed ones. Nothing is published until
+    /// [`StagedReload::commit`].
+    pub fn stage(&self) -> Result<StagedReload, ReloadError> {
+        self.stage_with(&ConfigOverlay::default())
+    }
+
+    /// Like [`stage`](Self::stage), with `overlay` merged above every re-read source.
+    pub fn stage_with(&self, overlay: &ConfigOverlay) -> Result<StagedReload, ReloadError> {
+        StagedReload::prepare(Arc::clone(&self.shared), overlay)
+    }
+
+    /// Stages and commits in one step, for applications with no validation between the two.
+    pub fn reload(&self) -> Result<ReloadSummary, ReloadError> {
+        self.stage()?.commit()
+    }
+
+    /// The number of committed reloads that changed the tree.
+    pub fn generation(&self) -> u64 {
+        self.shared.state.load().generation
+    }
+
+    /// Deserializes `T` from `path` of the committed tree, like [`ConfigManager::get`].
+    pub fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, ConfigError> {
+        let state = self.shared.state.load();
+
+        self.shared.manager.get_in(&state.root, path)
+    }
+
+    /// The source files a reload re-reads, in merge order.
+    pub fn sources(&self) -> Vec<PathBuf> {
+        self.shared.manager.sources().to_vec()
+    }
+}
+
+impl ReloadTarget for Reloader {
+    type Error = ReloadError;
+
+    fn sources(&self) -> Vec<PathBuf> {
+        Reloader::sources(self)
+    }
+
+    async fn trigger_reload(&self, _cause: ReloadCause) -> Result<ReloadSummary, ReloadError> {
+        self.reload()
+    }
+}

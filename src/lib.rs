@@ -18,6 +18,7 @@ mod error;
 pub mod format;
 mod managed;
 mod parse;
+pub mod reload;
 mod resolve;
 pub mod schema;
 mod value;
@@ -25,6 +26,7 @@ mod value;
 pub use de::{ValueDeserializer, from_value, from_value_in};
 pub use defaults::{DefaultSpec, EnumTag};
 pub use error::{TemplateError, TemplateErrorKind};
+pub use reload::{Changed, Live, ReloadError, Reloader};
 pub use resolve::{EnvResolver, MapResolver, ResolveCtx, Resolver, ResolverChain};
 /// The declaration positions [`schema`] records, re-exported so `#[config]` expands under an
 /// `upwell = ::upwell_config` root.

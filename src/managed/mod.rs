@@ -58,6 +58,7 @@ impl<T: ConfigProperties> ConfigDefaults for T {
         T::DEFAULTS
     }
 }
+pub(crate) use source::ConfigSnapshot;
 #[cfg(feature = "yaml")]
 pub use source::Yaml;
 pub use source::{ConfigManager, Dynamic, Format, FormatId, ReloadTriggers, Toml};
