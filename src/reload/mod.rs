@@ -21,5 +21,5 @@ pub use live::Live;
 pub use reloader::Reloader;
 pub use staged::{Changed, StagedReload};
 
-#[cfg(test)]
+#[cfg(all(test, feature = "toml"))]
 mod tests;

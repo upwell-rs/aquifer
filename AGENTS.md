@@ -50,8 +50,9 @@ hand, run `/plugin marketplace add retrokiller543/rustsmith`, then `/plugin inst
 - **Lint.** `cargo lint` (alias for `cargo clippy --workspace --all-targets --all-features --locked
   -- -D warnings`; CI runs the alias itself) must be clean. Reproduce failures with it, not a
   per-crate clippy.
-- **Everything.** `just check` runs every gate CI runs: fmt, lint, tests, doctests,
-  `cargo deny check` and the MSRV build (`just msrv`, which installs the `rust-version` toolchain
+- **Everything.** `just check` runs every gate CI runs: fmt, lint, tests, the feature matrix
+  (`just features`: no features, then each feature alone), doctests, `cargo deny check` and the
+  MSRV build (`just msrv`, which installs the `rust-version` toolchain
   if it is missing).
 
 ## Standard tests

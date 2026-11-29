@@ -80,5 +80,5 @@ fn render_value(
     Ok(rendered)
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "toml"))]
 mod tests;

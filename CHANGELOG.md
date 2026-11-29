@@ -46,6 +46,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   failing every reload (#18); an exact `load_file` base stays required. Reloading a
   `from_str` manager keeps its document instead of emptying the tree. `Reloader::sources`
   reports the files of the committed tree.
+- Aquifer builds without default features: `Toml` and the `toml` entry of `Dynamic` are
+  gated on the `toml` feature. `ConfigManager::from_str` returns
+  `ConfigError::UnsupportedFormat` instead of panicking when the format has no parser, as
+  `Dynamic` has with no format feature. CI lints and tests with no features and with each
+  feature on its own (#25).
 
 ## 0.19.0 - 2026-07-21
 

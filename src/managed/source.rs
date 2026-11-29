@@ -15,6 +15,9 @@ use super::{ConfigBinding, ConfigError, ConfigOverlay, ConfigProperties};
 /// A parser from source text to the normalized config tree.
 pub(super) type Parser = fn(&str) -> Result<ConfigValue, crate::TemplateError>;
 
+/// The path reported for a document parsed by [`ConfigManager::from_str`].
+const IN_MEMORY: &str = "<in-memory>";
+
 /// Which automatic reload triggers a [`ConfigManager`] requests, beyond manual reloads. Pass
 /// them to [`spawn_reload_triggers`](crate::spawn_reload_triggers) to start the matching
 /// background tasks.
@@ -60,8 +63,10 @@ pub trait Format: 'static {
 }
 
 /// Reads only TOML (`application.toml`).
+#[cfg(feature = "toml")]
 pub struct Toml;
 
+#[cfg(feature = "toml")]
 impl Format for Toml {
     const ID: FormatId = FormatId::Toml;
 
@@ -93,17 +98,14 @@ impl Format for Dynamic {
     const ID: FormatId = FormatId::Dynamic;
 
     fn parsers() -> Vec<(&'static str, Parser)> {
-        #[allow(unused_mut)]
-        let mut parsers: Vec<(&'static str, Parser)> =
-            vec![("toml", crate::format::toml::from_str)];
-
-        #[cfg(feature = "yaml")]
-        {
-            parsers.push(("yaml", crate::format::yaml::from_str));
-            parsers.push(("yml", crate::format::yaml::from_str));
-        }
-
-        parsers
+        Vec::from([
+            #[cfg(feature = "toml")]
+            ("toml", crate::format::toml::from_str as Parser),
+            #[cfg(feature = "yaml")]
+            ("yaml", crate::format::yaml::from_str as Parser),
+            #[cfg(feature = "yaml")]
+            ("yml", crate::format::yaml::from_str as Parser),
+        ])
     }
 }
 
@@ -136,19 +138,23 @@ impl<F: Format> ConfigManager<F> {
     }
 
     /// Parses one in-memory document in this format (the first parser wins for
-    /// multi-extension formats). Handy for tests and embedded defaults.
+    /// multi-extension formats). Handy for tests and embedded defaults. Fails with
+    /// [`ConfigError::UnsupportedFormat`] when the format has no parser, as [`Dynamic`] has
+    /// with no format feature enabled.
     ///
     /// Named `from_str` to read as `ConfigManager::<Toml>::from_str`; it is a typed,
     /// fallible constructor, not the `std::str::FromStr` trait method.
     #[allow(clippy::should_implement_trait)]
     pub fn from_str(text: &str) -> Result<Self, ConfigError> {
         let parsers = F::parsers();
-        let (_, parse) = parsers
-            .first()
-            .expect("a format defines at least one parser");
+        let Some((_, parse)) = parsers.first() else {
+            return Err(ConfigError::UnsupportedFormat {
+                path: PathBuf::from(IN_MEMORY),
+            });
+        };
 
         let root = parse(text).map_err(|source| ConfigError::Parse {
-            path: PathBuf::from("<in-memory>"),
+            path: PathBuf::from(IN_MEMORY),
             source,
         })?;
 
@@ -623,7 +629,10 @@ fn seed_defaults_into(root: &mut ConfigValue, bindings: &[ConfigBinding]) {
 /// `Format` type at load.
 fn parsers_for(format: FormatId) -> Vec<(&'static str, Parser)> {
     match format {
+        #[cfg(feature = "toml")]
         FormatId::Toml => Toml::parsers(),
+        #[cfg(not(feature = "toml"))]
+        FormatId::Toml => vec![],
         #[cfg(feature = "yaml")]
         FormatId::Yaml => Yaml::parsers(),
         #[cfg(not(feature = "yaml"))]
