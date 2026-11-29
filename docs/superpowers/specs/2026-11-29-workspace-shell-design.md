@@ -25,8 +25,9 @@ companion crate at a time as the issues that need it land.
 - `version` and `rust-version` are workspace-inherited. `rust-version` is **1.91**: the
   dependency floor is 1.85, but the transitional `upwell-core` needs const `TypeId::of`; a CI MSRV job
   builds on it. Revisit after aquifer#1.
-- `.cargo/config.toml` alias `lint` = the exact CI clippy command.
-- `justfile` recipes: `fmt`, `lint`, `test`, `test-doc`, `deny`, `check` (all of them).
+- `.cargo/config.toml` alias `lint` is the clippy gate (with `--locked`), and CI runs the alias itself, so
+  local and CI lint cannot drift.
+- `justfile` recipes: `fmt`, `lint`, `test`, `test-doc`, `deny`, `msrv`, `check` (all of them, matching CI).
 - `mise.toml` + `.env.example` load the commit identity, as in upwell.
 - `CLAUDE.md` and `AGENTS.md` carry upwell's delivery rules plus aquifer rules: features only
   add API, heavy dependencies go to companion crates, no new `upwell-*` dependencies.

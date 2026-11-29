@@ -21,6 +21,14 @@ GitHub issues aquifer#1–#15.
 - The core stays synchronous and runtime-agnostic: tokio and other runtimes belong in a
   companion crate (aquifer#7).
 
+## Claude Code plugins
+
+`.claude/settings.json` registers the `rustsmith` marketplace (`retrokiller543/rustsmith` on
+GitHub) and enables `rust-core`, `rust-project`, `rust-serialization` and `rust-macros` from it.
+Claude Code offers to add the marketplace and install them when you trust the folder; to do it by
+hand, run `/plugin marketplace add retrokiller543/rustsmith`, then `/plugin install
+<name>@rustsmith` for each. They are recommended for agents working here, not required to build.
+
 ## GitHub delivery workflow
 
 - **PR ownership.** The project owner reviews, approves, and merges pull requests. Agents must never
@@ -38,10 +46,12 @@ GitHub issues aquifer#1–#15.
 
 - **Format.** Run `just fmt` before committing. `cargo fmt --all -- --check` must pass; CI
   enforces it, so never push without it.
-- **Lint.** `cargo lint` (alias for `cargo clippy --workspace --all-targets --all-features -- -D
-  warnings`, the CI invocation) must be clean. Reproduce failures with it, not a per-crate clippy.
-- **Everything.** `just check` runs every gate CI runs: fmt, lint, tests, doctests and
-  `cargo deny check`.
+- **Lint.** `cargo lint` (alias for `cargo clippy --workspace --all-targets --all-features --locked
+  -- -D warnings`; CI runs the alias itself) must be clean. Reproduce failures with it, not a
+  per-crate clippy.
+- **Everything.** `just check` runs every gate CI runs: fmt, lint, tests, doctests,
+  `cargo deny check` and the MSRV build (`just msrv`, which installs the `rust-version` toolchain
+  if it is missing).
 
 ## Standard tests
 

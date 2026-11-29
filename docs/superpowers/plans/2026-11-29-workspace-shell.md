@@ -19,7 +19,7 @@
 
 ## Review Focus
 
-- An empty `crates/` glob must not break `cargo metadata` (verified in Task 1).
+- With no `crates/` directory, `members = ["."]` must keep `cargo metadata` working (verified in Task 1).
 - `cargo package --list` must not ship `.claude/`, `docs/`, `.github/` (Task 1 `exclude`).
 - `git log --follow src/managed/source.rs` still reaches 2026-06-23 (Task 1).
 - The MSRV job must build with the declared `rust-version`, not just stable (Task 3).
@@ -32,7 +32,7 @@
 **Files:** move `crates/aquifer/{src,tests,README.md,CHANGELOG.md}` to the root; merge `crates/aquifer/Cargo.toml` into `Cargo.toml`.
 
 - [ ] `git mv` each path; fold the package's README content into the root README.
-- [ ] Root manifest: `[package]` takes the existing fields plus `exclude = ["/.claude/", "/docs/", "/.github/"]`; `[workspace] members = [".", "crates/*"]`; `version`/`rust-version` in `[workspace.package]`.
+- [ ] Root manifest: `[package]` takes the existing fields plus `exclude = ["/.claude/", "/docs/", "/.github/"]`; `[workspace] members = ["."]`; `version`/`rust-version` in `[workspace.package]`.
 - [ ] Verify: `cargo nextest run --workspace --all-features` → 54 passed; `git log --follow --oneline src/managed/source.rs | tail -1` → `Add configuration system and application directories`; `cargo package --list --allow-dirty` lists no `.claude`/`docs`/`.github` paths.
 - [ ] Commit `refactor: move the aquifer crate to the workspace root`.
 
