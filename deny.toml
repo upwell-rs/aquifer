@@ -1,0 +1,41 @@
+# cargo-deny policy. Run with `just deny` (`cargo deny check`).
+
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+yanked = "deny"
+
+[licenses]
+version = 2
+confidence-threshold = 0.9
+# Exactly the licenses in today's all-features tree; widen deliberately, not by default.
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSL-1.0",
+    "CC0-1.0",
+    "ISC",
+    "MIT",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Unlicense",
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# The transitional upwell-* git dependencies (aquifer#1) are not version wildcards.
+allow-wildcard-paths = true
+# No OpenSSL anywhere in the tree (carried over from upwell): use rustls if TLS is ever needed.
+deny = [
+    { name = "openssl" },
+    { name = "openssl-sys" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+# Transitional: the upwell-* dependencies, removed by aquifer#1.
+allow-git = ["https://github.com/upwell-rs/upwell"]

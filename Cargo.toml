@@ -5,7 +5,8 @@ resolver = "3"
 
 [workspace.package]
 version = "0.1.0"
-rust-version = "1.85"
+# Forced by the transitional upwell-core dependency (const TypeId::of); revisit after aquifer#1.
+rust-version = "1.91"
 edition = "2024"
 license = "MIT"
 authors = ["Emil Schütt <emil.schutt@gmail.com>"]
