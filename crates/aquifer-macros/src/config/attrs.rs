@@ -1,0 +1,112 @@
+//! The `#[config(..)]` helper attribute, read per position: the container, a field, a variant.
+//!
+//! Every position rejects a key it does not accept, naming the keys it does, so the attribute
+//! can grow new keys without an old one silently doing nothing in the wrong place.
+
+use syn::meta::ParseNestedMeta;
+use syn::{Attribute, LitStr, Path};
+
+/// The container's `#[config(name = "..", path = "..", crate = path)]` keys.
+#[derive(Default)]
+pub(super) struct ContainerArgs {
+    pub(super) name: Option<LitStr>,
+    pub(super) path: Option<LitStr>,
+    pub(super) krate: Option<Path>,
+}
+
+impl ContainerArgs {
+    pub(super) fn parse(attrs: &[Attribute]) -> syn::Result<Self> {
+        let mut args = Self::default();
+
+        for_each_key(attrs, |meta| {
+            if meta.path.is_ident("name") {
+                set_once(&meta, &mut args.name, meta.value()?.parse()?)
+            } else if meta.path.is_ident("path") {
+                set_once(&meta, &mut args.path, meta.value()?.parse()?)
+            } else if meta.path.is_ident("crate") {
+                set_once(&meta, &mut args.krate, meta.value()?.parse()?)
+            } else {
+                Err(unknown_key(&meta, "type", "`name`, `path` or `crate`"))
+            }
+        })?;
+
+        Ok(args)
+    }
+}
+
+/// The `#[config(default = "..")]` template on a field, if any.
+pub(super) fn field_default(attrs: &[Attribute]) -> syn::Result<Option<LitStr>> {
+    let mut default = None;
+
+    for_each_key(attrs, |meta| {
+        if !meta.path.is_ident("default") {
+            return Err(unknown_key(&meta, "field", "`default = \"..\"`"));
+        }
+
+        let Ok(value) = meta.value() else {
+            return Err(meta.error(
+                "a field's `default` takes a template, e.g. `#[config(default = \"8080\")]`",
+            ));
+        };
+
+        set_once(&meta, &mut default, value.parse()?)
+    })?;
+
+    Ok(default)
+}
+
+/// Whether a variant carries `#[config(default)]`, selecting it when the config names none.
+pub(super) fn variant_is_default(attrs: &[Attribute]) -> syn::Result<bool> {
+    let mut default = None;
+
+    for_each_key(attrs, |meta| {
+        if !meta.path.is_ident("default") {
+            return Err(unknown_key(&meta, "variant", "`default`"));
+        }
+
+        if !meta.input.is_empty() && !meta.input.peek(syn::Token![,]) {
+            return Err(meta
+                .error("a variant's `default` takes no value; `default = \"..\"` is for fields"));
+        }
+
+        set_once(&meta, &mut default, ())
+    })?;
+
+    Ok(default.is_some())
+}
+
+/// Calls `visit` with every key of every `#[config(..)]` attribute in `attrs`.
+fn for_each_key(
+    attrs: &[Attribute],
+    mut visit: impl FnMut(ParseNestedMeta) -> syn::Result<()>,
+) -> syn::Result<()> {
+    for attr in attrs.iter().filter(|attr| attr.path().is_ident("config")) {
+        attr.parse_nested_meta(&mut visit)?;
+    }
+
+    Ok(())
+}
+
+fn set_once<T>(meta: &ParseNestedMeta, slot: &mut Option<T>, value: T) -> syn::Result<()> {
+    if slot.is_some() {
+        return Err(meta.error("duplicate `#[config]` key"));
+    }
+
+    *slot = Some(value);
+
+    Ok(())
+}
+
+fn unknown_key(meta: &ParseNestedMeta, position: &str, accepted: &str) -> syn::Error {
+    let key = meta
+        .path
+        .get_ident()
+        .map_or_else(|| "this key".to_string(), |ident| format!("`{ident}`"));
+
+    meta.error(format!(
+        "unknown `#[config]` key {key} on a {position}; expected {accepted}"
+    ))
+}
+
+#[cfg(test)]
+mod tests;

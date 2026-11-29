@@ -1,0 +1,22 @@
+[package]
+name = "aquifer-macros"
+description = "The `#[derive(Config)]` macro for aquifer; use it through `aquifer::Config`."
+version.workspace = true
+rust-version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lib]
+proc-macro = true
+
+[lints]
+workspace = true
+
+[dependencies]
+proc-macro2 = { workspace = true }
+quote = { workspace = true }
+syn = { workspace = true }
