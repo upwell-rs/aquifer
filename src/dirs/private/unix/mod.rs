@@ -1,6 +1,8 @@
-//! Private directory creation on unix.
+//! Private directory creation on unix. The libc calls live in [`sys`].
 
 use std::path::{Path, PathBuf};
+
+mod sys;
 
 /// Nothing to hold on unix: the checks leave no handle open.
 #[derive(Debug)]
@@ -14,9 +16,7 @@ pub(crate) fn ensure_private_directory(path: &Path) -> std::io::Result<Guard> {
     const UNSAFE_WRITE: u32 = 0o022;
     const STICKY: u32 = 0o1000;
 
-    // SAFETY: `geteuid` takes no arguments, touches no memory and cannot fail.
-    #[allow(unsafe_code)]
-    let effective_uid = unsafe { libc::geteuid() };
+    let effective_uid = sys::effective_uid();
     let mut current = PathBuf::new();
 
     for component in path.components() {
