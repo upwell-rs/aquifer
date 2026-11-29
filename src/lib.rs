@@ -1,15 +1,13 @@
-//! Configuration for the Upwell framework.
+//! Layered, typed configuration.
 //!
-//! Two layers live here. The **parser** is the format-agnostic core: a normalized
-//! [`ConfigValue`] tree, a placeholder grammar (`${KEY}` / `${KEY:default}`), a
-//! [`Resolver`] chain, and a custom [`from_value`] deserializer that resolves placeholders
-//! *while* deserializing. The **managed** layer (this crate's `managed` module) integrates
-//! that parser with dependency injection: [`Cfg<T>`] injectables, the [`ConfigManager`]
-//! that loads and merges files, the [`ConfigStore`] resolver the DI container reaches
-//! config through, and the two-phase [`ConfigReloader`].
+//! The **parser** is the format-agnostic core: a normalized [`ConfigValue`] tree, a
+//! placeholder grammar (`${KEY}` / `${KEY:default}`), a [`Resolver`] chain, and a custom
+//! [`from_value`] deserializer that resolves placeholders *while* deserializing. The
+//! [`ConfigManager`] discovers, merges and reads config files, and the [`Reloader`] re-reads
+//! them and publishes changed values into typed [`Live`] handles.
 //!
-//! The parser's substitution failure type is [`TemplateError`]; the managed layer's
-//! load/bind failure type is [`ConfigError`].
+//! The parser's substitution failure type is [`TemplateError`]; loading and reading report
+//! [`ConfigError`]; reloads report [`ReloadError`].
 
 pub mod condition;
 mod de;
@@ -26,22 +24,15 @@ mod value;
 pub use de::{ValueDeserializer, from_value, from_value_in};
 pub use defaults::{DefaultSpec, EnumTag};
 pub use error::{TemplateError, TemplateErrorKind};
-pub use reload::{Changed, Live, ReloadError, Reloader};
+pub use reload::{Changed, Live, ReloadError, Reloader, StagedReload};
 pub use resolve::{EnvResolver, MapResolver, ResolveCtx, Resolver, ResolverChain};
-/// The declaration positions [`schema`] records, re-exported so `#[config]` expands under an
-/// `upwell = ::upwell_config` root.
-pub use upwell_core::{DescriptorSource, ItemSource};
 pub use value::{ConfigStr, ConfigValue, Placeholder, Segment};
 
 pub use managed::Toml;
 #[cfg(feature = "yaml")]
 pub use managed::Yaml;
 pub use managed::{
-    BindingFacts, CONFIG_BINDINGS, Cfg, CfgNext, ChangedBinding, ComponentHookReport,
-    ConditionFactSource, ConditionFacts, ConfigBinding, ConfigBindingDescriptor, ConfigDefaults,
-    ConfigError, ConfigManager, ConfigOverlay, ConfigOverlayError, ConfigProperties, ConfigReload,
-    ConfigReloadError, ConfigReloader, ConfigStore, ContainerConfigExt, DirectoriesResolver,
-    Dynamic, Format, FormatId, HookOutcome, ReloadCause, ReloadProposal, ReloadSummary,
-    ReloadTarget, ReloadTriggers, ReloadableConfig, StagedConfig, StagedReload,
-    spawn_reload_triggers, stop_reload_triggers,
+    ConfigBinding, ConfigDefaults, ConfigError, ConfigManager, ConfigOverlay, ConfigOverlayError,
+    ConfigProperties, DirectoriesResolver, Dynamic, Format, FormatId, ReloadCause, ReloadSummary,
+    ReloadTarget, ReloadTriggers, spawn_reload_triggers, stop_reload_triggers,
 };

@@ -13,8 +13,9 @@ GitHub issues aquifer#1–#15.
   (`aquifer-toml`, `aquifer-yaml`, `aquifer-profiles`, `aquifer-tokio`, ...) and are created
   only when an issue needs one (aquifer#11). Add `"crates/*"` to `workspace.members` with the
   first one.
-- **No new `upwell-*` dependencies.** The existing ones are transitional and are removed by
-  aquifer#1; until then the crate stays `publish = false`.
+- **No `upwell-*` dependencies, ever.** Aquifer never names upwell; upwell integrates aquifer
+  through its own adapter (aquifer#14). Generic building blocks upwell needs, such as the
+  `Reloader`, belong here, while DI, hooks and discovery stay in upwell.
 - **Heavy dependencies go to companion crates**, light concepts are additive features.
 - **Features only add API.** Enabling a feature never changes an existing signature or
   behaviour.

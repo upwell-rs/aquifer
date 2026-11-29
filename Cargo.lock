@@ -8,7 +8,6 @@ version = "0.1.0"
 dependencies = [
  "arc-swap",
  "futures",
- "linkme",
  "notify",
  "serde",
  "serde_yaml_ng",
@@ -17,10 +16,6 @@ dependencies = [
  "tokio",
  "toml",
  "tracing",
- "upwell-core",
- "upwell-di",
- "upwell-dirs",
- "upwell-hooks",
 ]
 
 [[package]]
@@ -70,27 +65,6 @@ name = "crossbeam-utils"
 version = "0.8.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
-
-[[package]]
-name = "directories"
-version = "6.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "16f5094c54661b38d03bd7e50df373292118db60b585c08a411c6d840017fe7d"
-dependencies = [
- "dirs-sys",
-]
-
-[[package]]
-name = "dirs-sys"
-version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e01a3366d27ee9890022452ee61b2b63a67e6f13f58900b651ff5665f0bb1fab"
-dependencies = [
- "libc",
- "option-ext",
- "redox_users",
- "windows-sys 0.61.2",
-]
 
 [[package]]
 name = "equivalent"
@@ -269,15 +243,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "inventory"
-version = "0.3.25"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6928282826c822ad91bf1c9a1cb90a30ba1c26770749929b4656cd6be829cd7c"
-dependencies = [
- "rustversion",
-]
-
-[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -308,35 +273,6 @@ name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
-
-[[package]]
-name = "libredox"
-version = "0.1.25"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "61ff90caf6077a803a240f62fdbe88645a890bbca49ef8174c3cb0404362171d"
-dependencies = [
- "libc",
-]
-
-[[package]]
-name = "linkme"
-version = "0.3.38"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "10a4e12fd3f6b22d5bc28beccac0f53bb35db4a897c6ddb709c4a0161f72eb6e"
-dependencies = [
- "linkme-impl",
-]
-
-[[package]]
-name = "linkme-impl"
-version = "0.3.38"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "22cd04c256b1cd686a45898c8fd150c79b801d96a3eb7bae1075f9eb3b4b85c1"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.10",
-]
 
 [[package]]
 name = "linux-raw-sys"
@@ -414,12 +350,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
-name = "option-ext"
-version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
-
-[[package]]
 name = "parking_lot"
 version = "0.12.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -479,16 +409,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed2bf2547551a7053d6fdfafda3f938979645c44812fbfcda098faae3f1a362d"
 dependencies = [
  "bitflags 2.13.2",
-]
-
-[[package]]
-name = "redox_users"
-version = "0.5.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "60dc65c0ff1a7ae1294b0c67b9f14baf70b644404010370171787bfac1038fc0"
-dependencies = [
- "libredox",
- "thiserror",
 ]
 
 [[package]]
@@ -779,59 +699,6 @@ name = "unsafe-libyaml"
 version = "0.2.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "673aac59facbab8a9007c7f6108d11f63b603f7cabff99fabf650fea5c32b861"
-
-[[package]]
-name = "upwell-build"
-version = "0.20.0"
-source = "git+https://github.com/upwell-rs/upwell?rev=8890bef33b569b20b3d49280ad6a8bd509ded5c8#8890bef33b569b20b3d49280ad6a8bd509ded5c8"
-
-[[package]]
-name = "upwell-core"
-version = "0.20.0"
-source = "git+https://github.com/upwell-rs/upwell?rev=8890bef33b569b20b3d49280ad6a8bd509ded5c8#8890bef33b569b20b3d49280ad6a8bd509ded5c8"
-dependencies = [
- "inventory",
-]
-
-[[package]]
-name = "upwell-di"
-version = "0.20.0"
-source = "git+https://github.com/upwell-rs/upwell?rev=8890bef33b569b20b3d49280ad6a8bd509ded5c8#8890bef33b569b20b3d49280ad6a8bd509ded5c8"
-dependencies = [
- "arc-swap",
- "futures",
- "inventory",
- "linkme",
- "thiserror",
- "tokio",
- "tracing",
- "upwell-build",
- "upwell-core",
- "upwell-hooks",
-]
-
-[[package]]
-name = "upwell-dirs"
-version = "0.20.0"
-source = "git+https://github.com/upwell-rs/upwell?rev=8890bef33b569b20b3d49280ad6a8bd509ded5c8#8890bef33b569b20b3d49280ad6a8bd509ded5c8"
-dependencies = [
- "directories",
- "libc",
- "tracing",
- "upwell-core",
- "upwell-di",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "upwell-hooks"
-version = "0.20.0"
-source = "git+https://github.com/upwell-rs/upwell?rev=8890bef33b569b20b3d49280ad6a8bd509ded5c8#8890bef33b569b20b3d49280ad6a8bd509ded5c8"
-dependencies = [
- "futures",
- "thiserror",
- "upwell-core",
-]
 
 [[package]]
 name = "walkdir"

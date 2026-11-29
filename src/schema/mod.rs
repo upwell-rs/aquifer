@@ -12,14 +12,14 @@
 
 use std::fmt;
 
-use upwell_core::{DescriptorSource, ItemSource};
-
 use crate::EnumTag;
 
 mod describe;
+mod location;
 mod trace;
 
 pub use describe::DescribedValue;
+pub use location::{ItemLocation, SourceLocation};
 pub use trace::trace;
 
 #[doc(hidden)]
@@ -33,7 +33,7 @@ pub struct ConfigSchema {
     /// The type's `///` documentation, one line per doc line.
     pub docs: &'static str,
     /// The type's declaration.
-    pub source: Option<ItemSource>,
+    pub source: Option<ItemLocation>,
     /// The type's fields or variants.
     pub shape: ConfigShape,
 }
@@ -91,7 +91,7 @@ pub struct FieldSchema {
     /// Whether the field is `#[serde(flatten)]`ed into its parent.
     pub flatten: bool,
     /// The field identifier's position.
-    pub source: DescriptorSource,
+    pub source: SourceLocation,
     /// The shape of the field's value.
     pub value: fn() -> ValueSchema,
 }
@@ -120,7 +120,7 @@ pub struct VariantSchema {
     /// Whether the variant is selected when the config names none.
     pub default: bool,
     /// The variant identifier's position.
-    pub source: DescriptorSource,
+    pub source: SourceLocation,
     /// The variant's payload.
     pub payload: VariantPayload,
 }

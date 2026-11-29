@@ -46,8 +46,8 @@ pub enum TemplateErrorKind {
 
     #[error(
         "no resolver registered for namespace placeholder '{key}' (and no default was given) — \
-         is the namespace wired up? (for `${{@dir}}`, build the config via \
-         `ConfigManager::load_from`/`with_directories`)"
+         is the namespace wired up? (for `${{@dir}}`, register a `DirectoriesResolver` with \
+         `ConfigManager::with_resolver`)"
     )]
     UnknownNamespaceKey { key: String },
 

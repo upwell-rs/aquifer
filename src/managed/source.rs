@@ -4,16 +4,12 @@ use std::time::Duration;
 
 use serde::de::DeserializeOwned;
 use tracing::{debug, info, instrument, trace};
-use upwell_dirs::DirectoriesManager;
 
 use crate::condition::ResolvedConfig;
 use crate::resolve::{ResolveCtx, ResolvedDependency};
 use crate::{ConfigValue, Resolver, ResolverChain, from_value_in};
 
-use super::{
-    CONFIG_BINDINGS, ConfigBinding, ConfigError, ConfigOverlay, ConfigProperties,
-    DirectoriesResolver,
-};
+use super::{ConfigBinding, ConfigError, ConfigOverlay, ConfigProperties};
 
 /// A parser from source text to the normalized config tree.
 type Parser = fn(&str) -> Result<ConfigValue, crate::TemplateError>;
@@ -159,22 +155,18 @@ impl<F: Format> ConfigManager<F> {
         Ok(Self::wrap(root, Vec::new()))
     }
 
-    /// Discovers and deep-merges config from the directory `dir` (typically the config
-    /// directory from a `DirectoriesManager`).
-    ///
-    /// Takes a plain [`Path`] rather than a `Dir<Config>`, so config need not name the
-    /// directory kind types. The base `application.<ext>` underlies the per-profile overlays
+    /// Discovers and deep-merges config from the directory `dir`. The base `application.<ext>` underlies the per-profile overlays
     /// `application-<profile>.<ext>`, each overriding the previous. Profiles come from
     /// `UPWELL_PROFILES` (comma-separated) first, then `profiles`. A missing file is
     /// skipped; a malformed one is an error.
-    #[instrument(target = "upwell::config", level = "debug", skip(dir, profiles), fields(dir = %dir.display()))]
+    #[instrument(target = "aquifer", level = "debug", skip(dir, profiles), fields(dir = %dir.display()))]
     pub fn load_in(dir: &Path, profiles: &[String]) -> Result<Self, ConfigError> {
         Self::load_in_with_resolvers(dir, profiles, ResolverChain::env_default())
     }
 
     /// Like [`load_in`](Self::load_in), but uses an explicit resolver chain for both
     /// `UPWELL_PROFILES` and later placeholder substitution.
-    #[instrument(target = "upwell::config", level = "debug", skip(dir, profiles, resolvers), fields(dir = %dir.display()))]
+    #[instrument(target = "aquifer", level = "debug", skip(dir, profiles, resolvers), fields(dir = %dir.display()))]
     pub fn load_in_with_resolvers(
         dir: &Path,
         profiles: &[String],
@@ -224,7 +216,7 @@ impl<F: Format> ConfigManager<F> {
             let profile_path = parent.join(format!("{stem}-{profile}.{extension}"));
 
             if !profile_path.exists() {
-                trace!(target: "upwell::config", path = %profile_path.display(), "config profile absent, skipping");
+                trace!(target: "aquifer", path = %profile_path.display(), "config profile absent, skipping");
 
                 continue;
             }
@@ -246,7 +238,7 @@ impl<F: Format> ConfigManager<F> {
         let mut root = ConfigValue::Table(Vec::new());
         let mut sources = Vec::new();
 
-        debug!(target: "upwell::config", profiles = ?active, "loading config");
+        debug!(target: "aquifer", profiles = ?active, "loading config");
 
         merge_stem(&mut root, dir, "application", &parsers, &mut sources)?;
 
@@ -256,39 +248,9 @@ impl<F: Format> ConfigManager<F> {
             merge_stem(&mut root, dir, &stem, &parsers, &mut sources)?;
         }
 
-        info!(target: "upwell::config", sources = sources.len(), profiles = active.len(), "config loaded");
+        info!(target: "aquifer", sources = sources.len(), profiles = active.len(), "config loaded");
 
         Ok(Self::wrap_with_resolvers(root, sources, resolvers))
-    }
-
-    /// Loads and merges config from `directories`' config directory **with the `${@kind}`
-    /// directory namespace registered**, so values can reference `${@runtime}`, `${@data}`,
-    /// and friends.
-    ///
-    /// The one-call equivalent of
-    /// [`load_in`](Self::load_in)`(&directories.config_path(), profiles)` followed by
-    /// [`with_directories`](Self::with_directories)`(directories)`. Prefer this over
-    /// `load_in` whenever a [`DirectoriesManager`] is on hand — `load_in` only receives the
-    /// config directory, so it cannot wire the namespace itself.
-    pub fn load_from(
-        directories: &DirectoriesManager,
-        profiles: &[String],
-    ) -> Result<Self, ConfigError> {
-        Self::load_from_with_resolvers(directories, profiles, ResolverChain::env_default())
-    }
-
-    /// Like [`load_from`](Self::load_from), but uses an explicit resolver chain for
-    /// profile selection and placeholder substitution before appending the directory
-    /// namespace resolver. Profile selection is frozen when the manager is loaded.
-    pub fn load_from_with_resolvers(
-        directories: &DirectoriesManager,
-        profiles: &[String],
-        resolvers: ResolverChain,
-    ) -> Result<Self, ConfigError> {
-        let manager =
-            Self::load_in_with_resolvers(&directories.config_path(), profiles, resolvers)?;
-
-        Ok(manager.with_directories(directories))
     }
 
     fn wrap(root: ConfigValue, sources: Vec<PathBuf>) -> Self {
@@ -316,7 +278,7 @@ impl<F> ConfigManager<F> {
     /// Deserializes the subtree at `path` into `T`, resolving `${...}` placeholders
     /// against the configured resolver chain and other config paths. The single entry
     /// point shared by transport setup in `main` and DI-seeded `Cfg<T>` injection.
-    #[instrument(target = "upwell::config", level = "debug", skip(self))]
+    #[instrument(target = "aquifer", level = "debug", skip(self))]
     pub fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, ConfigError> {
         self.get_in(&self.root, path)
     }
@@ -343,7 +305,7 @@ impl<F> ConfigManager<F> {
             }
         })?;
 
-        trace!(target: "upwell::config", "config subtree deserialized");
+        trace!(target: "aquifer", "config subtree deserialized");
 
         Ok(value)
     }
@@ -378,16 +340,9 @@ impl<F> ConfigManager<F> {
     /// proceeds from an empty table so a fully-defaulted type still materializes; absent and
     /// default-free remains a [`MissingPath`](ConfigError::MissingPath) error, matching
     /// [`get`](Self::get).
-    #[instrument(target = "upwell::config", level = "debug", skip(self))]
+    #[instrument(target = "aquifer", level = "debug", skip(self))]
     pub fn get_config<T: ConfigProperties>(&self, path: &str) -> Result<T, ConfigError> {
         self.get_config_in::<T>(&self.root, path)
-    }
-
-    pub(crate) fn get_config_with_snapshot<T: ConfigProperties>(
-        &self,
-        path: &str,
-    ) -> Result<(T, ConfigSnapshot), ConfigError> {
-        self.get_config_in_with_snapshot::<T>(&self.root, path)
     }
 
     /// [`get_config`](Self::get_config) against an explicit base tree rather than the
@@ -452,7 +407,7 @@ impl<F> ConfigManager<F> {
                 },
             )?;
 
-        trace!(target: "upwell::config", "config subtree deserialized with defaults");
+        trace!(target: "aquifer", "config subtree deserialized with defaults");
 
         Ok((
             value,
@@ -476,15 +431,6 @@ impl<F> ConfigManager<F> {
         self.resolvers.0.push(resolver);
 
         self
-    }
-
-    /// Registers the directory namespace, so config values may reference application
-    /// directories as `${@runtime}`, `${@config}`, `${@data}`, `${@cache}`, `${@state}`,
-    /// and `${@tmp}` (e.g. `socket = "${@runtime}/app.sock"`). Builds a
-    /// [`DirectoriesResolver`] from the manager's directory list — config owns the resolver,
-    /// dirs just supplies the data.
-    pub fn with_directories(self, directories: &DirectoriesManager) -> Self {
-        self.with_resolver(Box::new(DirectoriesResolver::from_manager(directories)))
     }
 
     /// Whether `path` resolves to a present subtree.
@@ -546,30 +492,6 @@ impl<F> ConfigManager<F> {
         self.triggers
     }
 
-    /// Registers every link-time `#[config(path = "..")]` type (the [`CONFIG_BINDINGS`]
-    /// slice), then seeds their defaults into the tree.
-    ///
-    /// This is where config auto-discovery lives — not the daemon. Call it on the manager
-    /// built in `main` so that values read *before* the daemon (transport setup) already see
-    /// every type's defaults, which is what lets one type's default reference another type's
-    /// path (`${a.b.c}` from a default at `x.y.z`).
-    pub fn auto_discover(mut self) -> Self {
-        let mut descriptors: Vec<_> = CONFIG_BINDINGS.iter().collect();
-        descriptors.sort_by(|left, right| {
-            (left.ty.type_name)()
-                .cmp((right.ty.type_name)())
-                .then_with(|| left.path.cmp(right.path))
-        });
-
-        for descriptor in descriptors {
-            self.push_binding(descriptor.to_binding());
-        }
-
-        self.seed_defaults();
-
-        self
-    }
-
     /// Binds config type `T` to `path` (the explicit, multi-path counterpart to
     /// `#[config(path = "..")]`), then re-seeds defaults. The same type may be bound at
     /// several paths.
@@ -592,9 +514,10 @@ impl<F> ConfigManager<F> {
     /// re-registering an explicit binding) does not double-bind. Distinct paths of the same
     /// type are kept (the multi-path case).
     fn push_binding(&mut self, binding: ConfigBinding) {
-        let duplicate = self.bindings.iter().any(|existing| {
-            existing.ty.type_id == binding.ty.type_id && existing.path == binding.path
-        });
+        let duplicate = self
+            .bindings
+            .iter()
+            .any(|existing| existing.type_id == binding.type_id && existing.path == binding.path);
 
         if !duplicate {
             self.bindings.push(binding);
@@ -658,13 +581,7 @@ impl<F> ConfigManager<F> {
         Ok(root)
     }
 
-    /// Adopts a tree produced by [`reread`](Self::reread) as the current one, after a
-    /// reload has committed.
-    pub(crate) fn adopt(&mut self, root: ConfigValue) {
-        self.root = root;
-    }
-
-    /// The merged tree as loaded (or as last adopted).
+    /// The merged tree as loaded.
     pub(crate) fn root(&self) -> &ConfigValue {
         &self.root
     }
@@ -694,7 +611,7 @@ fn seed_defaults_into(root: &mut ConfigValue, bindings: &[ConfigBinding]) {
             // macro-emitted specs; a hand-built spec with a malformed template lands here
             // and is left unseeded (the real error surfaces at the later typed read).
             debug!(
-                target: "upwell::config",
+                target: "aquifer",
                 path = %binding.path,
                 %error,
                 "skipping unseedable default",
@@ -727,7 +644,7 @@ fn merge_file(
     let extension = path.extension().and_then(|ext| ext.to_str());
 
     let Some((_, parse)) = parsers.iter().find(|(ext, _)| Some(*ext) == extension) else {
-        trace!(target: "upwell::config", path = %path.display(), "no parser for source extension, skipping");
+        trace!(target: "aquifer", path = %path.display(), "no parser for source extension, skipping");
 
         return Ok(());
     };
@@ -836,7 +753,7 @@ fn merge_stem(
         let path = dir.join(format!("{stem}.{ext}"));
 
         if !path.exists() {
-            trace!(target: "upwell::config", path = %path.display(), "config file absent, skipping");
+            trace!(target: "aquifer", path = %path.display(), "config file absent, skipping");
 
             continue;
         }
@@ -853,7 +770,7 @@ fn merge_stem(
         merge_into(root, parsed);
         sources.push(path.clone());
 
-        debug!(target: "upwell::config", path = %path.display(), "merged config file");
+        debug!(target: "aquifer", path = %path.display(), "merged config file");
     }
 
     Ok(())

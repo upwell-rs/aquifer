@@ -92,7 +92,7 @@ pub fn spawn_reload_triggers<T: ReloadTarget>(
         handles.push(spawn_sighup(target.clone()));
 
         #[cfg(not(unix))]
-        tracing::warn!(target: "upwell::config", "reload_on_sighup is Unix-only; ignoring");
+        tracing::warn!(target: "aquifer", "reload_on_sighup is Unix-only; ignoring");
     }
 
     if triggers.watch {
@@ -103,7 +103,7 @@ pub fn spawn_reload_triggers<T: ReloadTarget>(
 
         #[cfg(not(feature = "watch"))]
         tracing::warn!(
-            target: "upwell::config",
+            target: "aquifer",
             "watch_config requires the `watch` feature; ignoring"
         );
     }
@@ -122,7 +122,7 @@ pub async fn stop_reload_triggers(handles: Vec<JoinHandle<()>>) {
         match handle.await {
             Ok(()) => {}
             Err(error) if error.is_cancelled() => {}
-            Err(error) => error!(target: "upwell::config", %error, "reload trigger task failed"),
+            Err(error) => error!(target: "aquifer", %error, "reload trigger task failed"),
         }
     }
 }
@@ -137,7 +137,7 @@ async fn run_reload<T: ReloadTarget>(target: &T, reload_cause: ReloadCause) {
         .await
     {
         Ok(Ok(report)) => info!(
-            target: "upwell::config",
+            target: "aquifer",
             cause,
             generation = report.generation,
             changed = report.changed,
@@ -145,14 +145,14 @@ async fn run_reload<T: ReloadTarget>(target: &T, reload_cause: ReloadCause) {
         ),
 
         Ok(Err(error)) => error!(
-            target: "upwell::config",
+            target: "aquifer",
             cause,
             %error,
             "configuration reload failed"
         ),
 
         Err(_) => error!(
-            target: "upwell::config",
+            target: "aquifer",
             cause,
             "configuration reload panicked; trigger remains active"
         ),
@@ -169,19 +169,19 @@ fn spawn_sighup<T: ReloadTarget>(target: T) -> JoinHandle<()> {
             Ok(hangup) => hangup,
 
             Err(error) => {
-                error!(target: "upwell::config", %error, "failed to install SIGHUP handler");
+                error!(target: "aquifer", %error, "failed to install SIGHUP handler");
 
                 return;
             }
         };
 
-        info!(target: "upwell::config", "reloading configuration on SIGHUP");
+        info!(target: "aquifer", "reloading configuration on SIGHUP");
 
         while hangup.recv().await.is_some() {
             run_reload(&target, ReloadCause::Signal).await;
         }
 
-        warn!(target: "upwell::config", "SIGHUP reload trigger stopped unexpectedly");
+        warn!(target: "aquifer", "SIGHUP reload trigger stopped unexpectedly");
     })
 }
 
@@ -202,7 +202,7 @@ fn spawn_watch<T: ReloadTarget>(
 
     if sources.is_empty() {
         tracing::warn!(
-            target: "upwell::config",
+            target: "aquifer",
             "watch_config enabled but there are no config sources to watch"
         );
 
@@ -225,7 +225,7 @@ fn spawn_watch<T: ReloadTarget>(
             Ok(watcher) => watcher,
 
             Err(error) => {
-                error!(target: "upwell::config", %error, "failed to create config file watcher");
+                error!(target: "aquifer", %error, "failed to create config file watcher");
 
                 return None;
             }
@@ -234,7 +234,7 @@ fn spawn_watch<T: ReloadTarget>(
     for dir in &dirs {
         if let Err(error) = watcher.watch(dir, RecursiveMode::NonRecursive) {
             error!(
-                target: "upwell::config",
+                target: "aquifer",
                 dir = %dir.display(),
                 %error,
                 "failed to watch config directory"
@@ -248,7 +248,7 @@ fn spawn_watch<T: ReloadTarget>(
         // Hold the watcher for the task's lifetime; dropping it stops watching.
         let _watcher = watcher;
 
-        info!(target: "upwell::config", dirs = watched, "watching config files for changes");
+        info!(target: "aquifer", dirs = watched, "watching config files for changes");
 
         while rx.recv().await.is_some() {
             tokio::time::sleep(debounce).await;
@@ -258,7 +258,7 @@ fn spawn_watch<T: ReloadTarget>(
             run_reload(&target, ReloadCause::FileWatch).await;
         }
 
-        warn!(target: "upwell::config", "config file reload trigger stopped unexpectedly");
+        warn!(target: "aquifer", "config file reload trigger stopped unexpectedly");
     }))
 }
 

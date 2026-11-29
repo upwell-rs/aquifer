@@ -1,15 +1,13 @@
-//! Raw config reads for component conditions.
+//! Fully rendered config subtrees.
 //!
-//! A condition may read a config path that no type binds through [`resolve`]. The
-//! application resolves every declared raw path of the candidate config into a
-//! [`ResolvedConfig`] before evaluation, so callbacks never touch resolvers or ambient
-//! process state themselves.
-
-use serde::de::DeserializeOwned;
-use upwell_core::condition::scope::{self, ConditionInputRejection};
+//! [`ConfigManager::resolve_raw`](crate::ConfigManager::resolve_raw) renders every placeholder
+//! of a subtree into a [`ResolvedConfig`]. A framework evaluating conditions over raw config
+//! paths resolves them up front, so its callbacks never touch resolvers or ambient process
+//! state, and compares the rendered values to recognise an unchanged input across reloads.
 
 use crate::resolve::{ResolveCtx, render_str};
 use crate::{ConfigStr, ConfigValue, ResolverChain, TemplateError, from_value};
+use serde::de::DeserializeOwned;
 
 /// A config subtree with every placeholder rendered, as supplied to condition callbacks.
 ///
@@ -35,6 +33,13 @@ impl ResolvedConfig {
         let rendered = render_value(subtree, &mut ctx)?;
 
         Ok(Some(Self(rendered)))
+    }
+}
+
+impl ResolvedConfig {
+    /// Deserializes the rendered subtree into `T`, coercing exactly like a config field.
+    pub fn deserialize<T: DeserializeOwned>(&self) -> Result<T, TemplateError> {
+        from_value(&self.0, &ResolverChain::empty())
     }
 }
 
@@ -73,36 +78,6 @@ fn render_value(
     };
 
     Ok(rendered)
-}
-
-/// Reads the config value at `path` inside a component condition.
-///
-/// `path` must be a string literal so the condition declares it statically. A missing key
-/// answers `None`. A present value that does not deserialize into `T` fails the condition
-/// evaluation, as does reading a path the condition did not declare; both also answer
-/// `None` so the expression can finish. The value deserializes with the ordinary config
-/// deserializer, so it coerces exactly like a `#[config]` field.
-///
-/// The deserialization error itself is dropped: it can quote the config value, and
-/// condition diagnostics are redacted to the path and target type.
-///
-/// # Panics
-///
-/// Panics when called outside a condition evaluation.
-pub fn resolve<T: DeserializeOwned>(path: &'static str) -> Option<T> {
-    let value = scope::raw_input(path)?;
-    let parsed = value
-        .downcast_ref::<ResolvedConfig>()
-        .and_then(|resolved| from_value::<T>(&resolved.0, &ResolverChain::empty()).ok());
-
-    if parsed.is_none() {
-        scope::reject_input(ConditionInputRejection::Invalid {
-            path,
-            target: std::any::type_name::<T>(),
-        });
-    }
-
-    parsed
 }
 
 #[cfg(test)]
