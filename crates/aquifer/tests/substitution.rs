@@ -7,11 +7,11 @@
 
 use std::collections::HashMap;
 
-use serde::Deserialize;
-use upwell_config::{
+use aquifer::{
     ConfigStr, ConfigValue, MapResolver, ResolverChain, TemplateError, TemplateErrorKind,
     from_value,
 };
+use serde::Deserialize;
 
 /// A string leaf parsed through the real placeholder grammar.
 fn s(raw: &str) -> ConfigValue {
@@ -357,7 +357,7 @@ fn absolute_path_resolves_against_full_root_from_subtree() {
     let chain = resolvers(&[]);
 
     let subtree = root.get_path("app.server").unwrap();
-    let cfg: Server = upwell_config::from_value_in(&root, subtree, &chain).unwrap();
+    let cfg: Server = aquifer::from_value_in(&root, subtree, &chain).unwrap();
 
     assert_eq!(cfg.addr, "127.0.0.1:9000");
 }

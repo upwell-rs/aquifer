@@ -1,12 +1,13 @@
 [package]
-name = "upwell-config"
-description = "Configuration for the Upwell framework: format-agnostic loading (TOML/YAML) plus the DI-integrated Cfg/ConfigManager/reload layer."
-version.workspace = true
+name = "aquifer"
+description = "Layered, format-agnostic configuration loading with placeholder resolution and staged reload."
+version = "0.1.0"
+# Not publishable until the upwell-* git dependencies are gone (aquifer#1, aquifer#15).
+publish = false
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-homepage.workspace = true
 keywords.workspace = true
 categories.workspace = true
 
