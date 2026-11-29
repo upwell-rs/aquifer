@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - No Rust source edits; every file move is a `git mv`.
-- `members = [".", "crates/*"]`; `rust-version` from the MSRV job, floor `1.85`.
+- `members = ["."]` (`"crates/*"` arrives with the first companion crate); `rust-version = "1.91"` (dependency floor 1.85, raised by `upwell-core`).
 - No new dependencies.
 - Commit through `mise exec -- git` once `mise.toml` exists.
 
@@ -52,7 +52,7 @@
 **Files:** create `deny.toml`; modify `.github/workflows/ci.yaml`.
 
 - [ ] `deny.toml`: advisories on; licenses allow-list = the licenses currently in the tree; `bans.deny = [{ name = "openssl" }, { name = "openssl-sys" }]`; git sources allowed only for `https://github.com/upwell-rs/upwell`.
-- [ ] CI: `deny` job (`EmbarkStudios/cargo-deny-action@v2`), `msrv` job (`dtolnay/rust-toolchain@<rust-version>`, `cargo check --workspace --all-features --locked`).
+- [ ] CI: `deny` job (`EmbarkStudios/cargo-deny-action@v2`), `msrv` job (toolchain read from `rust-version` in Cargo.toml, `cargo check --workspace --all-features --all-targets --locked`).
 - [ ] Find the real MSRV: `cargo +1.85 check --all-features`; raise to the lowest passing version and set `rust-version` to it.
 - [ ] Verify: `just check` passes in full.
 - [ ] Commit `ci: add cargo-deny and MSRV jobs`; push; open the PR; CI green.

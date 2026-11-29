@@ -22,8 +22,9 @@ companion crate at a time as the issues that need it land.
   `[workspace]` and the `aquifer` package; `members = ["."]`, gaining `"crates/*"` with the first companion crate (Cargo rejects a glob over a missing directory). Companion crates go in
   `crates/<name>` (e.g. `crates/aquifer-toml`) as they are created. Files move with `git mv`
   so `git log --follow` keeps working.
-- `version` and `rust-version` are workspace-inherited. `rust-version` starts at the
-  dependency floor (1.85) and is raised to whatever the code needs; a CI MSRV job decides.
+- `version` and `rust-version` are workspace-inherited. `rust-version` is **1.91**: the
+  dependency floor is 1.85, but the transitional `upwell-core` needs const `TypeId::of`; a CI MSRV job
+  builds on it. Revisit after aquifer#1.
 - `.cargo/config.toml` alias `lint` = the exact CI clippy command.
 - `justfile` recipes: `fmt`, `lint`, `test`, `test-doc`, `deny`, `check` (all of them).
 - `mise.toml` + `.env.example` load the commit identity, as in upwell.
