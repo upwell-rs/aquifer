@@ -709,5 +709,5 @@ pub(super) fn merge_into(base: &mut ConfigValue, overlay: ConfigValue) {
     }
 }
 
-#[cfg(all(test, feature = "toml"))]
+#[cfg(test)]
 mod tests;
