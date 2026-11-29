@@ -447,3 +447,70 @@ fn reload_retries_when_a_binding_races_it() {
         results.iter().find(|r| r.is_err())
     );
 }
+
+#[test]
+fn a_returned_commit_shows_values_an_earlier_unpublished_commit_installed() {
+    let fixture = Fixture::new("[server]\nport = 1\n[client]\nport = 1\n");
+    let server = fixture
+        .reloader
+        .bind::<Server>("server")
+        .expect("bind server");
+
+    fixture.write("[server]\nport = 2\n[client]\nport = 1\n");
+    let (_, paused) = fixture
+        .reloader
+        .stage()
+        .expect("stage the first reload")
+        .install()
+        .expect("install the first reload");
+    fixture.write("[server]\nport = 2\n[client]\nport = 3\n");
+    let summary = fixture.reloader.reload().expect("the second reload");
+
+    assert_eq!(
+        (summary.generation, summary.changed),
+        (2, 0),
+        "server is unchanged against the installed state"
+    );
+    assert_eq!(
+        *server.get(),
+        Server { port: 2 },
+        "the returned commit publishes the installed value"
+    );
+
+    for publish in paused {
+        publish();
+    }
+
+    assert_eq!(*server.get(), Server { port: 2 });
+}
+
+#[test]
+fn an_empty_reload_after_an_unpublished_commit_still_publishes_it() {
+    let fixture = Fixture::new("[server]\nport = 1\n");
+    let server = fixture
+        .reloader
+        .bind::<Server>("server")
+        .expect("bind server");
+
+    fixture.write("[server]\nport = 2\n");
+    let (_, paused) = fixture
+        .reloader
+        .stage()
+        .expect("stage the first reload")
+        .install()
+        .expect("install the first reload");
+    let summary = fixture.reloader.reload().expect("the empty reload");
+
+    assert_eq!(
+        (summary.generation, summary.changed),
+        (1, 0),
+        "nothing changed against the installed state"
+    );
+    assert_eq!(
+        *server.get(),
+        Server { port: 2 },
+        "the empty reload publishes the installed value"
+    );
+
+    drop(paused);
+}

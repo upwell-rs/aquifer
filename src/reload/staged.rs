@@ -63,7 +63,7 @@ impl StagedReload {
                 continue;
             };
 
-            if staged.publish.is_some() {
+            if staged.changed {
                 changed.push(Changed {
                     path: binding.path().to_string(),
                     type_name: binding.type_name(),
@@ -129,21 +129,26 @@ impl StagedReload {
 
     /// Swaps in the committed state and returns the publish steps still to run, so a test
     /// can interleave another reload between the two halves of a commit.
+    ///
+    /// Every binding's record is published, changed or not, so a commit that returns also
+    /// finishes publishing the records an earlier, still-publishing commit installed.
     pub(crate) fn install(self) -> Result<(ReloadSummary, Vec<Publish>), ReloadError> {
         if self.is_empty() {
-            return self.commit_unchanged().map(|summary| (summary, Vec::new()));
+            let summary = self.commit_unchanged()?;
+
+            return Ok((summary, self.into_publishes()));
         }
 
         let generation = self.base.generation + 1;
         let mut bindings = Vec::with_capacity(self.entries.len());
-        let mut publishes = Vec::new();
+        let mut publishes = Vec::with_capacity(self.entries.len());
 
         for entry in self.entries {
             bindings.push(Bound {
                 binding: entry.binding,
                 committed: entry.staged.record,
             });
-            publishes.extend(entry.staged.publish);
+            publishes.push(entry.staged.publish);
         }
 
         let next = Arc::new(State {
@@ -163,6 +168,13 @@ impl StagedReload {
         };
 
         Ok((summary, publishes))
+    }
+
+    fn into_publishes(self) -> Vec<Publish> {
+        self.entries
+            .into_iter()
+            .map(|entry| entry.staged.publish)
+            .collect()
     }
 
     fn commit_unchanged(&self) -> Result<ReloadSummary, ReloadError> {

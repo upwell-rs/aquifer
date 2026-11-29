@@ -12,11 +12,12 @@ use crate::managed::ConfigSnapshot;
 /// Cloning is cheap and every clone observes the same value. [`get`](Self::get) is a
 /// lock-free load that returns the value published by the latest committed reload.
 ///
-/// Each read is atomic on its own, and once [`StagedReload::commit`](super::StagedReload::commit)
-/// returns every handle shows that commit's values. While a commit is still publishing, two
-/// reads (of two handles, or of a handle and [`Reloader::get`](super::Reloader::get)) can come
-/// from adjacent generations; compare [`generation`](Self::generation) when a consistent pair
-/// matters.
+/// Each read is atomic on its own and a handle never moves backwards. Once a commit (or a
+/// [`Reloader::reload`](super::Reloader::reload)) returns, every handle shows at least that
+/// commit's values, including values an earlier commit installed but had not yet published.
+/// Two separate reads, of two handles or of a handle and
+/// [`Reloader::get`](super::Reloader::get), can still fall on either side of a concurrent
+/// commit.
 pub struct Live<T> {
     cell: Arc<ArcSwap<Published<T>>>,
 }
@@ -46,8 +47,9 @@ impl<T> Live<T> {
         Arc::clone(&self.cell.load().value)
     }
 
-    /// The reload generation the current value was published at (`0` for the initial
-    /// load).
+    /// The reload generation that last changed this value (`0` for the initial load). An
+    /// unchanged binding keeps its generation across later reloads, and this is a separate
+    /// load from [`get`](Self::get).
     pub fn generation(&self) -> u64 {
         self.cell.load().generation
     }
@@ -85,6 +87,10 @@ impl<T: fmt::Debug> fmt::Debug for Live<T> {
 /// Publishes `next` into `cell` unless the cell already holds a newer generation, so a
 /// commit that finishes publishing late never overwrites a later commit's value.
 pub(crate) fn publish<T>(cell: &ArcSwap<Published<T>>, next: &Arc<Published<T>>) {
+    if cell.load().generation >= next.generation {
+        return;
+    }
+
     cell.rcu(|current| {
         if current.generation < next.generation {
             Arc::clone(next)
