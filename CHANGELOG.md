@@ -30,6 +30,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Directories` config directory with `${@<label>}` registered; `with_directories(&dirs)`
   and `DirectoriesResolver::from(&dirs)` register the namespace on any manager (#20).
 
+- `ProviderError` (`NotFound`, `Auth`, `Timeout`, `Unavailable`, each with an optional typed
+  cause), `TemplateErrorKind::{Provider, Syntax}` and `ConfigError::Provider` (#10).
+
+### Changed
+
+- **Breaking:** `Resolver::resolve` and `ResolverChain::resolve` return
+  `Result<Option<Cow<str>>, ProviderError>`. `Ok(None)` still falls through to the next
+  resolver and the placeholder default; an `Err` stops the chain and is never replaced by the
+  default (#10).
+- TOML and YAML syntax errors keep the parser's typed error as their source instead of a
+  string, and trigger reload outcomes keep their typed errors (#10).
+
 ### Removed
 
 - Every `upwell-*` dependency and `linkme`. The DI integration (`Cfg<T>`, `ConfigStore`,

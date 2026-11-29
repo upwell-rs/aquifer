@@ -1,5 +1,7 @@
 use thiserror::Error;
 
+use crate::provider::ProviderError;
+
 /// An error from config parsing, placeholder resolution, or typed deserialization.
 ///
 /// Most failures carry the dotted path of the offending node (`At`) so a message
@@ -88,6 +90,19 @@ pub enum TemplateErrorKind {
         expected: &'static str,
         found: &'static str,
     },
+
+    /// A resolver owns the placeholder's key but failed to answer it. The key is the
+    /// placeholder key, never a resolved value.
+    #[error("resolver failed for placeholder '{key}': {source}")]
+    Provider {
+        key: String,
+        #[source]
+        source: ProviderError,
+    },
+
+    /// A format parser rejected the source text; the parser's typed error is the source.
+    #[error("syntax error: {0}")]
+    Syntax(#[source] Box<dyn std::error::Error + Send + Sync + 'static>),
 
     #[error("{0}")]
     Message(String),

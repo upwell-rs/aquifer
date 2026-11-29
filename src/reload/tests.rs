@@ -11,7 +11,7 @@ use tempfile::TempDir;
 use super::live::{Published, publish};
 use super::{Changed, Live, ReloadError, Reloader};
 use crate::managed::ConfigSnapshot;
-use crate::{Config, ConfigError, ConfigManager, Resolver, ResolverChain, Toml};
+use crate::{Config, ConfigError, ConfigManager, ProviderError, Resolver, ResolverChain, Toml};
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Config)]
 struct Server {
@@ -28,10 +28,10 @@ struct Client {
 struct PortResolver(Arc<Mutex<String>>);
 
 impl Resolver for PortResolver {
-    fn resolve(&self, key: &str) -> Option<Cow<'_, str>> {
+    fn resolve(&self, key: &str) -> Result<Option<Cow<'_, str>>, ProviderError> {
         let value = self.0.lock().expect("port resolver lock").clone();
 
-        (key == "PORT").then_some(Cow::Owned(value))
+        Ok((key == "PORT").then_some(Cow::Owned(value)))
     }
 }
 

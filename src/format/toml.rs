@@ -6,7 +6,7 @@ use crate::value::{ConfigStr, ConfigValue};
 /// Parses TOML source text and normalizes it into the [`ConfigValue`] tree.
 pub fn from_str(text: &str) -> Result<ConfigValue, TemplateError> {
     let value: TomlValue =
-        toml::from_str(text).map_err(|e| TemplateErrorKind::Message(e.to_string()))?;
+        toml::from_str(text).map_err(|e| TemplateErrorKind::Syntax(Box::new(e)))?;
 
     from_toml(value)
 }
