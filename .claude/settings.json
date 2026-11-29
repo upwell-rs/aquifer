@@ -1,0 +1,16 @@
+{
+  "extraKnownMarketplaces": {
+    "rustsmith": {
+      "source": {
+        "source": "github",
+        "repo": "retrokiller543/rustsmith"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "rust-core@rustsmith": true,
+    "rust-project@rustsmith": true,
+    "rust-serialization@rustsmith": true,
+    "rust-macros@rustsmith": true
+  }
+}

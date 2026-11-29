@@ -1,0 +1,3 @@
+[alias]
+# The exact CI lint gate (CI runs `cargo lint`); `--locked` makes lockfile drift fail here too.
+lint = "clippy --workspace --all-targets --all-features --locked -- -D warnings"

@@ -17,7 +17,15 @@ deserializing, and staged, all-or-nothing reload.
 
 | Path | Crate |
 |---|---|
-| `crates/aquifer` | The configuration core (today still including the upwell adapter layer). |
+| `/` (root) | `aquifer`, the configuration core. |
+| `crates/*` | Companion crates (`aquifer-toml`, `aquifer-tokio`, ...) as they are split out (aquifer#11). |
+
+Today the root crate still holds two layers. The **parser** is the format-agnostic core: a
+normalized `ConfigValue` tree, the placeholder grammar, a `Resolver` chain and a `from_value`
+deserializer that resolves placeholders *while* deserializing. The **managed** layer
+(`src/managed`, plus `condition` and `schema`) is the upwell integration: `Cfg<T>`,
+`ConfigManager`, `ConfigStore` and the `ConfigReloader` staging engine. It moves back to
+`upwell-config` as an adapter (aquifer#14).
 
 ## Feature flags (`aquifer`)
 
