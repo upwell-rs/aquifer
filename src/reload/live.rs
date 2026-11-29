@@ -46,6 +46,11 @@ impl<T> Live<T> {
         self.cell.load().generation
     }
 
+    /// The current published record.
+    pub(crate) fn current(&self) -> Arc<Published<T>> {
+        self.cell.load_full()
+    }
+
     pub(crate) fn downgrade(&self) -> Weak<ArcSwap<Published<T>>> {
         Arc::downgrade(&self.cell)
     }

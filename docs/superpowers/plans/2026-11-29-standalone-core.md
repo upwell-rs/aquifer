@@ -33,9 +33,9 @@ baseline harness onto it, then delete the upwell-coupled layer and its dependenc
 **Files:** Create `src/reload/{mod.rs,live.rs,staged.rs,tests.rs}`; modify `src/lib.rs`,
 `src/managed/source.rs` (expose crate-internal snapshot/reread to the new module).
 
-**Interfaces — Produces:** `Reloader::{new, bind, stage, stage_with, commit, reload,
+**Interfaces — Produces:** `Reloader::{new, bind, stage, stage_with, reload,
 generation, get, sources}`, `Live<T>::{get, generation}`, `StagedReload::{is_empty, changed,
-value, get}`, `Changed { path, type_name }`, `ReloadError { Load, Bind, Stale }`; `Reloader`
+value, get, commit}`, `Changed { path, type_name }`, `ReloadError { Load, Bind, Stale }`; `Reloader`
 implements `ReloadTarget`.
 
 - [ ] Write the reloader tests from the spec's Tests list (`src/reload/tests.rs`); run, see them fail to compile.

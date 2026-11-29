@@ -11,7 +11,9 @@ use tempfile::TempDir;
 use super::live::{Published, publish};
 use super::{Changed, Live, ReloadError, Reloader};
 use crate::managed::ConfigSnapshot;
-use crate::{ConfigError, ConfigManager, ConfigProperties, Resolver, ResolverChain, Toml};
+use crate::{
+    ConfigError, ConfigManager, ConfigProperties, DefaultSpec, Resolver, ResolverChain, Toml,
+};
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 struct Server {
@@ -338,4 +340,110 @@ fn a_late_publish_never_overwrites_a_newer_generation() {
 
     assert_eq!(*live.get(), Server { port: 2 });
     assert_eq!(live.generation(), 2);
+}
+
+#[test]
+fn a_reload_staged_while_an_earlier_commit_is_still_publishing_wins() {
+    let fixture = Fixture::new("[server]\nport = 1\n");
+    let server = fixture
+        .reloader
+        .bind::<Server>("server")
+        .expect("bind server");
+
+    fixture.write("[server]\nport = 2\n");
+    let (_, late) = fixture
+        .reloader
+        .stage()
+        .expect("stage the first reload")
+        .install()
+        .expect("install the first reload");
+    fixture.write("[server]\nport = 1\n");
+    let summary = fixture.reloader.reload().expect("the second reload");
+
+    for publish in late {
+        publish();
+    }
+
+    assert_eq!(
+        (summary.generation, summary.changed),
+        (2, 1),
+        "the revert changes the binding"
+    );
+    assert_eq!(
+        fixture
+            .reloader
+            .get::<u16>("server.port")
+            .expect("read the committed tree"),
+        1
+    );
+    assert_eq!(
+        *server.get(),
+        Server { port: 1 },
+        "the late publish of generation 1 is ignored"
+    );
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+struct Listener {
+    port: u16,
+    addr: String,
+}
+
+impl ConfigProperties for Listener {
+    const NAME: &'static str = "Listener";
+    const DEFAULTS: DefaultSpec =
+        DefaultSpec::Fields(&[("port", "80"), ("addr", "host:${listener.port}")]);
+}
+
+#[test]
+fn a_binding_that_only_has_defaults_binds_and_stays_unchanged() {
+    let fixture = Fixture::new("[server]\nport = 1\n");
+    let listener = fixture
+        .reloader
+        .bind::<Listener>("listener")
+        .expect("bind from defaults");
+
+    let staged = fixture.reloader.stage().expect("stage");
+
+    assert_eq!(
+        *listener.get(),
+        Listener {
+            port: 80,
+            addr: "host:80".into()
+        }
+    );
+    assert!(
+        staged.changed().is_empty(),
+        "a default referencing a sibling default is stable"
+    );
+    assert!(staged.is_empty());
+}
+
+#[test]
+fn reload_retries_when_a_binding_races_it() {
+    let fixture = Fixture::new("[server]\nport = 1\n[client]\nport = 1\n");
+    let reloader = fixture.reloader.clone();
+    let _server = reloader.bind::<Server>("server").expect("bind server");
+    let reloads = std::thread::spawn(move || {
+        (0..200)
+            .map(|_| reloader.reload().map(|_| ()))
+            .collect::<Vec<_>>()
+    });
+
+    let handles: Vec<_> = (0..200)
+        .map(|_| {
+            fixture
+                .reloader
+                .bind::<Client>("client")
+                .expect("bind client")
+        })
+        .collect();
+    let results = reloads.join().expect("the reload thread finishes");
+
+    assert_eq!(handles.len(), 200);
+    assert!(
+        results.iter().all(Result::is_ok),
+        "no reload reports Stale: {:?}",
+        results.iter().find(|r| r.is_err())
+    );
 }

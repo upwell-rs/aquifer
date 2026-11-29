@@ -43,8 +43,8 @@ staged.is_empty();
 staged.changed();                                      // &[Changed { path, type_name }]
 staged.value::<Server>("server");                      // Option<Arc<Server>>: candidate or current
 staged.get::<U>("any.path");                           // Result<U, ConfigError> from the candidate tree
-reloader.commit(staged)?;                              // or drop it to abort
-reloader.reload()?;                                    // stage + commit
+staged.commit()?;                                      // or drop it to abort
+reloader.reload()?;                                    // stage + commit, re-staging on Stale
 reloader.generation();                                 // committed reloads so far
 reloader.get::<U>(path);                               // read the committed tree
 ```
@@ -55,6 +55,9 @@ reloader.get::<U>(path);                               // read the committed tre
   format, resolvers, defaults records) is immutable after `Reloader::new` and shared by `Arc`.
 - `bind` deserializes against the current root and appends the binding with an `rcu` on the
   state, so registration is lock-free.
+- Each binding's committed record (`Published<T>`) lives in `State`, and `stage` diffs
+  against the record of the state it read, never against the `Live` cell, which lags the
+  state while a commit is still publishing.
 - `stage` records the `Arc<State>` it read. `commit` does a pointer compare-and-swap from that
   state to the new one; if anything committed or bound in between, it fails with
   `ReloadError::Stale` and publishes nothing.

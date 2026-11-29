@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Every `upwell-*` dependency and `linkme`. The DI integration (`Cfg<T>`, `ConfigStore`,
   `ConfigReloader`, reload hooks, `CONFIG_BINDINGS`/`auto_discover`, condition facts and
   `condition::resolve`, `load_from` over `DirectoriesManager`) stays in upwell-config (#1).
-- The `di-check` feature, and `catch_unwind` and poisoned-mutex recovery in reloads (#6).
+- The `di-check` feature, and the reloader's `catch_unwind` and poisoned-mutex recovery
+  (#6). The trigger tasks still isolate panics until they move to `aquifer-tokio` (#7).
 
 ## 0.19.0 - 2026-07-21
 

@@ -10,7 +10,7 @@ use super::binding::TypedBinding;
 use super::error::ReloadError;
 use super::live::Live;
 use super::staged::StagedReload;
-use super::state::State;
+use super::state::{Bound, State};
 use crate::{
     ConfigError, ConfigManager, ConfigOverlay, ConfigProperties, ReloadCause, ReloadSummary,
     ReloadTarget,
@@ -61,7 +61,11 @@ impl Reloader {
                 .manager
                 .get_config_in_with_snapshot::<T>(&current.root, path)?;
             let live = Live::new(value, snapshot, current.generation);
-            let next = Arc::new(current.with_binding(Arc::new(TypedBinding::new(path, &live))));
+            let bound = Bound {
+                binding: Arc::new(TypedBinding::new(path, &live)),
+                committed: live.current(),
+            };
+            let next = Arc::new(current.with_binding(bound));
             let previous = self.shared.state.compare_and_swap(&current, next);
 
             if Arc::ptr_eq(&previous, &current) {
@@ -83,11 +87,19 @@ impl Reloader {
     }
 
     /// Stages and commits in one step, for applications with no validation between the two.
+    ///
+    /// A commit that went [`Stale`](ReloadError::Stale) because another reload or binding
+    /// got in first is staged again, so this never returns `Stale`.
     pub fn reload(&self) -> Result<ReloadSummary, ReloadError> {
-        self.stage()?.commit()
+        loop {
+            match self.stage()?.commit() {
+                Err(ReloadError::Stale) => continue,
+                outcome => return outcome,
+            }
+        }
     }
 
-    /// The number of committed reloads that changed the tree.
+    /// The number of committed reloads that changed the tree or a binding.
     pub fn generation(&self) -> u64 {
         self.shared.state.load().generation
     }

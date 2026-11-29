@@ -1,10 +1,10 @@
 //! Automatic config-reload triggers.
 //!
 //! A [`ConfigManager`] may request reloads on `SIGHUP` (Unix) or on config-file changes (the
-//! `watch` feature). The daemon spawns the matching background tasks at `serve`/`run` and
-//! aborts them on shutdown; each drives one [`ReloadTarget`] and logs the outcome. The
-//! application runtime is the target, so triggered reloads take the same transactional
-//! config-and-graph path as a manual reload.
+//! `watch` feature). [`spawn_reload_triggers`] starts the matching background tasks and
+//! [`stop_reload_triggers`] aborts them; each drives one [`ReloadTarget`] (such as a
+//! [`Reloader`](crate::Reloader)) and logs the outcome, so triggered reloads take the same
+//! path as a manual one.
 //!
 //! [`ConfigManager`]: super::ConfigManager
 
@@ -22,8 +22,8 @@ use super::ReloadTriggers;
 
 /// A reload operation that the automatic `SIGHUP` and file-watch triggers drive.
 ///
-/// The application runtime implements it with its transactional config-and-graph reload, so
-/// triggered reloads never bypass the runtime transition coordinator.
+/// [`Reloader`](crate::Reloader) implements it; a framework with its own transactional reload
+/// implements it so triggered reloads take that path too.
 pub trait ReloadTarget: Clone + Send + Sync + 'static {
     /// The error a failed reload reports.
     type Error: Display + Send;

@@ -8,11 +8,15 @@ use arc_swap::ArcSwap;
 use super::live::{Live, Published, publish};
 use crate::{ConfigError, ConfigManager, ConfigProperties, ConfigValue};
 
-/// A value as staged for one binding: the candidate (or unchanged current) value, and the
-/// publish step when it changed.
+/// A deferred publish of one changed value into its [`Live`] cell.
+pub(crate) type Publish = Box<dyn FnOnce() + Send + Sync>;
+
+/// A value as staged for one binding: the candidate (or unchanged committed) value, the
+/// record the next state commits, and the publish step when it changed.
 pub(crate) struct StagedValue {
     pub(crate) value: Arc<dyn Any + Send + Sync>,
-    pub(crate) publish: Option<Box<dyn FnOnce() + Send + Sync>>,
+    pub(crate) record: Arc<dyn Any + Send + Sync>,
+    pub(crate) publish: Option<Publish>,
 }
 
 /// One bound path, erased over its type so the reloader holds every binding in one list.
@@ -24,7 +28,8 @@ pub(crate) trait Binding: Send + Sync {
     /// Whether any [`Live`] handle for this binding is still alive.
     fn is_alive(&self) -> bool;
 
-    /// Stages this binding against `root`: the current value when its raw subtree and
+    /// Stages this binding against `root`, diffing against `committed` (its erased
+    /// `Published<T>` in the base state): the committed value when the raw subtree and
     /// consumed placeholders are unchanged, otherwise a freshly deserialized value that
     /// publishes at `generation`. `None` when every handle has been dropped.
     fn stage(
@@ -32,6 +37,7 @@ pub(crate) trait Binding: Send + Sync {
         manager: &ConfigManager,
         root: &ConfigValue,
         generation: u64,
+        committed: &Arc<dyn Any + Send + Sync>,
     ) -> Result<Option<StagedValue>, ConfigError>;
 }
 
@@ -69,15 +75,20 @@ impl<T: ConfigProperties> Binding for TypedBinding<T> {
         manager: &ConfigManager,
         root: &ConfigValue,
         generation: u64,
+        committed: &Arc<dyn Any + Send + Sync>,
     ) -> Result<Option<StagedValue>, ConfigError> {
-        let Some(cell) = self.cell.upgrade() else {
+        if !self.is_alive() {
             return Ok(None);
-        };
-        let current = cell.load_full();
+        }
 
-        if manager.snapshot_matches(root, &self.path, &current.snapshot) {
+        let current = Arc::clone(committed)
+            .downcast::<Published<T>>()
+            .unwrap_or_else(|_| unreachable!("a binding's record holds its own published type"));
+
+        if manager.snapshot_matches::<T>(root, &self.path, &current.snapshot) {
             return Ok(Some(StagedValue {
                 value: Arc::clone(&current.value) as Arc<dyn Any + Send + Sync>,
+                record: current,
                 publish: None,
             }));
         }
@@ -88,14 +99,15 @@ impl<T: ConfigProperties> Binding for TypedBinding<T> {
             value: Arc::new(value),
             snapshot,
         });
-        let staged = Arc::clone(&next.value) as Arc<dyn Any + Send + Sync>;
-        let target = Arc::downgrade(&cell);
+        let target = self.cell.clone();
+        let published = Arc::clone(&next);
 
         Ok(Some(StagedValue {
-            value: staged,
+            value: Arc::clone(&next.value) as Arc<dyn Any + Send + Sync>,
+            record: next,
             publish: Some(Box::new(move || {
                 if let Some(cell) = target.upgrade() {
-                    publish(&cell, &next);
+                    publish(&cell, &published);
                 }
             })),
         }))

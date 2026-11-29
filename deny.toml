@@ -25,8 +25,6 @@ allow = [
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
-# The transitional upwell-* git dependencies (aquifer#1) are not version wildcards.
-allow-wildcard-paths = true
 # No OpenSSL anywhere in the tree (carried over from upwell): use rustls if TLS is ever needed.
 deny = [
     { name = "openssl" },

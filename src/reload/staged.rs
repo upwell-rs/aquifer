@@ -4,10 +4,10 @@ use std::sync::Arc;
 
 use serde::de::DeserializeOwned;
 
-use super::binding::StagedValue;
+use super::binding::{Binding, Publish, StagedValue};
 use super::error::ReloadError;
 use super::reloader::Shared;
-use super::state::State;
+use super::state::{Bound, State};
 use crate::{ConfigError, ConfigOverlay, ConfigValue, ReloadSummary};
 
 /// A binding whose value a staged reload changes.
@@ -30,9 +30,9 @@ pub struct StagedReload {
     changed: Vec<Changed>,
 }
 
-/// One binding's staged value, keyed by its path.
+/// One binding's staged value.
 struct Entry {
-    path: String,
+    binding: Arc<dyn Binding>,
     staged: StagedValue,
 }
 
@@ -50,9 +50,10 @@ impl StagedReload {
         let mut entries = Vec::with_capacity(base.bindings.len());
         let mut changed = Vec::new();
 
-        for binding in &base.bindings {
+        for bound in &base.bindings {
+            let binding = &bound.binding;
             let staged = binding
-                .stage(&shared.manager, &root, generation)
+                .stage(&shared.manager, &root, generation, &bound.committed)
                 .map_err(|source| ReloadError::Bind {
                     path: binding.path().to_string(),
                     type_name: binding.type_name(),
@@ -70,7 +71,7 @@ impl StagedReload {
             }
 
             entries.push(Entry {
-                path: binding.path().to_string(),
+                binding: Arc::clone(binding),
                 staged,
             });
         }
@@ -84,8 +85,9 @@ impl StagedReload {
         })
     }
 
-    /// Whether the re-read tree is identical to the committed one, so committing would
-    /// change nothing.
+    /// Whether committing would change nothing: the re-read tree is identical to the
+    /// committed one and no binding changed (a binding also changes when only a placeholder
+    /// it consumed now resolves differently).
     pub fn is_empty(&self) -> bool {
         self.changed.is_empty() && self.root == self.base.root
     }
@@ -100,7 +102,7 @@ impl StagedReload {
     pub fn value<T: Send + Sync + 'static>(&self, path: &str) -> Option<Arc<T>> {
         self.entries
             .iter()
-            .filter(|entry| entry.path == path)
+            .filter(|entry| entry.binding.path() == path)
             .find_map(|entry| Arc::clone(&entry.staged.value).downcast::<T>().ok())
     }
 
@@ -116,28 +118,51 @@ impl StagedReload {
     /// or a binding was added since this reload was staged. An empty reload commits nothing
     /// and keeps the current generation.
     pub fn commit(self) -> Result<ReloadSummary, ReloadError> {
+        let (summary, publishes) = self.install()?;
+
+        for publish in publishes {
+            publish();
+        }
+
+        Ok(summary)
+    }
+
+    /// Swaps in the committed state and returns the publish steps still to run, so a test
+    /// can interleave another reload between the two halves of a commit.
+    pub(crate) fn install(self) -> Result<(ReloadSummary, Vec<Publish>), ReloadError> {
         if self.is_empty() {
-            return self.commit_unchanged();
+            return self.commit_unchanged().map(|summary| (summary, Vec::new()));
         }
 
         let generation = self.base.generation + 1;
-        let next = Arc::new(self.base.successor(Arc::clone(&self.root), generation));
+        let mut bindings = Vec::with_capacity(self.entries.len());
+        let mut publishes = Vec::new();
+
+        for entry in self.entries {
+            bindings.push(Bound {
+                binding: entry.binding,
+                committed: entry.staged.record,
+            });
+            publishes.extend(entry.staged.publish);
+        }
+
+        let next = Arc::new(State {
+            root: Arc::clone(&self.root),
+            generation,
+            bindings,
+        });
         let previous = self.shared.state.compare_and_swap(&self.base, next);
 
         if !Arc::ptr_eq(&previous, &self.base) {
             return Err(ReloadError::Stale);
         }
 
-        for entry in self.entries {
-            if let Some(publish) = entry.staged.publish {
-                publish();
-            }
-        }
-
-        Ok(ReloadSummary {
+        let summary = ReloadSummary {
             generation,
             changed: self.changed.len(),
-        })
+        };
+
+        Ok((summary, publishes))
     }
 
     fn commit_unchanged(&self) -> Result<ReloadSummary, ReloadError> {

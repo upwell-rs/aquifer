@@ -1,7 +1,8 @@
 //! The only module that names the current loading and reload API.
 //!
 //! Every table in this suite goes through these functions, so when the API is redesigned
-//! (aquifer#3, #14); since aquifer#1 it drives the framework-free `Reloader` the harness is rewritten and the tables stay as the regression baseline.
+//! (aquifer#3, #14) the harness is rewritten and the tables stay as the regression baseline.
+//! Since aquifer#1 reloads go through the framework-free `Reloader`.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;

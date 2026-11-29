@@ -14,8 +14,8 @@ use super::{ConfigBinding, ConfigError, ConfigOverlay, ConfigProperties};
 /// A parser from source text to the normalized config tree.
 type Parser = fn(&str) -> Result<ConfigValue, crate::TemplateError>;
 
-/// Which automatic reload triggers a [`ConfigManager`] requests, beyond manual reloads through
-/// the application runtime. The daemon reads these at `serve`/`run` and spawns the matching
+/// Which automatic reload triggers a [`ConfigManager`] requests, beyond manual reloads. Pass
+/// them to [`spawn_reload_triggers`](crate::spawn_reload_triggers) to start the matching
 /// background tasks.
 #[derive(Clone, Copy, Debug)]
 pub struct ReloadTriggers {
@@ -37,8 +37,8 @@ impl Default for ReloadTriggers {
     }
 }
 
-/// Which source format(s) a [`ConfigManager`] reads. Retained as runtime data so the
-/// daemon knows how to re-read on reload even after the `Format` type is erased.
+/// Which source format(s) a [`ConfigManager`] reads. Retained as runtime data so a
+/// reload knows how to re-read even after the `Format` type is erased.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FormatId {
     Toml,
@@ -108,20 +108,17 @@ impl Format for Dynamic {
 
 /// The merged configuration tree, owning the format it was read in.
 ///
-/// Built by the application (typically in `main`) so values can configure the
-/// transport *before* the daemon exists, then handed to the daemon builder to seed the
-/// dependency-injection bindings. The `Format` type optimizes *what gets loaded*; it
-/// is irrelevant once the tree is parsed, so the DI path uses the format-erased
-/// [`ConfigManager<Dynamic>`]. The original format is retained as runtime data
-/// ([`format`](Self::format)) so reload still knows how to re-read.
+/// The `Format` type optimizes *what gets loaded*; it is irrelevant once the tree is parsed,
+/// so a [`Reloader`](crate::Reloader) holds the format-erased [`ConfigManager<Dynamic>`].
+/// The original format is retained as runtime data ([`format`](Self::format)) so a reload
+/// still knows how to re-read.
 pub struct ConfigManager<F = Dynamic> {
     root: ConfigValue,
     resolvers: ResolverChain,
     format: FormatId,
     sources: Vec<PathBuf>,
-    /// The config types bound to property paths (auto-discovered and/or explicit). The
-    /// manager owns this registry so it can seed every bound type's defaults into the tree —
-    /// the daemon reads it back at build to construct the `Cfg<T>` injectables.
+    /// The config types registered at property paths, whose defaults are seeded into the
+    /// tree so one path's default may reference another.
     bindings: Vec<ConfigBinding>,
     /// Which automatic reload triggers this manager requests (manual reload is always on).
     triggers: ReloadTriggers,
@@ -129,7 +126,7 @@ pub struct ConfigManager<F = Dynamic> {
 }
 
 impl<F: Format> ConfigManager<F> {
-    /// An empty configuration, for daemons that bind no config. Reads no files but retains
+    /// An empty configuration, for applications that bind no config. Reads no files but retains
     /// environment placeholder resolution; replace the resolver chain for deterministic tests.
     pub fn empty() -> Self {
         Self::wrap(ConfigValue::Table(Vec::new()), Vec::new())
@@ -276,8 +273,8 @@ impl<F: Format> ConfigManager<F> {
 
 impl<F> ConfigManager<F> {
     /// Deserializes the subtree at `path` into `T`, resolving `${...}` placeholders
-    /// against the configured resolver chain and other config paths. The single entry
-    /// point shared by transport setup in `main` and DI-seeded `Cfg<T>` injection.
+    /// against the configured resolver chain and other config paths. The plain read for
+    /// any `Deserialize` type; [`get_config`](Self::get_config) also fills defaults.
     #[instrument(target = "aquifer", level = "debug", skip(self))]
     pub fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, ConfigError> {
         self.get_in(&self.root, path)
@@ -365,8 +362,37 @@ impl<F> ConfigManager<F> {
         base: &ConfigValue,
         path: &str,
     ) -> Result<(T, ConfigSnapshot), ConfigError> {
-        let defaults = T::DEFAULTS;
+        let (subtree, root) = Self::filled_root::<T>(base, path)?;
 
+        let (value, resolved) =
+            crate::de::from_value_in_with_dependencies(&root, &subtree, &self.resolvers).map_err(
+                |source| ConfigError::Substitution {
+                    path: path.to_string(),
+                    source,
+                },
+            )?;
+
+        trace!(target: "aquifer", "config subtree deserialized with defaults");
+
+        Ok((
+            value,
+            ConfigSnapshot {
+                raw: base.get_path(path).cloned(),
+                resolved,
+            },
+        ))
+    }
+
+    /// The subtree at `path` with `T`'s defaults filled in, and `base` with that subtree in
+    /// place. Placeholders of a `T` resolve against this root, so a default referencing a
+    /// sibling (`addr = "${app.server.port}"` where `port` is itself only a default) resolves
+    /// without relying on the manager having seeded it. Cross-*type* references additionally
+    /// require those types to be registered with [`with_config`](Self::with_config).
+    fn filled_root<T: ConfigProperties>(
+        base: &ConfigValue,
+        path: &str,
+    ) -> Result<(ConfigValue, ConfigValue), ConfigError> {
+        let defaults = T::DEFAULTS;
         let mut subtree = match base.get_path(path) {
             Some(node) => node.clone(),
 
@@ -388,34 +414,13 @@ impl<F> ConfigManager<F> {
                 source,
             })?;
 
-        // Resolve against a root that has this type's filled subtree placed at `path`, so a
-        // default referencing a sibling (`addr = "${app.server.port}"` where `port` is itself
-        // only a default) resolves without relying on the manager having seeded it. Cross-
-        // *type* references additionally require those types to be registered (`auto_discover`
-        // seeds them into the base tree, which this clone preserves).
         let mut root = base.clone();
 
         if let Some(node) = ensure_path_mut(&mut root, path) {
             *node = subtree.clone();
         }
 
-        let (value, resolved) =
-            crate::de::from_value_in_with_dependencies(&root, &subtree, &self.resolvers).map_err(
-                |source| ConfigError::Substitution {
-                    path: path.to_string(),
-                    source,
-                },
-            )?;
-
-        trace!(target: "aquifer", "config subtree deserialized with defaults");
-
-        Ok((
-            value,
-            ConfigSnapshot {
-                raw: base.get_path(path).cloned(),
-                resolved,
-            },
-        ))
+        Ok((subtree, root))
     }
 
     /// Replaces the chain consulted during placeholder substitution.
@@ -450,8 +455,9 @@ impl<F> ConfigManager<F> {
         &self.sources
     }
 
-    /// Erases the `Format` type, keeping the runtime format tag, sources, and bindings. The
-    /// DI path stores managers in this form, since the tree is already parsed.
+    /// Erases the `Format` type, keeping the runtime format tag, sources, and bindings. A
+    /// [`Reloader`](crate::Reloader) stores managers in this form, since the tree is already
+    /// parsed.
     pub fn into_dynamic(self) -> ConfigManager<Dynamic> {
         ConfigManager {
             root: self.root,
@@ -502,8 +508,8 @@ impl<F> ConfigManager<F> {
         self
     }
 
-    /// Adds a pre-built binding (used by the daemon to fold in builder-registered configs),
-    /// then re-seeds.
+    /// Adds a pre-built binding (for a framework registering types it discovered), then
+    /// re-seeds.
     pub fn register_binding(&mut self, binding: ConfigBinding) {
         self.push_binding(binding);
         self.seed_defaults();
@@ -544,7 +550,7 @@ impl<F> ConfigManager<F> {
     /// Returns whether a candidate tree still matches the exact deserialization pass
     /// that produced a committed binding. With an unchanged raw subtree, only the
     /// placeholders actually consumed by serde are re-resolved.
-    pub(crate) fn snapshot_matches(
+    pub(crate) fn snapshot_matches<T: ConfigProperties>(
         &self,
         base: &ConfigValue,
         path: &str,
@@ -554,7 +560,10 @@ impl<F> ConfigManager<F> {
             return false;
         }
 
-        let mut ctx = ResolveCtx::new(base, &self.resolvers);
+        let Ok((_, root)) = Self::filled_root::<T>(base, path) else {
+            return false;
+        };
+        let mut ctx = ResolveCtx::new(&root, &self.resolvers);
 
         committed.resolved.iter().all(|dependency| {
             ctx.resolve_placeholder(&dependency.placeholder)
