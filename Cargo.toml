@@ -1,8 +1,11 @@
 [workspace]
-members = ["crates/*"]
+# Add "crates/*" with the first companion crate: Cargo rejects a glob that names a missing directory.
+members = ["."]
 resolver = "3"
 
 [workspace.package]
+version = "0.1.0"
+rust-version = "1.85"
 edition = "2024"
 license = "MIT"
 authors = ["Emil Schütt <emil.schutt@gmail.com>"]
@@ -36,3 +39,48 @@ unsafe_code = "warn"
 
 [workspace.lints.clippy]
 undocumented_unsafe_blocks = "deny"
+
+[package]
+name = "aquifer"
+description = "Layered, format-agnostic configuration loading with placeholder resolution and staged reload."
+# Not publishable until the upwell-* git dependencies are gone (aquifer#1, aquifer#15).
+publish = false
+version.workspace = true
+rust-version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+exclude = ["/.claude/", "/.github/", "/.superpowers/", "/docs/"]
+
+[lints]
+workspace = true
+
+[features]
+default = ["toml"]
+toml = ["dep:toml"]
+yaml = ["dep:serde_yaml_ng"]
+di-check = ["upwell-di/di-check"]
+# Watch config files and reload on change (`ConfigManager::watch_config`), via `notify`.
+watch = ["dep:notify"]
+
+[dependencies]
+upwell-core = { workspace = true }
+upwell-di = { workspace = true }
+upwell-dirs = { workspace = true }
+upwell-hooks = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+arc-swap = { workspace = true }
+linkme = { workspace = true }
+tokio = { workspace = true }
+futures = { workspace = true }
+toml = { workspace = true, optional = true }
+serde_yaml_ng = { workspace = true, optional = true }
+notify = { workspace = true, optional = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
