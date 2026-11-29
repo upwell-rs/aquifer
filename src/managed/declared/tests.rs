@@ -1,21 +1,14 @@
 use serde::Deserialize;
 
 use super::*;
-use crate::{ConfigManager, Reloader, Toml};
+use crate::{Config, ConfigManager, Reloader, Toml};
 
 const CONFIG: &str = "[app.server]\nport = 8080\n";
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Config)]
+#[config(path = "app.server")]
 struct Server {
     port: u16,
-}
-
-impl ConfigProperties for Server {
-    const NAME: &'static str = "Server";
-}
-
-impl ConfigPath for Server {
-    const PATH: &'static str = "app.server";
 }
 
 fn manager() -> ConfigManager<Toml> {

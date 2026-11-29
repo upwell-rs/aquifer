@@ -54,6 +54,11 @@ mod value;
 
 #[cfg(feature = "derive")]
 pub use aquifer_macros::Config;
+#[cfg(all(test, not(feature = "derive")))]
+use aquifer_macros::Config;
+
+#[cfg(test)]
+extern crate self as aquifer;
 pub use de::{ValueDeserializer, from_value, from_value_in};
 pub use defaults::{DefaultSpec, EnumTag};
 #[cfg(feature = "dirs")]

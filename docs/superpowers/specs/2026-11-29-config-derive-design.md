@@ -49,8 +49,11 @@ exactly that. The schema must always be present and cost nothing at runtime (con
   `DeserializeOwned` and `Send + Sync`, which a generic impl cannot promise); lift later if needed.
 - One proc-macro crate, no separate `-core` library: its `proc_macro2` functions are unit-tested
   in place, and no second macro crate shares the logic yet.
-- The derive is exercised from integration tests (`tests/derive.rs`, `tests/ui`), so aquifer
-  needs no `extern crate self as aquifer;`.
+- Aquifer's own tests use the derive for every config type (owner's ask): `aquifer-macros` is
+  also a dev-dependency, `lib.rs` has `#[cfg(test)] extern crate self as aquifer;` so the
+  generated `::aquifer::..` paths resolve in unit tests, and `crate::Config` is imported
+  privately in test builds without `derive`, so the tests build in every feature combination.
+  One hand-written `ConfigProperties` stays in `schema/tests.rs` to pin the traced fallback.
 - `ConfigPath` carries `#[diagnostic::on_unimplemented]`, so a `*_declared` call on a path-less
   type says to add `#[config(path = "..")]`.
 - The `_declared` APIs live in one new `managed/declared.rs` (`source.rs` is already 817 lines).
