@@ -1,0 +1,190 @@
+//! A staged, not yet published reload.
+
+use std::sync::Arc;
+
+use serde::de::DeserializeOwned;
+
+use super::binding::{Binding, Publish, StagedValue};
+use super::error::ReloadError;
+use super::reloader::Shared;
+use super::state::{Bound, State};
+use crate::{ConfigError, ConfigOverlay, ConfigValue, ReloadSummary};
+
+/// A binding whose value a staged reload changes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Changed {
+    /// The binding's property path.
+    pub path: String,
+    /// The bound type's [`NAME`](crate::ConfigProperties::NAME).
+    pub type_name: &'static str,
+}
+
+/// A re-read tree and the values it would publish. Inert until [`commit`](Self::commit);
+/// dropping it abandons the reload.
+#[must_use = "a staged reload publishes nothing until it is committed"]
+pub struct StagedReload {
+    shared: Arc<Shared>,
+    base: Arc<State>,
+    root: Arc<ConfigValue>,
+    entries: Vec<Entry>,
+    changed: Vec<Changed>,
+}
+
+/// One binding's staged value.
+struct Entry {
+    binding: Arc<dyn Binding>,
+    staged: StagedValue,
+}
+
+impl StagedReload {
+    pub(crate) fn prepare(
+        shared: Arc<Shared>,
+        overlay: &ConfigOverlay,
+    ) -> Result<Self, ReloadError> {
+        let base = shared.state.load_full();
+        let root = shared
+            .manager
+            .reread(overlay)
+            .map_err(|error| ReloadError::Load(Box::new(error)))?;
+        let generation = base.generation + 1;
+        let mut entries = Vec::with_capacity(base.bindings.len());
+        let mut changed = Vec::new();
+
+        for bound in &base.bindings {
+            let binding = &bound.binding;
+            let staged = binding
+                .stage(&shared.manager, &root, generation, &bound.committed)
+                .map_err(|source| ReloadError::Bind {
+                    path: binding.path().to_string(),
+                    type_name: binding.type_name(),
+                    source: Box::new(source),
+                })?;
+            let Some(staged) = staged else {
+                continue;
+            };
+
+            if staged.changed {
+                changed.push(Changed {
+                    path: binding.path().to_string(),
+                    type_name: binding.type_name(),
+                });
+            }
+
+            entries.push(Entry {
+                binding: Arc::clone(binding),
+                staged,
+            });
+        }
+
+        Ok(Self {
+            shared,
+            base,
+            root: Arc::new(root),
+            entries,
+            changed,
+        })
+    }
+
+    /// Whether committing would change nothing: the re-read tree is identical to the
+    /// committed one and no binding changed (a binding also changes when only a placeholder
+    /// it consumed now resolves differently).
+    pub fn is_empty(&self) -> bool {
+        self.changed.is_empty() && self.root == self.base.root
+    }
+
+    /// The bindings whose values this reload changes, in binding order.
+    pub fn changed(&self) -> &[Changed] {
+        &self.changed
+    }
+
+    /// The value the binding of `T` at `path` would hold after commit: the new value when
+    /// it changed, else the current one. `None` when no live binding of `T` is at `path`.
+    pub fn value<T: Send + Sync + 'static>(&self, path: &str) -> Option<Arc<T>> {
+        self.entries
+            .iter()
+            .filter(|entry| entry.binding.path() == path)
+            .find_map(|entry| Arc::clone(&entry.staged.value).downcast::<T>().ok())
+    }
+
+    /// Deserializes `T` from `path` of the re-read tree, like
+    /// [`ConfigManager::get`](crate::ConfigManager::get).
+    pub fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, ConfigError> {
+        self.shared.manager.get_in(&self.root, path)
+    }
+
+    /// Publishes the re-read tree and every changed value.
+    ///
+    /// Fails with [`ReloadError::Stale`], publishing nothing, when another reload committed
+    /// or a binding was added since this reload was staged. An empty reload commits nothing
+    /// and keeps the current generation.
+    pub fn commit(self) -> Result<ReloadSummary, ReloadError> {
+        let (summary, publishes) = self.install()?;
+
+        for publish in publishes {
+            publish();
+        }
+
+        Ok(summary)
+    }
+
+    /// Swaps in the committed state and returns the publish steps still to run, so a test
+    /// can interleave another reload between the two halves of a commit.
+    ///
+    /// Every binding's record is published, changed or not, so a commit that returns also
+    /// finishes publishing the records an earlier, still-publishing commit installed.
+    pub(crate) fn install(self) -> Result<(ReloadSummary, Vec<Publish>), ReloadError> {
+        if self.is_empty() {
+            let summary = self.commit_unchanged()?;
+
+            return Ok((summary, self.into_publishes()));
+        }
+
+        let generation = self.base.generation + 1;
+        let mut bindings = Vec::with_capacity(self.entries.len());
+        let mut publishes = Vec::with_capacity(self.entries.len());
+
+        for entry in self.entries {
+            bindings.push(Bound {
+                binding: entry.binding,
+                committed: entry.staged.record,
+            });
+            publishes.push(entry.staged.publish);
+        }
+
+        let next = Arc::new(State {
+            root: Arc::clone(&self.root),
+            generation,
+            bindings,
+        });
+        let previous = self.shared.state.compare_and_swap(&self.base, next);
+
+        if !Arc::ptr_eq(&previous, &self.base) {
+            return Err(ReloadError::Stale);
+        }
+
+        let summary = ReloadSummary {
+            generation,
+            changed: self.changed.len(),
+        };
+
+        Ok((summary, publishes))
+    }
+
+    fn into_publishes(self) -> Vec<Publish> {
+        self.entries
+            .into_iter()
+            .map(|entry| entry.staged.publish)
+            .collect()
+    }
+
+    fn commit_unchanged(&self) -> Result<ReloadSummary, ReloadError> {
+        if !Arc::ptr_eq(&self.shared.state.load(), &self.base) {
+            return Err(ReloadError::Stale);
+        }
+
+        Ok(ReloadSummary {
+            generation: self.base.generation,
+            changed: 0,
+        })
+    }
+}

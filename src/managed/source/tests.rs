@@ -8,7 +8,7 @@ use tempfile::{Builder, TempDir};
 
 fn temp_config_dir() -> TempDir {
     Builder::new()
-        .prefix("upwell-config-source-")
+        .prefix("aquifer-source-")
         .tempdir()
         .expect("create isolated config directory")
 }

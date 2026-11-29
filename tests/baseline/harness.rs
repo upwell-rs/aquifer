@@ -2,6 +2,7 @@
 //!
 //! Every table in this suite goes through these functions, so when the API is redesigned
 //! (aquifer#3, #14) the harness is rewritten and the tables stay as the regression baseline.
+//! Since aquifer#1 reloads go through the framework-free `Reloader`.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
@@ -10,8 +11,8 @@ use std::path::Path;
 #[cfg(feature = "yaml")]
 use aquifer::Dynamic;
 use aquifer::{
-    Cfg, ConfigError, ConfigManager, ConfigProperties, ConfigReloadError, ConfigReloader,
-    ConfigStore, MapResolver, ResolverChain, Toml,
+    ConfigError, ConfigManager, ConfigProperties, Live, MapResolver, ReloadError, Reloader,
+    ResolverChain, Toml,
 };
 use serde::Deserialize;
 use tempfile::TempDir;
@@ -174,8 +175,8 @@ pub fn load_exact(fixture: &Fixture, file: &str, explicit: &[&str]) -> Result<Tr
 
 /// A live reloader over a TOML directory load, bound at `app`.
 pub struct Reload {
-    reloader: ConfigReloader,
-    store: ConfigStore,
+    reloader: Reloader,
+    app: Live<Tree>,
 }
 
 impl Reload {
@@ -186,52 +187,39 @@ impl Reload {
             &owned(explicit),
             ResolverChain::empty(),
         )
-        .expect("initial load")
-        .with_config::<Tree>("app")
-        .into_dynamic();
-        let (store, slots) = ConfigStore::build(&manager).expect("bind app");
+        .expect("initial load");
+        let reloader = Reloader::new(manager);
+        let app = reloader.bind::<Tree>("app").expect("bind app");
 
-        Self {
-            reloader: ConfigReloader::new(manager, slots),
-            store,
-        }
+        Self { reloader, app }
     }
 
-    /// Re-reads the sources and returns the staged `app` value, or `None` when nothing
-    /// changed. Nothing is committed.
+    /// Re-reads the sources and returns the staged `app` value, or `None` when it did not
+    /// change. Nothing is committed.
     pub fn stage(&self) -> Result<Option<Tree>, Failure> {
         let staged = self.reloader.stage().map_err(reload_failure)?;
 
-        if staged.is_empty() {
+        if staged.changed().is_empty() {
             return Ok(None);
         }
 
-        let candidate = staged
-            .candidate_store()
-            .resolve_path::<Cfg<Tree>>("app")
-            .expect("the candidate store binds app");
-        let value = Tree::clone(&candidate.get());
+        let value = staged
+            .value::<Tree>("app")
+            .expect("the staged reload binds app");
 
-        Ok(Some(value))
+        Ok(Some(Tree::clone(&value)))
     }
 
     /// Re-reads the sources and commits whatever changed.
     pub fn commit(&self) -> Result<(), Failure> {
-        let staged = self.reloader.stage().map_err(reload_failure)?;
-
-        staged.commit();
+        self.reloader.reload().map_err(reload_failure)?;
 
         Ok(())
     }
 
     /// The live `app` value.
     pub fn live(&self) -> Tree {
-        let cfg = self
-            .store
-            .resolve_path::<Cfg<Tree>>("app")
-            .expect("the store binds app");
-
-        Tree::clone(&cfg.get())
+        Tree::clone(&self.app.get())
     }
 }
 
@@ -267,9 +255,9 @@ fn failure(error: ConfigError) -> Failure {
     }
 }
 
-fn reload_failure(error: ConfigReloadError) -> Failure {
+fn reload_failure(error: ReloadError) -> Failure {
     match error {
-        ConfigReloadError::Load(error) => failure(error),
+        ReloadError::Load(error) => failure(*error),
         _ => Failure::Other,
     }
 }

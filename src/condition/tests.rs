@@ -1,7 +1,3 @@
-use std::sync::Arc;
-
-use upwell_core::condition::scope::{self, ConditionInputRejection, RawConfigValue};
-
 use super::*;
 use crate::{ConfigManager, MapResolver};
 
@@ -22,40 +18,28 @@ fn manager(beta: &str) -> ConfigManager {
         .with_resolvers(ResolverChain(vec![Box::new(MapResolver(values))]))
 }
 
-fn raw(manager: &ConfigManager, path: &str) -> Option<RawConfigValue> {
+/// Renders `path` and deserializes it into `T`; `None` when the path is absent.
+fn read<T: DeserializeOwned>(
+    manager: &ConfigManager,
+    path: &str,
+) -> Option<Result<T, TemplateError>> {
     manager
         .resolve_raw(path)
         .expect("raw path renders")
-        .map(|resolved| Arc::new(resolved) as RawConfigValue)
-}
-
-/// Runs `read` in a condition scope answering `features` and `features.beta` from `manager`.
-fn in_scope<R>(
-    manager: &ConfigManager,
-    read: impl FnOnce() -> R,
-) -> (R, Option<ConditionInputRejection>) {
-    scope::with_raw_inputs(
-        vec![
-            ("features", raw(manager, "features")),
-            ("features.beta", raw(manager, "features.beta")),
-            ("features.missing", raw(manager, "features.missing")),
-        ],
-        read,
-    )
+        .map(|resolved| resolved.deserialize::<T>())
 }
 
 #[test]
-fn resolve_coerces_full_placeholders_like_config_fields() {
+fn full_placeholders_coerce_like_config_fields() {
     let manager = manager("true");
 
-    let (beta, rejection) = in_scope(&manager, || resolve::<bool>("features.beta"));
+    let beta = read::<bool>(&manager, "features.beta");
 
-    assert_eq!(beta, Some(true));
-    assert_eq!(rejection, None);
+    assert!(matches!(beta, Some(Ok(true))));
 }
 
 #[test]
-fn resolve_deserializes_whole_tables_and_answers_none_for_absent_paths() {
+fn whole_tables_deserialize_and_absent_paths_are_none() {
     #[derive(serde::Deserialize, Debug, PartialEq)]
     struct Features {
         beta: bool,
@@ -65,58 +49,38 @@ fn resolve_deserializes_whole_tables_and_answers_none_for_absent_paths() {
 
     let manager = manager("false");
 
-    let ((features, missing), rejection) = in_scope(&manager, || {
-        (
-            resolve::<Features>("features"),
-            resolve::<bool>("features.missing"),
-        )
-    });
+    let features = read::<Features>(&manager, "features");
+    let missing = read::<bool>(&manager, "features.missing");
 
     assert_eq!(
-        features,
+        features.map(|features| features.expect("features deserialize")),
         Some(Features {
             beta: false,
             label: "beta-false".to_string(),
             limit: 3,
         })
     );
-    assert_eq!(missing, None);
-    assert_eq!(rejection, None);
+    assert!(missing.is_none());
 }
 
 #[test]
-fn a_value_of_the_wrong_type_rejects_the_evaluation() {
+fn a_value_of_the_wrong_type_fails_to_deserialize() {
     let manager = manager("not-a-bool");
 
-    let (beta, rejection) = in_scope(&manager, || resolve::<bool>("features.beta"));
+    let beta = read::<bool>(&manager, "features.beta");
 
-    assert_eq!(beta, None);
-    assert_eq!(
-        rejection,
-        Some(ConditionInputRejection::Invalid {
-            path: "features.beta",
-            target: "bool",
-        })
-    );
+    assert!(matches!(beta, Some(Err(_))));
 }
 
 #[test]
 fn templated_strings_still_only_satisfy_string_targets() {
     let manager = manager("true");
 
-    let (label, rejection) = in_scope(&manager, || {
-        scope::with_raw_inputs(
-            vec![("features.label", raw(&manager, "features.label"))],
-            || resolve::<bool>("features.label"),
-        )
-    });
+    let as_bool = read::<bool>(&manager, "features.label");
+    let as_text = read::<String>(&manager, "features.label");
 
-    assert_eq!(label.0, None);
-    assert!(matches!(
-        label.1,
-        Some(ConditionInputRejection::Invalid { .. })
-    ));
-    assert_eq!(rejection, None);
+    assert!(matches!(as_bool, Some(Err(_))));
+    assert!(matches!(as_text, Some(Ok(ref label)) if label == "beta-true"));
 }
 
 #[test]

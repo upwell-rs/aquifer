@@ -5,7 +5,6 @@ resolver = "3"
 
 [workspace.package]
 version = "0.1.0"
-# Forced by the transitional upwell-core dependency (const TypeId::of); revisit after aquifer#1.
 rust-version = "1.91"
 edition = "2024"
 license = "MIT"
@@ -15,17 +14,7 @@ keywords = ["config", "configuration", "settings", "toml", "yaml"]
 categories = ["config"]
 
 [workspace.dependencies]
-# Transitional: the crate still carries the upwell integration layer it was extracted with.
-# Pinned to the upwell commit the history was cut from (upwell-rs/upwell@8890bef, PR #411).
-# Removing these is aquifer#1; until then the crate cannot be published.
-upwell-core = { git = "https://github.com/upwell-rs/upwell", rev = "8890bef33b569b20b3d49280ad6a8bd509ded5c8" }
-upwell-di = { git = "https://github.com/upwell-rs/upwell", rev = "8890bef33b569b20b3d49280ad6a8bd509ded5c8" }
-upwell-dirs = { git = "https://github.com/upwell-rs/upwell", rev = "8890bef33b569b20b3d49280ad6a8bd509ded5c8" }
-upwell-hooks = { git = "https://github.com/upwell-rs/upwell", rev = "8890bef33b569b20b3d49280ad6a8bd509ded5c8" }
-
 arc-swap = "1.9.1"
-futures = "0.3"
-linkme = "0.3"
 notify = "6"
 serde = { version = "1", features = ["derive"] }
 serde_yaml_ng = "0.10"
@@ -44,8 +33,6 @@ undocumented_unsafe_blocks = "deny"
 [package]
 name = "aquifer"
 description = "Layered, format-agnostic configuration loading with placeholder resolution and staged reload."
-# Not publishable until the upwell-* git dependencies are gone (aquifer#1, aquifer#15).
-publish = false
 version.workspace = true
 rust-version.workspace = true
 edition.workspace = true
@@ -54,7 +41,7 @@ authors.workspace = true
 repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
-exclude = ["/.claude/", "/.github/", "/.superpowers/", "/docs/"]
+include = ["/src/**", "/Cargo.toml", "/README.md", "/CHANGELOG.md"]
 
 [lints]
 workspace = true
@@ -63,22 +50,15 @@ workspace = true
 default = ["toml"]
 toml = ["dep:toml"]
 yaml = ["dep:serde_yaml_ng"]
-di-check = ["upwell-di/di-check"]
 # Watch config files and reload on change (`ConfigManager::watch_config`), via `notify`.
 watch = ["dep:notify"]
 
 [dependencies]
-upwell-core = { workspace = true }
-upwell-di = { workspace = true }
-upwell-dirs = { workspace = true }
-upwell-hooks = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 arc-swap = { workspace = true }
-linkme = { workspace = true }
 tokio = { workspace = true }
-futures = { workspace = true }
 toml = { workspace = true, optional = true }
 serde_yaml_ng = { workspace = true, optional = true }
 notify = { workspace = true, optional = true }

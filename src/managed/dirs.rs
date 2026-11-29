@@ -1,34 +1,37 @@
 //! The `${@<label>}` directory namespace resolver.
 //!
-//! `upwell-dirs` is config-agnostic: it exposes its known directories as plain
-//! `(label, path)` data via [`DirectoriesManager::entries`]. This module turns that data
-//! into a [`config::Resolver`](crate::Resolver), so a config value like
-//! `"${@runtime}/app.sock"` resolves against the platform's directories. config owns the
-//! `Resolver` trait, so it provides the impl for dirs' data — config never names the
-//! individual `Dir` kind types.
+//! Turns plain `(label, path)` pairs into a [`Resolver`](crate::Resolver), so a config value
+//! like `"${@runtime}/app.sock"` resolves against the application's directories. Where the
+//! directories are is decided elsewhere (aquifer#20); this resolver only answers lookups.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use upwell_dirs::DirectoriesManager;
-
 use crate::Resolver;
 
-/// A [`config::Resolver`](crate::Resolver) backing the `@` directory namespace.
+/// A [`Resolver`](crate::Resolver) backing the `@` directory namespace.
 ///
-/// Answers a placeholder keyed `@<label>` (one of `@config`, `@data`, `@cache`, `@state`,
-/// `@runtime`, `@tmp`) with the pre-resolved path for that directory.
+/// Answers a placeholder keyed `@<label>` (conventionally `@config`, `@data`, `@cache`,
+/// `@state`, `@runtime` and `@tmp`) with the path registered for that label. Register it with
+/// [`ConfigManager::with_resolver`](crate::ConfigManager::with_resolver).
 pub struct DirectoriesResolver {
-    entries: HashMap<&'static str, PathBuf>,
+    entries: HashMap<String, PathBuf>,
 }
 
 impl DirectoriesResolver {
-    /// Builds a resolver from a manager's directory list. Pre-resolves every kind once into
-    /// a label→path map, so the resolver is a cheap O(1) lookup free of directory logic.
-    pub fn from_manager(directories: &DirectoriesManager) -> Self {
+    /// Builds a resolver from `(label, path)` pairs; a later pair replaces an earlier one
+    /// with the same label.
+    pub fn from_entries<L, P>(entries: impl IntoIterator<Item = (L, P)>) -> Self
+    where
+        L: Into<String>,
+        P: Into<PathBuf>,
+    {
         Self {
-            entries: directories.entries().into_iter().collect(),
+            entries: entries
+                .into_iter()
+                .map(|(label, path)| (label.into(), path.into()))
+                .collect(),
         }
     }
 }

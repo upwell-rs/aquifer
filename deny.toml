@@ -18,7 +18,6 @@ allow = [
     "CC0-1.0",
     "ISC",
     "MIT",
-    "MPL-2.0",
     "Unicode-3.0",
     "Unlicense",
 ]
@@ -26,8 +25,6 @@ allow = [
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
-# The transitional upwell-* git dependencies (aquifer#1) are not version wildcards.
-allow-wildcard-paths = true
 # No OpenSSL anywhere in the tree (carried over from upwell): use rustls if TLS is ever needed.
 deny = [
     { name = "openssl" },
@@ -37,5 +34,4 @@ deny = [
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-# Transitional: the upwell-* dependencies, removed by aquifer#1.
-allow-git = ["https://github.com/upwell-rs/upwell"]
+allow-git = []

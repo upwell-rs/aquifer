@@ -1,10 +1,10 @@
 //! Automatic config-reload triggers.
 //!
 //! A [`ConfigManager`] may request reloads on `SIGHUP` (Unix) or on config-file changes (the
-//! `watch` feature). The daemon spawns the matching background tasks at `serve`/`run` and
-//! aborts them on shutdown; each drives one [`ReloadTarget`] and logs the outcome. The
-//! application runtime is the target, so triggered reloads take the same transactional
-//! config-and-graph path as a manual reload.
+//! `watch` feature). [`spawn_reload_triggers`] starts the matching background tasks and
+//! [`stop_reload_triggers`] aborts them; each drives one [`ReloadTarget`] (such as a
+//! [`Reloader`](crate::Reloader)) and logs the outcome, so triggered reloads take the same
+//! path as a manual one.
 //!
 //! [`ConfigManager`]: super::ConfigManager
 
@@ -12,7 +12,6 @@ use std::fmt::Display;
 use std::path::PathBuf;
 
 #[cfg(any(unix, feature = "watch"))]
-use futures::FutureExt;
 use tokio::task::JoinHandle;
 use tracing::error;
 #[cfg(any(unix, feature = "watch"))]
@@ -22,11 +21,11 @@ use super::ReloadTriggers;
 
 /// A reload operation that the automatic `SIGHUP` and file-watch triggers drive.
 ///
-/// The application runtime implements it with its transactional config-and-graph reload, so
-/// triggered reloads never bypass the runtime transition coordinator.
+/// [`Reloader`](crate::Reloader) implements it; a framework with its own transactional reload
+/// implements it so triggered reloads take that path too.
 pub trait ReloadTarget: Clone + Send + Sync + 'static {
     /// The error a failed reload reports.
-    type Error: Display + Send;
+    type Error: Display + Send + 'static;
 
     /// A snapshot of the config source files a file watcher observes.
     fn sources(&self) -> Vec<PathBuf>;
@@ -92,7 +91,7 @@ pub fn spawn_reload_triggers<T: ReloadTarget>(
         handles.push(spawn_sighup(target.clone()));
 
         #[cfg(not(unix))]
-        tracing::warn!(target: "upwell::config", "reload_on_sighup is Unix-only; ignoring");
+        tracing::warn!(target: "aquifer", "reload_on_sighup is Unix-only; ignoring");
     }
 
     if triggers.watch {
@@ -103,7 +102,7 @@ pub fn spawn_reload_triggers<T: ReloadTarget>(
 
         #[cfg(not(feature = "watch"))]
         tracing::warn!(
-            target: "upwell::config",
+            target: "aquifer",
             "watch_config requires the `watch` feature; ignoring"
         );
     }
@@ -122,8 +121,34 @@ pub async fn stop_reload_triggers(handles: Vec<JoinHandle<()>>) {
         match handle.await {
             Ok(()) => {}
             Err(error) if error.is_cancelled() => {}
-            Err(error) => error!(target: "upwell::config", %error, "reload trigger task failed"),
+            Err(error) => error!(target: "aquifer", %error, "reload trigger task failed"),
         }
+    }
+}
+
+/// How one triggered reload ended.
+#[cfg(any(unix, feature = "watch"))]
+#[derive(Debug)]
+enum ReloadOutcome {
+    Reloaded(ReloadSummary),
+    Failed(String),
+    Panicked,
+    Aborted(String),
+}
+
+/// Runs one reload in its own task, so a panicking reload surfaces as a [`JoinError`] and
+/// the trigger stays active.
+///
+/// [`JoinError`]: tokio::task::JoinError
+#[cfg(any(unix, feature = "watch"))]
+async fn reload_once<T: ReloadTarget>(target: &T, reload_cause: ReloadCause) -> ReloadOutcome {
+    let task = target.clone();
+
+    match tokio::spawn(async move { task.trigger_reload(reload_cause).await }).await {
+        Ok(Ok(report)) => ReloadOutcome::Reloaded(report),
+        Ok(Err(error)) => ReloadOutcome::Failed(error.to_string()),
+        Err(error) if error.is_panic() => ReloadOutcome::Panicked,
+        Err(error) => ReloadOutcome::Aborted(error.to_string()),
     }
 }
 
@@ -132,29 +157,33 @@ pub async fn stop_reload_triggers(handles: Vec<JoinHandle<()>>) {
 async fn run_reload<T: ReloadTarget>(target: &T, reload_cause: ReloadCause) {
     let cause = reload_cause.as_str();
 
-    match std::panic::AssertUnwindSafe(target.trigger_reload(reload_cause))
-        .catch_unwind()
-        .await
-    {
-        Ok(Ok(report)) => info!(
-            target: "upwell::config",
+    match reload_once(target, reload_cause).await {
+        ReloadOutcome::Reloaded(report) => info!(
+            target: "aquifer",
             cause,
             generation = report.generation,
             changed = report.changed,
             "configuration reloaded"
         ),
 
-        Ok(Err(error)) => error!(
-            target: "upwell::config",
+        ReloadOutcome::Failed(error) => error!(
+            target: "aquifer",
             cause,
             %error,
             "configuration reload failed"
         ),
 
-        Err(_) => error!(
-            target: "upwell::config",
+        ReloadOutcome::Panicked => error!(
+            target: "aquifer",
             cause,
             "configuration reload panicked; trigger remains active"
+        ),
+
+        ReloadOutcome::Aborted(error) => error!(
+            target: "aquifer",
+            cause,
+            %error,
+            "configuration reload task was cancelled"
         ),
     }
 }
@@ -169,19 +198,19 @@ fn spawn_sighup<T: ReloadTarget>(target: T) -> JoinHandle<()> {
             Ok(hangup) => hangup,
 
             Err(error) => {
-                error!(target: "upwell::config", %error, "failed to install SIGHUP handler");
+                error!(target: "aquifer", %error, "failed to install SIGHUP handler");
 
                 return;
             }
         };
 
-        info!(target: "upwell::config", "reloading configuration on SIGHUP");
+        info!(target: "aquifer", "reloading configuration on SIGHUP");
 
         while hangup.recv().await.is_some() {
             run_reload(&target, ReloadCause::Signal).await;
         }
 
-        warn!(target: "upwell::config", "SIGHUP reload trigger stopped unexpectedly");
+        warn!(target: "aquifer", "SIGHUP reload trigger stopped unexpectedly");
     })
 }
 
@@ -202,7 +231,7 @@ fn spawn_watch<T: ReloadTarget>(
 
     if sources.is_empty() {
         tracing::warn!(
-            target: "upwell::config",
+            target: "aquifer",
             "watch_config enabled but there are no config sources to watch"
         );
 
@@ -225,7 +254,7 @@ fn spawn_watch<T: ReloadTarget>(
             Ok(watcher) => watcher,
 
             Err(error) => {
-                error!(target: "upwell::config", %error, "failed to create config file watcher");
+                error!(target: "aquifer", %error, "failed to create config file watcher");
 
                 return None;
             }
@@ -234,7 +263,7 @@ fn spawn_watch<T: ReloadTarget>(
     for dir in &dirs {
         if let Err(error) = watcher.watch(dir, RecursiveMode::NonRecursive) {
             error!(
-                target: "upwell::config",
+                target: "aquifer",
                 dir = %dir.display(),
                 %error,
                 "failed to watch config directory"
@@ -248,7 +277,7 @@ fn spawn_watch<T: ReloadTarget>(
         // Hold the watcher for the task's lifetime; dropping it stops watching.
         let _watcher = watcher;
 
-        info!(target: "upwell::config", dirs = watched, "watching config files for changes");
+        info!(target: "aquifer", dirs = watched, "watching config files for changes");
 
         while rx.recv().await.is_some() {
             tokio::time::sleep(debounce).await;
@@ -258,7 +287,7 @@ fn spawn_watch<T: ReloadTarget>(
             run_reload(&target, ReloadCause::FileWatch).await;
         }
 
-        warn!(target: "upwell::config", "config file reload trigger stopped unexpectedly");
+        warn!(target: "aquifer", "config file reload trigger stopped unexpectedly");
     }))
 }
 

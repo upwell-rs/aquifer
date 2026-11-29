@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `Reloader`, `Live<T>` and `StagedReload`: a framework-free live reloader. Stage a reload,
+  inspect what changed, and commit atomically; a commit that raced another commit or a new
+  binding fails with `ReloadError::Stale` and publishes nothing (#1).
+- `ResolvedConfig::deserialize`, `DirectoriesResolver::from_entries`, and
+  `schema::{SourceLocation, ItemLocation}`.
+
+### Removed
+
+- Every `upwell-*` dependency and `linkme`. The DI integration (`Cfg<T>`, `ConfigStore`,
+  `ConfigReloader`, reload hooks, `CONFIG_BINDINGS`/`auto_discover`, condition facts and
+  `condition::resolve`, `load_from` over `DirectoriesManager`) stays in upwell-config (#1).
+- The `di-check` feature, and the reloader's `catch_unwind` and poisoned-mutex recovery
+  (#6). The trigger tasks still isolate panics until they move to `aquifer-tokio` (#7).
+
 ## 0.19.0 - 2026-07-21
 
 ### Added
