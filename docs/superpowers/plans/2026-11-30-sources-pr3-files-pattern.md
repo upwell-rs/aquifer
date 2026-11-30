@@ -90,7 +90,7 @@ cases, The baseline, Implementation PRs item 3).
     `Files::request(&self, formats: &Formats, requests: &mut Requests) -> Result<(),
     ConfigError>`; `impl Plan for Files` (one round).
 
-- [ ] **Step 1: Write the failing pattern tests:** `stem_substitutes_base_and_name` (`{base}-{name}`
+- [x] **Step 1: Write the failing pattern tests:** `stem_substitutes_base_and_name` (`{base}-{name}`
   → `application-dev`, `{base}.{name}` → `dev.redis`, `{base}/{name}` → `dev/redis`,
   `{{{name}}}` → `{dev}`, `{base}{base}-{name}`); `rejected_templates` (table: `""` and
   `"{base}"` MissingName, `"{name}{name}"` RepeatedName, `"{ext}.{name}"` UnknownPlaceholder
@@ -99,19 +99,19 @@ cases, The baseline, Implementation PRs item 3).
   `"{name}."` TrailingDot); `names_follow_the_file_name_rules` (valid: `dev`, `eu-west_1`,
   `a.b`, `-x`, `_`; invalid with position: `""` 0, `.hidden` 0, `a/b` 1, `a b` 1, `dév` 1,
   `a\b` 1).
-- [ ] **Step 2: Write the failing `Files` tests:** `new_requests_each_extension_in_search_order`,
+- [x] **Step 2: Write the failing `Files` tests:** `new_requests_each_extension_in_search_order`,
   `named_resolves_the_pattern_beside_the_base` (including a `/` stem under the directory),
   `exact_is_required_and_picks_its_format`, `exact_without_a_claiming_format_is_unsupported`,
   `base_is_dir_and_base_or_parent_and_stem`, `exact_root_narrows_profiles` (only
   `app-dev.lines` is requested although `app-dev.other` exists), `files_is_a_one_round_plan`.
-- [ ] **Step 3: Run** `cargo nextest run --all-features -E 'test(/sources::/)'`. Expected: fails
+- [x] **Step 3: Run** `cargo nextest run --all-features -E 'test(/sources::/)'`. Expected: fails
   to compile.
-- [ ] **Step 4: Implement** `pattern.rs` and `files.rs`, and make them live: `Discovery`'s
+- [x] **Step 4: Implement** `pattern.rs` and `files.rs`, and make them live: `Discovery`'s
   directory search requests `Files::new(dir, "application")` and `Files::named(...)` with
   `FilePattern::new("{base}-{name}")`; the exact search requests `Files::exact` and
   `Files::profile`.
-- [ ] **Step 5: Run** the sources tests, then `just test`. Expected: PASS, baseline green.
-- [ ] **Step 6:** `just fmt`, `just check`, commit `refactor(sources): Files and FilePattern (#3,
+- [x] **Step 5: Run** the sources tests, then `just test`. Expected: PASS, baseline green.
+- [x] **Step 6:** `just fmt`, `just check`, commit `refactor(sources): Files and FilePattern (#3,
   #4)`.
 
 ### Task 2: The private profile plan replaces `Discovery`'s search
@@ -133,18 +133,18 @@ cases, The baseline, Implementation PRs item 3).
     `Load` and requests the root (`Done` when no profiles), round 1 requests each profile via
     `Files::profile`, skipping an `InvalidName` with a `warn`.
 
-- [ ] **Step 1: Write the failing tests:** `given_is_verbatim_and_env_is_trimmed`,
+- [x] **Step 1: Write the failing tests:** `given_is_verbatim_and_env_is_trimmed`,
   `all_puts_lower_priority_names_first` (`all([Given(["cli"]), Env("P")])` with `P = " a, ,b "`
   → `a, b, cli`), `an_env_failure_is_a_provider_error`, `a_root_alone_is_one_round`,
   `profiles_layer_in_selection_order_and_repeat` (`dev, eu, dev` → three profile layers),
   `an_invalid_profile_name_is_skipped` (`["../x", "dev"]` reads only `application-dev`),
   `a_reload_keeps_the_selection` (stored plan, `Phase::Reload`, resolver not consulted).
-- [ ] **Step 2: Run** them. Expected: fails to compile.
-- [ ] **Step 3: Implement** `profile.rs`; switch the loaders (`load_in_with_resolvers`:
+- [x] **Step 2: Run** them. Expected: fails to compile.
+- [x] **Step 3: Implement** `profile.rs`; switch the loaders (`load_in_with_resolvers`:
   `Select::all([Given(profiles), Env("UPWELL_PROFILES")])`; `load_in_explicit` and `load_file`:
   `Select::given(profiles)`) and shrink `discovery.rs`. Add the CHANGELOG `Changed` line for
   skipped invalid profile names.
-- [ ] **Step 4: Run** the sources and discovery tests, then `just test`. Expected: PASS,
+- [x] **Step 4: Run** the sources and discovery tests, then `just test`. Expected: PASS,
   baseline green.
-- [ ] **Step 5:** `just fmt`, `just check`, commit `refactor(sources): a private profile plan
+- [x] **Step 5:** `just fmt`, `just check`, commit `refactor(sources): a private profile plan
   (#3, #4)`.

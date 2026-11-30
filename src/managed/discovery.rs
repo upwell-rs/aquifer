@@ -6,28 +6,21 @@
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use tracing::{debug, warn};
-
 use super::ConfigError;
 use crate::format::FormatSet;
 use crate::sources::engine::{self, Run, RunError};
-use crate::sources::{
-    FilePattern, Files, Flow, Memory, Nothing, Phase, Plan, Requests, Round, Single,
-};
+use crate::sources::{Flow, Memory, Nothing, Phase, Plan, ProfilePlan, Requests, Round, Single};
 use crate::{ConfigValue, ResolverChain};
 
-/// The resolver key whose comma-separated names come before the explicit profiles of an
-/// ambient directory load.
-const PROFILES_KEY: &str = "UPWELL_PROFILES";
-
-/// How a manager reading with the format set `S` finds its tree.
-pub(super) enum Discovery<S> {
+/// How a manager's tree is read.
+#[derive(Clone)]
+pub(super) enum Discovery {
     /// Nothing, for an empty manager.
     Nothing(Nothing),
     /// One in-memory document, parsed again at each reload.
     Memory(Single<Memory<S>>),
     /// A base and its profile files.
-    Files(Profiles),
+    Profiles(ProfilePlan),
 }
 
 impl<S> Clone for Discovery<S> {
@@ -49,158 +42,7 @@ impl<S: FormatSet> Plan<S> for Discovery<S> {
         match self {
             Self::Nothing(plan) => plan.round(round, requests),
             Self::Memory(plan) => plan.round(round, requests),
-            Self::Files(plan) => plan.round(round, requests),
-        }
-    }
-}
-
-/// A base, then each selected profile's files. Round 0 selects (at load only, so a reload
-/// keeps the load's selection) and requests the base; round 1 requests the profiles.
-#[derive(Clone)]
-pub(super) struct Profiles {
-    search: Search,
-    selection: Selection,
-    profiles: Vec<String>,
-}
-
-/// Where the base and the profile files are.
-#[derive(Clone)]
-enum Search {
-    /// `application`, then each `application-<profile>` stem in the directory, every format's
-    /// extension in order. Every file is optional.
-    Directory(PathBuf),
-    /// One required file, then its optional `<stem>-<profile>.<ext>` siblings.
-    File(PathBuf),
-}
-
-/// Where the profile names come from.
-#[derive(Clone)]
-enum Selection {
-    /// Exactly these names.
-    Given(Vec<String>),
-    /// [`PROFILES_KEY`] from the resolver chain, then these names.
-    Ambient(Vec<String>),
-}
-
-impl Profiles {
-    /// `dir` with the profiles of [`PROFILES_KEY`], then `explicit`.
-    pub(super) fn ambient(dir: &Path, explicit: &[String]) -> Self {
-        Self::new(
-            Search::Directory(dir.to_path_buf()),
-            Selection::Ambient(explicit.to_vec()),
-        )
-    }
-
-    /// `dir` with exactly `profiles`.
-    pub(super) fn given(dir: &Path, profiles: &[String]) -> Self {
-        Self::new(
-            Search::Directory(dir.to_path_buf()),
-            Selection::Given(profiles.to_vec()),
-        )
-    }
-
-    /// The exact file `path` with exactly `profiles`.
-    pub(super) fn exact(path: &Path, profiles: &[String]) -> Self {
-        Self::new(
-            Search::File(path.to_path_buf()),
-            Selection::Given(profiles.to_vec()),
-        )
-    }
-
-    fn new(search: Search, selection: Selection) -> Self {
-        Self {
-            search,
-            selection,
-            profiles: Vec::new(),
-        }
-    }
-
-    /// The selected profiles, once a load has run.
-    pub(super) fn profiles(&self) -> &[String] {
-        &self.profiles
-    }
-}
-
-impl<S: FormatSet> Plan<S> for Profiles {
-    fn round(
-        &mut self,
-        round: &Round<'_, S>,
-        requests: &mut Requests,
-    ) -> Result<Flow, ConfigError> {
-        if round.index() > 0 {
-            for profile in &self.profiles {
-                self.search.request_profile::<S>(profile, requests)?;
-            }
-
-            return Ok(Flow::Done);
-        }
-
-        if round.phase() == Phase::Load {
-            self.profiles = self.selection.select(round)?;
-            debug!(target: "aquifer", profiles = ?self.profiles, "loading config");
-        }
-
-        self.search.request_base::<S>(requests)?;
-
-        Ok(if self.profiles.is_empty() {
-            Flow::Done
-        } else {
-            Flow::Continue
-        })
-    }
-}
-
-impl Selection {
-    fn select<S: FormatSet>(&self, round: &Round<'_, S>) -> Result<Vec<String>, ConfigError> {
-        let explicit = match self {
-            Self::Given(names) => return Ok(names.clone()),
-            Self::Ambient(explicit) => explicit,
-        };
-        let mut profiles = Vec::new();
-
-        if let Some(value) = round.resolve(PROFILES_KEY)? {
-            let ambient = value
-                .split(',')
-                .map(str::trim)
-                .filter(|name| !name.is_empty())
-                .map(str::to_string);
-
-            profiles.extend(ambient);
-        }
-
-        profiles.extend(explicit.iter().cloned());
-
-        Ok(profiles)
-    }
-}
-
-impl Search {
-    /// The base files.
-    fn root(&self) -> Files {
-        match self {
-            Self::Directory(dir) => Files::new(dir.clone(), "application"),
-            Self::File(path) => Files::exact(path.clone()),
-        }
-    }
-
-    fn request_base(&self, formats: &Formats, requests: &mut Requests) -> Result<(), ConfigError> {
-        self.root().request(formats, requests)
-    }
-
-    fn request_profile(
-        &self,
-        profile: &str,
-        requests: &mut Requests,
-    ) -> Result<(), ConfigError> {
-        let pattern = FilePattern::new("{base}-{name}").expect("the legacy pattern is valid");
-
-        match self.root().profile(&pattern, profile) {
-            Ok(files) => files.request(formats, requests),
-            Err(invalid) => {
-                warn!(target: "aquifer", position = invalid.position, "skipping an invalid profile name");
-
-                Ok(())
-            }
+            Self::Profiles(plan) => plan.round(round, requests),
         }
     }
 }
