@@ -78,7 +78,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        feature: ["", toml, yaml, watch, dirs, derive]
+        feature: ["", toml, yaml, watch, tokio, dirs, derive]
     runs-on: ubuntu-latest
     steps:
       - *checkout

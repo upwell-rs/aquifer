@@ -33,8 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cause), `TemplateErrorKind::{Provider, Syntax}` and `ConfigError::Provider` (#10).
 
 - Pluggable reload triggers (#7). `Trigger` and `Watcher` push reload requests through the
-  cloneable `ReloadRequests` handle (`request`, and `rearm` to ask the driver to re-arm the
-  watchers), so one implementation (a timer, an admin endpoint, a
+  cloneable `ReloadRequests` handle, so one implementation (a timer, an admin endpoint, a
   polling watcher) runs under every driver. `ReloadDriver` runs a target's reloads one at a
   time on its own thread with only `std`: a burst of requests leaves one pending reload, a
   request during a reload causes exactly one more, a panicking reload is contained
@@ -52,6 +51,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   When a directory on the way to a hinted file appears, the watcher asks the driver to re-arm
   through `ReloadRequests::rearm()`, so its watch moves into the new directory even though the
   hints did not change.
+- `tokio` feature: `aquifer::tokio::{ReloadDriver, DriverHandle, Sighup}`. The driver takes a
+  synchronous target (run with `spawn_blocking`) or an `AsyncReloadTarget` (`new_async`), runs
+  each reload in its own task, and stops gracefully with `handle.stop().await`. `Sighup`
+  reloads on `SIGHUP` and exists on Unix only.
 
 ### Changed
 
@@ -59,8 +62,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (#7). `ReloadTarget` is now synchronous, which `Reloader` implements, and
   `AsyncReloadTarget` is its async twin; `ReloadTarget::sources()` became `watch_hints()`,
   and neither trait needs `Clone` any more. `spawn_reload_triggers(target, triggers)` became
-  `ReloadDriver::new(target).trigger(..).watcher(..).start()?` and
-  `stop_reload_triggers(handles).await` became `handle.stop()`.
+  `aquifer::tokio::ReloadDriver::new_async(target).trigger(Sighup::new())
+  .watcher(NotifyWatcher::new()).start()?` and `stop_reload_triggers(handles).await` became
+  `handle.stop().await` (graceful: a reload in progress finishes first). `tokio` is an
+  optional dependency, without its `full` feature set.
 - **Breaking:** `Resolver::resolve` and `ResolverChain::resolve` return
   `Result<Option<Cow<str>>, ProviderError>`. `Ok(None)` still falls through to the next
   resolver and the placeholder default; an `Err` stops the chain and is never replaced by the

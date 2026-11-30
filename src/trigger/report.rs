@@ -37,6 +37,15 @@ pub(crate) fn panicked(cause: ReloadCause) {
     );
 }
 
+#[cfg(feature = "tokio")]
+pub(crate) fn cancelled(cause: ReloadCause) {
+    error!(
+        target: "aquifer",
+        cause = cause.as_str(),
+        "configuration reload task was cancelled"
+    );
+}
+
 pub(crate) fn rearm_failed(error: &TriggerError) {
     let source = error.source().map(ToString::to_string);
 

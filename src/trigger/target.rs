@@ -21,7 +21,7 @@ pub trait ReloadTarget: Send + Sync + 'static {
 
 /// Something a driver reloads asynchronously, such as a framework whose reload runs async
 /// hooks. A plain [`std::future::Future`], so any runtime can run it; the synchronous driver
-/// cannot, and only an async driver (such as the tokio driver) accepts it.
+/// cannot, and only an async driver (such as `aquifer::tokio::ReloadDriver`) accepts it.
 ///
 /// The `Display` of [`Error`](Self::Error) must not contain resolved config values.
 pub trait AsyncReloadTarget: Send + Sync + 'static {
