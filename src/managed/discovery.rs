@@ -2,7 +2,6 @@
 //! the search instead of replaying the files it found: a profile file created after load is
 //! read and an optional file deleted since is skipped, exactly as a fresh load would.
 
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use tracing::{debug, trace};
@@ -10,7 +9,8 @@ use tracing::{debug, trace};
 use super::ConfigError;
 use super::source::merge_into;
 use crate::ConfigValue;
-use crate::format::FormatSet;
+use crate::format::Formats;
+use crate::sources::{File, Presence, Source};
 
 /// How a manager's tree is read. A reload runs it again with the profile selection frozen at
 /// load.
@@ -31,13 +31,6 @@ pub(super) enum Discovery {
 pub(crate) struct Discovered {
     pub(crate) root: ConfigValue,
     pub(crate) sources: Vec<PathBuf>,
-}
-
-/// Whether a missing file fails the read or is skipped.
-#[derive(Clone, Copy)]
-enum Presence {
-    Required,
-    Optional,
 }
 
 impl Discovery {
@@ -82,19 +75,14 @@ fn read_file<S: FormatSet>(path: &Path, profiles: &[String]) -> Result<Discovere
         .extension()
         .and_then(|extension| extension.to_str())
         .ok_or_else(unsupported)?;
-
-    if !S::claims(extension) {
-        return Err(unsupported());
-    }
-
     let mut discovered = Discovered::empty();
 
-    discovered.merge::<S>(path.to_path_buf(), extension, Presence::Required)?;
+    discovered.merge(&File::by_extension(path, formats)?)?;
 
     for profile in profiles {
         let sibling = parent.join(format!("{stem}-{profile}.{extension}"));
 
-        discovered.merge::<S>(sibling, extension, Presence::Optional)?;
+        discovered.merge(&File::by_extension(sibling, formats)?.optional())?;
     }
 
     Ok(discovered)
@@ -109,50 +97,36 @@ impl Discovered {
     }
 
     /// Merges every present `stem.<ext>` file under `dir`, in search order.
-    fn merge_stem<S: FormatSet>(&mut self, dir: &Path, stem: &str) -> Result<(), ConfigError> {
-        for extension in S::extensions() {
-            self.merge::<S>(
-                dir.join(format!("{stem}.{extension}")),
-                extension,
-                Presence::Optional,
+    fn merge_stem(&mut self, dir: &Path, stem: &str, formats: &Formats) -> Result<(), ConfigError> {
+        for (extension, format) in formats.extensions() {
+            self.merge(
+                &File::with_format(dir.join(format!("{stem}.{extension}")), format).optional(),
             )?;
         }
 
         Ok(())
     }
 
-    /// Parses `path` with the format of `S` that claims `extension` and merges it above
-    /// everything read so far. An optional file that does not exist is skipped; reading it
-    /// rather than checking first means a file deleted between the check and the read is
-    /// skipped too.
-    fn merge<S: FormatSet>(
-        &mut self,
-        path: PathBuf,
-        extension: &str,
-        presence: Presence,
-    ) -> Result<(), ConfigError> {
-        let text = match std::fs::read_to_string(&path) {
-            Ok(text) => text,
-
-            Err(error)
-                if error.kind() == ErrorKind::NotFound
-                    && matches!(presence, Presence::Optional) =>
-            {
-                trace!(target: "aquifer", path = %path.display(), "config file absent, skipping");
+    /// Reads `source` and merges it above everything read so far. An absent optional source
+    /// is skipped; an absent required file fails as the read of a missing file.
+    fn merge(&mut self, source: &File) -> Result<(), ConfigError> {
+        let origin = source.origin();
+        let path = origin.path().expect("a file has a path").to_path_buf();
+        let Some(parsed) = source.read()? else {
+            if source.presence() == Presence::Optional {
+                trace!(target: "aquifer", %origin, "config file absent, skipping");
 
                 return Ok(());
             }
 
-            Err(source) => return Err(ConfigError::Io { path, source }),
-        };
-        let parsed = match S::parse_by_extension(extension, &text) {
-            Some(Ok(parsed)) => parsed,
-            Some(Err(source)) => return Err(ConfigError::Parse { path, source }),
-            None => return Err(ConfigError::UnsupportedFormat { path }),
+            return Err(ConfigError::Io {
+                path,
+                source: std::io::ErrorKind::NotFound.into(),
+            });
         };
 
         merge_into(&mut self.root, parsed);
-        debug!(target: "aquifer", path = %path.display(), "merged config file");
+        debug!(target: "aquifer", %origin, "merged config file");
         self.sources.push(path);
 
         Ok(())

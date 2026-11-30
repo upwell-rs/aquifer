@@ -65,6 +65,7 @@ mod provider;
 pub mod reload;
 mod resolve;
 pub mod schema;
+mod sources;
 #[cfg(feature = "tokio")]
 pub mod tokio;
 mod trigger;

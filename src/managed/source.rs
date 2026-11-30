@@ -5,7 +5,9 @@ use serde::de::DeserializeOwned;
 use tracing::{debug, info, instrument, trace};
 
 use crate::condition::ResolvedConfig;
-use crate::format::{Enabled, FormatSet};
+use crate::format::{Enabled, FormatSet, Formats};
+use crate::resolve::{ResolveCtx, ResolvedDependency};
+use crate::sources::{Memory, Source};
 use crate::{ConfigValue, Resolver, ResolverChain, from_value_in};
 
 use super::discovery::{Discovered, Discovery};
@@ -51,13 +53,15 @@ impl<S: FormatSet> ConfigManager<S> {
     /// fallible constructor, not the `std::str::FromStr` trait method.
     #[allow(clippy::should_implement_trait)]
     pub fn from_str(text: &str) -> Result<Self, ConfigError> {
-        let parsed = S::parse_first(text).ok_or_else(|| ConfigError::UnsupportedFormat {
-            path: PathBuf::from(IN_MEMORY),
-        })?;
-        let root = parsed.map_err(|source| ConfigError::Parse {
-            path: PathBuf::from(IN_MEMORY),
-            source,
-        })?;
+        if F::LEN == 0 {
+            return Err(ConfigError::UnsupportedFormat {
+                path: PathBuf::from(IN_MEMORY),
+            });
+        }
+
+        let root = Memory::with_format(F::format(0), text)
+            .read()?
+            .expect("an in-memory document is never absent");
 
         Ok(Self::from_root(root))
     }
