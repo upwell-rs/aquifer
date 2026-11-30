@@ -1,7 +1,7 @@
 # Layers, sources and plans (aquifer#2, #3, #4)
 
-Status: draft, revised after the owner answered open questions 1–5 and after a coverage pass
-against the issues, upwell's loaders and prior art. Nothing here is implemented yet.
+Status: ready for the owner's review. Every open question is answered, and the coverage pass
+against the issues, upwell's loaders and prior art is done. Nothing here is implemented yet.
 
 ## Intent
 
@@ -565,9 +565,15 @@ Two more inputs sit outside the plan, as they do today:
 - A staged `ConfigOverlay` merges above every layer.
 - Bound defaults (`with_config`) fill only the leaves still missing, below every layer.
 
-`ProfilePlan` adds its own order, which is the root group, then each profile group (see
-[Includes](#includes-a-dependency-graph)). This list goes into the `ConfigManager` docs and the
-README in PR 3.
+`ProfilePlan` adds its own order (owner's rule):
+
+- First the root group, then one group per profile, in profile order.
+- Each group is that file's whole include closure, with its dependencies below the file.
+- A file included again by a later profile merges again in that profile's group. So each
+  profile, with everything it includes, overrides everything before it.
+
+See [Includes](#includes-a-dependency-graph). This list goes into the `ConfigManager` docs and
+the README in PR 3.
 
 ### The manager boundary
 
@@ -886,14 +892,17 @@ in profile order.
   where the walk first finishes it. That point is below all of its includers.
   - Example: the root includes `[a, b]`, `a` includes `[c]`, and `b` includes `[d, c]`.
   - The group is `c, a, d, b, root`.
-- **Across groups (open question 1).** Here a later profile includes a file that the root or an
-  earlier profile already loaded. The recommendation is to merge it again in the later group, so
-  each profile brings its whole closure above everything before it.
-  - The owner's rule, "profiles always override in the order given", then holds for a profile and
-    its dependencies alike.
-  - No later dependency can sit below an earlier profile.
-  - The alternatives only change whether the "already emitted" set is per group or per run, so
-    the build cost is the same.
+- **Across groups: a shared include merges again (owner's rule).** When a later profile includes a
+  file that the root or an earlier profile already loaded, the file merges again in the later
+  profile's group.
+  - Each profile brings its whole include closure, merged above everything before it.
+  - "Profiles always override in the order given" therefore holds for a profile and its
+    dependencies alike, and no later dependency sits below an earlier profile.
+  - The "already emitted" set is per group, not per run.
+  - **Documented consequence.** Suppose `debug` sets `level = "debug"` over its include `logging`
+    (`level = "info"`), and `eu` also includes `logging`. Then `debug, eu` ends with `level =
+    "info"`. `eu`'s closure re-applies `logging` above `debug`, so `eu` overrides `debug` with
+    everything it brings. An application that wants `debug` to win lists it last.
 - **Repeated profiles.** A repeated profile (`dev, eu, dev`) gets a group at each position, as
   the baseline pins.
 
@@ -943,7 +952,7 @@ dev.caching.toml → dev.redis.toml`.
 | Symlinks | Followed when reading, as today. Identity is not canonicalized, so two names linked to one file are two nodes. A watcher observes the link's directory: Kubernetes ConfigMap mounts, which swap a `..data` link in the same directory, are seen; edits to a target in another directory are not. |
 | An include path that escapes the directory | Impossible by construction. A name may not contain `/` or start with `.`, and a pattern may not be absolute or contain `..`, so every stem stays under the root's directory. A symlink inside the directory may point elsewhere; that is the operator's choice. An exact root may be anywhere, since the application chose it. |
 | An include list that changes | Every reload starts again from the root. It re-reads every include list and rebuilds the graph, so an added include is read and a removed one is no longer merged. The committed watch hints follow, and #7's driver re-arms when they change. |
-| An include added but its file not created yet | That reload fails with `Missing` and keeps the live value. A failed reload commits no hints, so creating the file afterwards is not observed (open question 2). |
+| An include added but its file not created yet | That reload fails with `Missing` and keeps the live value. Its hints are still watched (see [Reload](#reload)), so creating the file triggers the next reload. |
 | Placeholders in an `include` value | Resolved against that file and the resolver chain, like `BaseKey`. A provider failure is `Provider { key }`. An async-only provider (#8) fails a synchronous load with its typed error. |
 | The root's directory does not exist | `Files::new` finds nothing and loads an empty tree, as today. An exact root that is missing is `MissingSource`. |
 
@@ -994,11 +1003,23 @@ impl Reloader {
   maps the committed sources to `File` hints. PR 3 changes that to return `State.watch`, the
   hints of every requested candidate, absent ones included, and adds `WatchHint::Dir`. No #7
   signature changes.
-- **Hints of a failed reload (open question 2).** The engine collects hints before it fails, so
-  a failed run can report them. The recommended rule: the reloader keeps the last failed run's
-  hints beside the committed ones, `Reloader::watch_hints()` returns the union, and #7's driver
-  re-arms after a failed reload as well as a committed one. The file that an added include
-  waits for is then watched.
+- **Hints of a failed reload are watched (owner's rule).** The engine collects hints up to the
+  point where a run fails, and a failed run reports them.
+  - The reloader keeps the last failed run's hints beside the committed `State.watch`, and
+    `Reloader::watch_hints()` returns the union, deduplicated.
+  - The next successful reload clears them.
+  - So when a reload fails because an added include has no file yet, the missing file is still
+    watched, and creating it triggers the next reload.
+  - Failed hints live beside `State`, in their own `ArcSwap`, not in the committed state. They
+    are never part of `StagedReload::is_empty` or of a commit.
+- **#7's side is not redesigned here.** These parts belong to #7:
+  - both drivers re-arm after every reload attempt (`Ok`, `Err` or a caught panic) when the hints
+    changed;
+  - a follow-up reload is queued after a success only, so a broken config cannot loop;
+  - `ReloadRequests::rearm()`, which `NotifyWatcher` calls when a watched ancestor directory
+    changes, so a directory created later is picked up even when the hints do not change.
+
+  This design only supplies the hints those parts consume.
 
 ## Errors
 
@@ -1214,10 +1235,14 @@ New tests come with the PRs that add the behaviour:
   - Each row of [Edge cases](#edge-cases) that is not covered above, including symlinked files
     and an include list edited between reloads.
   - Reload: the frozen selection, and `reselect_on_reload`.
+  - Failed-reload hints (PR 3):
+    - a failed reload's hints appear in `Reloader::watch_hints()` beside the committed ones;
+    - the next success clears them;
+    - they never change `is_empty` or a commit.
   - Includes:
     - the worked example's order;
     - the diamond `c, a, d, b, root`;
-    - cross-group re-merge (the open question 1 rule);
+    - cross-group re-merge: `debug, eu`, both including `logging`, ends with `level = "info"`;
     - a cycle through the root, and a cycle between includes, each with its chain;
     - a missing include, the depth cap and the count cap;
     - the `include` key stripped from the tree;
@@ -1232,7 +1257,8 @@ New tests come with the PRs that add the behaviour:
   - `ReloadTarget::watch_hints()` and `WatchHint::File` come from #7, and the trigger settings
     on the manager are removed there.
   - PR 3 changes what `Reloader::watch_hints()` returns and adds `WatchHint::Dir`, both additive.
-  - Open question 2 asks #7's driver to re-arm after a failed reload too.
+  - The union with a failed run's hints feeds #7's re-arm after every attempt, and its
+    `ReloadRequests::rearm()` covers ancestor directories. Both are #7's.
 - **#8.**
   - Requests are read between rounds, so `load_async` can fetch one round's requests (pushes and
     probes) concurrently while `Plan` stays synchronous.
@@ -1285,6 +1311,8 @@ green.
    - The error variants of this design land here, except the selection and include ones.
    - `State`, `Reloader::sources` and `Reloader::watch_hints` change to origins and hints, and
      `WatchHint::Dir` is added.
+   - The reloader keeps a failed run's hints and returns them in the union until the next
+     success. #7's drivers already re-arm on every attempt, so nothing changes on #7's side.
    - Precedence docs go into the API docs and the README.
    - `load_in*`, `load_file` and `load_from*` survive as `#[doc(hidden)]` wrappers over the
      private profile plan.
@@ -1297,11 +1325,9 @@ green.
    - After this PR, upwell#14 has every piece it uses.
 5. **`feat(profiles): includes as a dependency graph`** (#4, part 2).
    - Adds `includes` and `include_depth`.
-   - Adds graph discovery, cycle rejection, the group ordering settled by open question 1, the
-     caps, and key stripping.
+   - Adds graph discovery, cycle rejection, group ordering with per-group re-merge, the caps,
+     and key stripping.
    - Adds `ConfigError::Include` and `IncludeError`.
-   - If open question 2 is accepted, the failed-run hints land here, with the matching one-line
-     change to #7's driver.
 6. **Later:** `feat(format): Render` (#2 write support).
 
 The previous draft's environments PR is gone. Selecting the root is a few lines in PR 4, and
@@ -1338,35 +1364,4 @@ Each bullet of #2, #3 and #4, and where this design answers it.
 
 ## Open questions for the owner
 
-1. **When a later profile includes a file that the root or an earlier profile already loaded,
-   where does that file sit?**
-   - *Merge it again in the later profile's group (recommended).* Each profile brings its whole
-     include closure, which is merged above everything before it.
-     - "Profiles override in the order given" then holds for every profile and its
-       dependencies, and no later dependency ever sits below an earlier profile.
-     - A profile's effect can be read from its own closure alone.
-     - The cost is a surprise case. `debug` sets `level = "debug"` over its include `logging`
-       (`level = "info"`), and `eu` also includes `logging`. Then `debug, eu` ends with `level =
-       "info"`, because `eu`'s closure re-applies `logging` above `debug`.
-   - *Load it once, at its first position.* A later group skips files already loaded, but a
-     profile itself still merges at each listed position, as the baseline requires.
-     - `debug, eu` keeps `level = "debug"`.
-     - But a later profile's dependency stays below an earlier profile, so `eu` does not fully
-       override `debug`. That is the case the owner asked to rule out.
-   - *Reject it.* Fail when two groups share an included file. This is strict and unambiguous,
-     but it forbids common shared files such as `logging`.
-   - Moving the file up to the later group is not an option. It would sit above the root or the
-     earlier profile that includes it, which breaks "an includer overrides its includes".
-2. **Should a failed reload's watch hints be watched?** Today a failed reload commits nothing,
-   hints included. So when someone adds `include = ["redis"]` before creating `dev.redis.toml`,
-   the reload fails, and creating the file afterwards triggers nothing: the file is not a
-   watched hint.
-   - *Watch them (recommended).*
-     - The reloader keeps the last failed run's hints beside the committed ones, and
-       `Reloader::watch_hints()` returns the union.
-     - #7's driver re-arms after a failed reload as well as after a committed one.
-     - Creating the file then reloads, as the user expects.
-     - The cost: a small change to the approved #7 driver (re-arm on `Err` too), and hints that
-       can include a path no committed config uses, until the next success.
-   - *Leave it.* The user saves the including file again, or sends `SIGHUP`. This is simpler,
-     but it is a silent trap in exactly the workflow includes invite.
+None.
