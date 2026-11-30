@@ -1424,38 +1424,61 @@ lines.
      and key stripping.
    - Adds `ConfigError::Include` and `IncludeError`.
    - *Compiles because:* it is purely additive on top of PR 7.
+   - **As shipped:**
+     - The graph lives in a private `profile/graph.rs`. A node is a resolved stem path, so a
+       name reached from several files is one node, read once per run.
+     - PR 7's one-round path stays for a plain selection with no include key. Otherwise round
+       0 probes the root and the known profiles, every later round records what the last one
+       probed and probes the includes it lists, and the round that probes nothing new orders
+       and layers everything. Round 1 also checks the environment's file and reads a
+       `BaseKey`, as in PR 7, then probes the profiles it selected.
+     - Every profile group's walk starts with the root on its stack, so a profile that
+       includes the root is a cycle, `root → profile → root`, like an include of the root.
+     - `Cycle`'s message names each file by its file name, joined by `→`. The other reasons
+       read as predicates of the including file: `'dev.toml' includes 'redis', which matches
+       no file (searched: toml, yaml)`. Include names may appear, since they come from files;
+       values never do.
+     - A string include is one name, not split on commas (unlike a `BaseKey` string). An
+       array is verbatim; any other value, an array holding a non-string included, is
+       `NotAList`. Placeholders resolve as in `Round::get`.
+     - The include key is a top-level key, the one `layer_without` strips.
+     - `TooDeep`'s `origin` is the file whose include would pass the depth; `TooMany`'s is
+       the file whose include would be the 257th.
+     - `Missing` is checked once discovery ends, so a missing include still has its
+       candidates watched, and a later reload that creates one succeeds.
 
 Environments need no PR of their own: selecting the root is a few lines in PR 7, and extras are
 includes (PR 8).
 
 ## Issue coverage
 
-Each bullet of #2, #3 and #4, and where this design answers it.
+Each bullet of #2, #3 and #4, and where this design answers it. **Done** marks the rows
+that stack #40 ships, with the includes rows completed by PR 8.
 
 | Issue | Bullet | Status |
 | --- | --- | --- |
-| #2 | Open the format identifier (string or `&'static str`) | Covered: `FormatId(&'static str)` |
-| #2 | A source carries its parser; the extension is only a default | Covered: `File::new(path, format)`, `Files::exact(…).format(f)` |
-| #2 | TOML and YAML behind features or companion crates | Covered: feature-gated modules (owner, Q2) |
+| #2 | Open the format identifier (string or `&'static str`) | Done: `FormatId(&'static str)` |
+| #2 | A source carries its parser; the extension is only a default | Done: `File::new(path, format)`, `Files::exact(…).format(f)` |
+| #2 | TOML and YAML behind features or companion crates | Done: feature-gated modules (owner, Q2) |
 | #2 | Optional `Format::render` | Deferred: reserved as a separate `Render` trait, a later PR, since it needs `ConfigStr` re-rendering |
-| #3 | `Source`: a `ConfigValue`, its parser, an origin (file, memory, custom), watch hints, required or optional | Covered: `Source`, `Origin`, `WatchHint`, `Presence` |
-| #3 | Layer order is precedence, and documented | Covered: [Layers and precedence](#layers-and-precedence) |
-| #3 | `Plan` runs in rounds, sees the merged tree, returns more sources or stops | Covered: `Round::merged`, `Requests`, `Flow`. Sources go into a sink rather than a return value, so #8 can fetch a round concurrently. |
-| #3 | Capped round count | Covered: `MAX_ROUNDS` |
-| #3 | Cycle detection | Covered in the include graph. Deliberately not engine-wide, because repeated sources are legitimate. |
-| #3 | Knows initial load versus reload | Covered: `Phase` |
-| #3 | Static dispatch where cheap; `Vec<Box<dyn Source>>` fallback | Covered: typestate builder; `Sources`, `Plans` |
-| #3 | Erase the plan once at the manager boundary | Covered: `BoxedPlan`; formats likewise, through `Formats` |
-| #3 | Replace `F: Format` on the manager | Covered |
-| #4 | `Files`: directory plus stem, configurable | Covered: `Files::new`, `named`, `exact`, `FilePattern` (owner, Q1) |
-| #4 | `ProfilePlan`: configurable naming and variable name | Covered: `FilePattern`, `Selector::Env(key)` |
-| #4 | Environment (exactly one, `dev.toml` plus extras) distinct from additive profiles | Covered: `environment` selects the root; extras are its includes, listed by name rather than by directory |
-| #4 | Precedence: CLI, then environment, then a reserved base-layer key | Covered: `Select::first([Given, Env, BaseKey])` |
-| #4 | Honour the active selection only from the base layer | Covered: `BaseKey` reads the root file only |
-| #4 | `include` from selected files with a depth cap | Covered and widened: every loaded file may include (owner, Q4); depth and count caps |
-| #4 | The `dev-*.toml` hazard | Covered: no globbing; a pattern substitutes listed names only |
-| #4 | Selection frozen on reload unless opted in | Covered: `reselect_on_reload` |
-| #4 | Apps without profiles pay nothing | Covered: the `profiles` feature is off by default; a `ProfilePlan` with no selection costs what `Files` costs |
+| #3 | `Source`: a `ConfigValue`, its parser, an origin (file, memory, custom), watch hints, required or optional | Done: `Source`, `Origin`, `WatchHint`, `Presence` |
+| #3 | Layer order is precedence, and documented | Done: [Layers and precedence](#layers-and-precedence) |
+| #3 | `Plan` runs in rounds, sees the merged tree, returns more sources or stops | Done: `Round::merged`, `Requests`, `Flow`. Sources go into a sink rather than a return value, so #8 can fetch a round concurrently. |
+| #3 | Capped round count | Done: `MAX_ROUNDS` |
+| #3 | Cycle detection | Done (PR 8) in the include graph. Deliberately not engine-wide, because repeated sources are legitimate. |
+| #3 | Knows initial load versus reload | Done: `Phase` |
+| #3 | Static dispatch where cheap; `Vec<Box<dyn Source>>` fallback | Done: typestate builder; `Sources`, `Plans` |
+| #3 | Erase the plan once at the manager boundary | Done: `BoxedPlan`; formats likewise, through `Formats` |
+| #3 | Replace `F: Format` on the manager | Done |
+| #4 | `Files`: directory plus stem, configurable | Done: `Files::new`, `named`, `exact`, `FilePattern` (owner, Q1) |
+| #4 | `ProfilePlan`: configurable naming and variable name | Done: `FilePattern`, `Selector::Env(key)` |
+| #4 | Environment (exactly one, `dev.toml` plus extras) distinct from additive profiles | Done (PR 8): `environment` selects the root; extras are its includes, listed by name rather than by directory |
+| #4 | Precedence: CLI, then environment, then a reserved base-layer key | Done: `Select::first([Given, Env, BaseKey])` |
+| #4 | Honour the active selection only from the base layer | Done: `BaseKey` reads the root file only |
+| #4 | `include` from selected files with a depth cap | Done and widened (PR 8): every loaded file may include (owner, Q4); depth and count caps |
+| #4 | The `dev-*.toml` hazard | Done: no globbing; a pattern substitutes listed names only |
+| #4 | Selection frozen on reload unless opted in | Done: `reselect_on_reload` |
+| #4 | Apps without profiles pay nothing | Done: the `profiles` feature is off by default; a `ProfilePlan` with no selection costs what `Files` costs |
 
 ## Open questions for the owner
 

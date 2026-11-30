@@ -1,12 +1,16 @@
-//! A root file, optionally chosen by an environment, then the profiles selected beside it.
+//! A root file, optionally chosen by an environment, then the profiles selected beside it,
+//! each above the files it includes.
 
+mod graph;
 mod select;
 
 use std::borrow::Cow;
 use std::fmt;
+use std::mem;
 
 use tracing::debug;
 
+use self::graph::{Graph, Rules};
 use self::select::{Selected, invalid};
 use super::files::{Files, Inherit, Narrowing};
 use super::pattern::FilePattern;
@@ -16,6 +20,9 @@ use crate::format::FormatSet;
 use crate::managed::{ConfigError, SelectionError, merge_into};
 
 pub use self::select::{Select, Selector};
+
+/// How many levels of includes may sit below the root or a profile unless configured.
+const DEFAULT_DEPTH: usize = 8;
 
 /// A root file, then the optional files of each selected profile beside it, in selection
 /// order, so a later profile wins a clash.
@@ -33,7 +40,15 @@ pub use self::select::{Select, Selector};
 ///
 /// The files are searched like the root, with its `N`: the run's format set by default, or
 /// the set a [`Files::formats`] root narrows to, so the profiles of a `Files<Yaml>` root are
-/// YAML files too.
+/// YAML files too, and so are the files they include.
+///
+/// With [`includes`](Self::includes), every loaded file may list other files under a key, by
+/// name through the same pattern: `include = ["redis"]` in `dev.toml` with `"{base}.{name}"`
+/// loads `dev.redis.<ext>`. An include is a dependency, merged below the file that lists it;
+/// it must exist, and a cycle, including one back to the root, fails the load with
+/// [`ConfigError::Include`]. The root's group comes first, then one group per profile, each
+/// the profile's include closure, so a file two profiles include merges again in the later
+/// one's group. The key is removed from the merged tree.
 ///
 /// ```
 /// use aquifer::{ConfigManager, FilePattern, Files, ProfilePlan, Select, Selector};
@@ -55,7 +70,11 @@ pub struct ProfilePlan<N = Inherit> {
     environment: Select,
     profiles: Select,
     reselect: bool,
+    includes: Option<Cow<'static, str>>,
+    depth: usize,
     chosen: Chosen,
+    /// The files of the run in progress.
+    graph: Graph,
 }
 
 /// What a run selected, kept from the load unless the plan selects again at reload.
@@ -76,7 +95,10 @@ impl<N: Narrowing> ProfilePlan<N> {
             environment: Select::default(),
             profiles: Select::default(),
             reselect: false,
+            includes: None,
+            depth: DEFAULT_DEPTH,
             chosen: Chosen::default(),
+            graph: Graph::default(),
         }
     }
 
@@ -101,6 +123,25 @@ impl<N: Narrowing> ProfilePlan<N> {
         }
     }
 
+    /// Honours the top-level `key` in every loaded file: a name or an array of names, each a
+    /// dependency merged below that file. Placeholders in it resolve against the file and the
+    /// resolver chain.
+    #[must_use]
+    pub fn includes(self, key: impl Into<Cow<'static, str>>) -> Self {
+        Self {
+            includes: Some(key.into()),
+            ..self
+        }
+    }
+
+    /// How many levels of includes may sit below the root or a profile (default 8). One load
+    /// includes at most 256 distinct files. Each level is read in a round of its own, so a
+    /// depth near the engine's round limit (64) fails with [`ConfigError::RoundLimit`] first.
+    #[must_use]
+    pub fn include_depth(self, depth: usize) -> Self {
+        Self { depth, ..self }
+    }
+
     /// Selects the environment and the profiles again at every reload instead of keeping the
     /// load's selection.
     #[must_use]
@@ -111,8 +152,8 @@ impl<N: Narrowing> ProfilePlan<N> {
         }
     }
 
-    /// Round 0: selects, then pushes the root and the profiles, or probes the root when an
-    /// environment must be checked or a base key read.
+    /// Round 0: selects, then pushes the root and the profiles when nothing needs reading
+    /// first. Otherwise it probes them, and later rounds follow what they include.
     fn start<S: FormatSet>(
         &mut self,
         round: &Round<'_, S>,
@@ -124,60 +165,88 @@ impl<N: Narrowing> ProfilePlan<N> {
         }
 
         let root = self.root()?;
+        let selected = self.chosen.profiles.as_deref();
+        let profiles = selected
+            .map(|selected| self.profile_files(&root, selected))
+            .transpose()?;
 
-        let Some(selected) = self
-            .chosen
-            .profiles
-            .as_deref()
-            .filter(|_| self.chosen.environment.is_none())
-        else {
-            for file in root.files::<S>()? {
-                requests.probe(file);
+        if let Some(profiles) = &profiles
+            && self.chosen.environment.is_none()
+            && self.includes.is_none()
+        {
+            root.request::<S>(requests)?;
+
+            for files in profiles {
+                files.request::<S>(requests)?;
             }
 
-            return Ok(Flow::Continue);
-        };
-
-        let profiles = self.profile_files(&root, selected)?;
-
-        root.request::<S>(requests)?;
-
-        for files in profiles {
-            files.request::<S>(requests)?;
+            return Ok(Flow::Done);
         }
 
-        Ok(Flow::Done)
+        let mut graph = Graph::new::<S, N>(&root, requests)?;
+
+        for files in profiles.into_iter().flatten() {
+            graph.head::<S, N>(files, requests)?;
+        }
+
+        self.graph = graph;
+
+        Ok(Flow::Continue)
     }
 
-    /// Round 1: checks the environment's file, selects by base key, then layers the root's
-    /// probes and pushes the profiles.
-    fn finish<S: FormatSet>(
+    /// Rounds 1 and up: take in what the last round probed and probe what it includes. Once
+    /// nothing new is listed, layer every file in order.
+    fn follow<S: FormatSet>(
         &mut self,
         round: &Round<'_, S>,
         requests: &mut Requests,
     ) -> Result<Flow, ConfigError> {
-        let reads = round.previous();
+        let mut graph = mem::take(&mut self.graph);
+        let reads = graph.record(round);
+        let by_base_key = round.index() == 1 && self.chosen.profiles.is_none();
 
-        if let Some(environment) = &self.chosen.environment
-            && reads.iter().all(|read| read.value().is_none())
+        if round.index() == 1
+            && let Some(environment) = &self.chosen.environment
+            && graph.root_is_absent()
         {
             return Err(environment.error(SelectionError::NoFile));
         }
 
-        if self.chosen.profiles.is_none() {
-            self.chosen.profiles = Some(self.profiles.names(round, &own_tree(reads))?);
+        if by_base_key {
+            let names = self.profiles.names(round, &own_tree(round.previous()))?;
+
+            self.chosen.profiles = Some(names);
         }
 
         let root = self.root()?;
-        let selected = self.chosen.profiles.as_deref().unwrap_or_default();
-        let profiles = self.profile_files(&root, selected)?;
+        let rules = Rules {
+            root: &root,
+            pattern: &self.pattern,
+            key: self.includes.as_deref(),
+            depth: self.depth,
+        };
 
-        for probe in reads.iter().filter_map(Read::probe) {
-            requests.layer(probe);
+        graph.follow(round, reads, &rules, requests)?;
+
+        if by_base_key {
+            let selected = self.chosen.profiles.as_deref().unwrap_or_default();
+
+            for files in self.profile_files(&root, selected)? {
+                graph.head::<S, N>(files, requests)?;
+            }
         }
 
-        for files in profiles {
-            files.request::<S>(requests)?;
+        if graph.is_growing() {
+            self.graph = graph;
+
+            return Ok(Flow::Continue);
+        }
+
+        for probe in graph.order()? {
+            match rules.key {
+                Some(key) => requests.layer_without(probe, key),
+                None => requests.layer(probe),
+            }
         }
 
         Ok(Flow::Done)
@@ -258,7 +327,10 @@ impl<N> Clone for ProfilePlan<N> {
             environment: self.environment.clone(),
             profiles: self.profiles.clone(),
             reselect: self.reselect,
+            includes: self.includes.clone(),
+            depth: self.depth,
             chosen: self.chosen.clone(),
+            graph: self.graph.clone(),
         }
     }
 }
@@ -271,7 +343,10 @@ impl<N> fmt::Debug for ProfilePlan<N> {
             .field("environment", &self.environment)
             .field("profiles", &self.profiles)
             .field("reselect", &self.reselect)
+            .field("includes", &self.includes)
+            .field("depth", &self.depth)
             .field("chosen", &self.chosen)
+            .field("graph", &self.graph)
             .finish()
     }
 }
@@ -284,7 +359,7 @@ impl<S: FormatSet, N: Narrowing> Plan<S> for ProfilePlan<N> {
     ) -> Result<Flow, ConfigError> {
         match round.index() {
             0 => self.start(round, requests),
-            _ => self.finish(round, requests),
+            _ => self.follow(round, requests),
         }
     }
 }

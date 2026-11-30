@@ -126,6 +126,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   environment name, a profile that names the root file, a base key that is not a list, an
   environment with no file or more than one name, or a base key selecting the environment.
   The message names the selector key and the entry's position, never the name (#4).
+- `ProfilePlan::includes(key)` and `include_depth(depth)` (#4): every file a `ProfilePlan`
+  loads may list other files under `key`, a name or an array of names mapped through the
+  plan's `FilePattern`, so `include = ["redis"]` in `dev.toml` with `"{base}.{name}"` loads
+  `dev.redis.toml`. An include is a dependency, merged below the file that lists it, and must
+  exist. The root's group loads first, then one group per profile, each the profile's
+  include closure in depth-first post-order, so a file two profiles include merges again in
+  the later one's group. The key is removed from the merged tree. Includes nest at most 8
+  levels deep by default, and one load includes at most 256 files. Every candidate of every
+  include is watched, present or not.
+- `ConfigError::Include { origin, reason }` and `IncludeError`: an include with no file (with
+  the extensions searched), an invalid name, a key that is not a list, a cycle (including
+  one back to the root, with the files along it), or the depth or count cap passed. `origin`
+  is the including file.
 
 ### Changed
 

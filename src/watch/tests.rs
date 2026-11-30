@@ -211,4 +211,32 @@ mod reloader {
         });
         handle.stop();
     }
+
+    #[cfg(feature = "profiles")]
+    #[test]
+    fn creating_a_newly_included_file_reloads() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let root = dir.path().join("application.toml");
+        let redis = dir.path().join("application.redis.toml");
+
+        fs::write(&root, "[server]\nport = 1\n").expect("write");
+
+        let pattern = crate::FilePattern::new("{base}.{name}").expect("the template is valid");
+        let plan = crate::ProfilePlan::new(crate::Files::new(dir.path(), "application"), pattern)
+            .includes("include");
+        let reloader = Reloader::new(ConfigManager::load(plan).expect("load"));
+        let server = reloader.bind::<Server>("server").expect("bind");
+        let handle = reloader.watch().expect("watch");
+
+        fs::write(&root, "include = \"redis\"\n").expect("add an include");
+        crate::trigger::testing::wait_until("the missing include to be watched", || {
+            reloader.watch_hints().contains(&hint(&redis))
+        });
+        fs::write(&redis, "[server]\nport = 3\n").expect("create the include");
+
+        crate::trigger::testing::wait_until("the included port to be published", || {
+            server.get().port == 3
+        });
+        handle.stop();
+    }
 }
