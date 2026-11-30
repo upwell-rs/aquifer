@@ -17,6 +17,7 @@ aquifer-macros = { version = "=0.0.0", path = "crates/aquifer-macros" }
 arc-swap = "1.9.1"
 etcetera = "0.11"
 libc = "0.2"
+notify = "6"
 proc-macro2 = "1.0.107"
 quote = "1.0.47"
 serde = { version = "1", features = ["derive"] }
@@ -55,6 +56,8 @@ workspace = true
 default = ["toml", "dirs", "derive"]
 toml = ["dep:toml"]
 yaml = ["dep:serde_yaml_ng"]
+# `watch::NotifyWatcher` and `Reloader::watch`: reload when a config file changes, via `notify`.
+watch = ["dep:notify"]
 # Application directories (`dirs::Directories`) with native or XDG layouts, via `etcetera`.
 dirs = ["dep:etcetera", "dep:libc", "dep:windows-sys"]
 # `#[derive(Config)]`: a config type's static schema and defaults as constants.
@@ -69,6 +72,7 @@ arc-swap = { workspace = true }
 toml = { workspace = true, optional = true }
 serde_yaml_ng = { workspace = true, optional = true }
 etcetera = { workspace = true, optional = true }
+notify = { workspace = true, optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true, optional = true }
