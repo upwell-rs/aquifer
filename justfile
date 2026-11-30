@@ -1,5 +1,5 @@
 # Run every gate CI runs.
-check: fmt-check lint test features test-doc deny msrv
+check: fmt-check lint test features test-doc deny msrv package
 
 # Format the workspace.
 fmt:
@@ -31,6 +31,10 @@ features:
 # Doctests (nextest does not run them).
 test-doc:
     cargo test --workspace --all-features --doc --locked
+
+# Package and verify every published crate as `cargo publish` would, against each other's packages.
+package:
+    cargo package --workspace --locked --allow-dirty
 
 # Licenses, advisories, bans and sources.
 deny:

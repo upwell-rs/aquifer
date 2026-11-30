@@ -3,17 +3,17 @@ members = [".", "crates/*"]
 resolver = "3"
 
 [workspace.package]
-version = "0.1.0"
+version = "0.0.0"
 rust-version = "1.91"
 edition = "2024"
-license = "MIT"
+license = "MIT OR Apache-2.0"
 authors = ["Emil Schütt <emil.schutt@gmail.com>"]
 repository = "https://github.com/upwell-rs/aquifer"
 keywords = ["config", "configuration", "settings", "toml", "yaml"]
 categories = ["config"]
 
 [workspace.dependencies]
-aquifer-macros = { version = "=0.1.0", path = "crates/aquifer-macros" }
+aquifer-macros = { version = "=0.0.0", path = "crates/aquifer-macros" }
 arc-swap = "1.9.1"
 etcetera = "0.11"
 libc = "0.2"
@@ -48,7 +48,7 @@ authors.workspace = true
 repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
-include = ["/src/**", "/Cargo.toml", "/README.md", "/CHANGELOG.md"]
+include = ["/src/**", "/Cargo.toml", "/README.md", "/CHANGELOG.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
 
 [lints]
 workspace = true
@@ -89,6 +89,8 @@ windows-sys = { workspace = true, optional = true, features = [
 ] }
 
 [dev-dependencies]
-aquifer-macros = { workspace = true }
+# Path-only: cargo keeps a dev-dependency's version on publish, then needs that exact version on
+# crates.io first, while release-plz orders the crates by their normal dependencies alone.
+aquifer-macros = { path = "crates/aquifer-macros" }
 tempfile = { workspace = true }
 trybuild = { workspace = true }

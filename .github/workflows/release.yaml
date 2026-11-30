@@ -1,0 +1,70 @@
+# Releases through retrokiller543/release-flow (see release-plz.toml):
+# - Run this workflow by hand on a branch to open a release PR into it. On a release branch
+#   (release/stable-api) `pre: pre` gives X.Y.Z-pre.N; empty `pre` gives the stable X.Y.Z.
+# - Merging the release PR changes the version, and that push publishes: a pre-release from the
+#   release branch, a stable version only once the release branch is squash-merged into master.
+#
+# Toolchain: stable, not the MSRV. cargo-semver-checks reads the rustdoc JSON of the toolchain it
+# runs on and supports only a window of recent formats; CI still builds and tests the MSRV.
+#
+# Secrets:
+# - CARGO_REGISTRY_TOKEN: crates.io token with publish-new and publish-update.
+# - RELEASE_PLZ_TOKEN (an upwell-rs organization secret): fine-grained, Contents and Pull
+#   requests read and write. The built-in GITHUB_TOKEN's pushes and PRs don't trigger CI.
+name: Release
+
+on:
+  push:
+    branches: ["**"]
+    paths: [Cargo.toml]
+  workflow_dispatch:
+    inputs:
+      pre:
+        description: "Pre-release label (pre, rc, ...): publishes X.Y.Z-<label>.<n>. Empty for a stable release."
+        default: pre
+        type: string
+      version:
+        description: "X.Y.Z, when you know it (0.1.0 for the first release); empty lets release-plz choose"
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.event_name == 'push' && github.repository_owner == 'upwell-rs'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: retrokiller543/release-flow/publish@v1
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          cargo-registry-token: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+
+  release-pr:
+    if: github.event_name == 'workflow_dispatch' && github.repository_owner == 'upwell-rs'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-pr-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_PLZ_TOKEN }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: retrokiller543/release-flow/release-pr@v1
+        with:
+          pre: ${{ inputs.pre }}
+          version: ${{ inputs.version }}
+          github-token: ${{ secrets.RELEASE_PLZ_TOKEN }}

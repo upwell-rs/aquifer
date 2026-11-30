@@ -1,0 +1,33 @@
+# Releases run through retrokiller543/release-flow (.github/workflows/release.yaml): a release PR
+# by hand on any branch, publishing when a push changes the version. Pre-releases publish from a
+# release branch (release/stable-api), stable versions from master only.
+
+[workspace]
+# Never created: only aquifer owns a tag (see below), so a rerun of a partial publish still asks
+# crates.io about aquifer-macros instead of skipping it on a shared tag.
+git_tag_name = "{{ package }}-v{{ version }}"
+git_release_type = "auto"
+changelog_update = false
+
+[[package]]
+name = "aquifer"
+version_group = "aquifer"
+git_tag_name = "v{{ version }}"
+changelog_update = true
+changelog_path = "CHANGELOG.md"
+
+[[package]]
+name = "aquifer-macros"
+version_group = "aquifer"
+git_tag_enable = false
+git_release_enable = false
+
+# The changelog is written by hand in each PR, under `## [Unreleased]`. A release only gives those
+# entries their version heading, so commit messages (including upwell's history before the
+# extraction) never reach it.
+[changelog]
+body = """
+
+## [{{ version }}]{% if release_link %}({{ release_link }}){% endif %} - {{ timestamp | date(format="%Y-%m-%d") }}
+
+"""

@@ -41,7 +41,25 @@ hand, run `/plugin marketplace add retrokiller543/rustsmith`, then `/plugin inst
   request so progress and automated review are visible as work is added.
 - **Branch names.** Prefer `<branch-type>/<epic-or-module>/<issue-or-feature>/<optional-additional-path>`.
   Examples: `feat/sources/3/plans` and `fix/reload/6/catch-unwind`.
-- The default branch is `master`.
+- **Squash merges.** Pull requests, release branches included, are squash-merged (or rebased),
+  never merged with a merge commit.
+- The default branch is `master`, and holds only stable versions. **While a release branch is
+  open, pull requests target it, not `master`**: currently `release/stable-api`.
+
+## Releases
+
+Releases run through [release-flow](https://github.com/retrokiller543/release-flow)
+(`.github/workflows/release.yaml`, `release-plz.toml`); the README there describes the flow.
+
+- **Changelog by hand.** Every user-visible change adds its entry to `CHANGELOG.md` under
+  `## [Unreleased]`, in the same PR. A release PR only adds the version heading above those
+  entries; it never writes entries from commit messages.
+- **Versions.** The workspace stays at `0.0.0` until the first release, which runs *Release* on
+  the release branch with `version: 0.1.0` and `pre: pre`. Never edit the version by hand: the
+  release PR sets it, and merging it publishes.
+- **Pre-releases** (`X.Y.Z-pre.N`, `X.Y.Z-rc.N`) publish from the release branch. The stable
+  `X.Y.Z` is set on the release branch with an empty `pre`, then the release branch is
+  squash-merged into `master`, which publishes it.
 
 ## Before every commit / PR
 
@@ -51,7 +69,8 @@ hand, run `/plugin marketplace add retrokiller543/rustsmith`, then `/plugin inst
   -- -D warnings`; CI runs the alias itself) must be clean. Reproduce failures with it, not a
   per-crate clippy.
 - **Everything.** `just check` runs every gate CI runs: fmt, lint, tests, the feature matrix
-  (`just features`: no features, then each feature alone), doctests, `cargo deny check` and the
+  (`just features`: no features, then each feature alone), doctests, `cargo deny check`, the
+  packaging of every published crate (`just package`) and the
   MSRV build (`just msrv`, which installs the `rust-version` toolchain
   if it is missing).
 

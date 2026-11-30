@@ -25,6 +25,9 @@ allow = [
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+# Path-only dev-dependencies between the workspace crates are fine: cargo drops them on publish
+# (see the aquifer-macros dev-dependency in Cargo.toml).
+allow-wildcard-paths = true
 # No OpenSSL anywhere in the tree (carried over from upwell): use rustls if TLS is ever needed.
 deny = [
     { name = "openssl" },
