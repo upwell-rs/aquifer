@@ -1,6 +1,7 @@
 //! Source and engine tests. `Lines` is a tiny format (`key=value` per line) so the tests read
 //! real text without depending on the `toml` or `yaml` features.
 
+mod engine;
 mod source;
 
 use std::path::Path;
@@ -9,7 +10,7 @@ use crate::format::{Format, FormatId};
 use crate::{ConfigValue, TemplateError};
 
 /// `key=value` lines into a flat table of strings; a line without `=` fails to parse.
-pub(super) struct Lines;
+pub(crate) struct Lines;
 
 impl Format for Lines {
     const ID: FormatId = FormatId::new("lines");
@@ -34,7 +35,7 @@ impl Format for Lines {
 }
 
 /// A flat table of string leaves, as `Lines` parses it.
-fn table(entries: &[(&str, &str)]) -> ConfigValue {
+pub(crate) fn table(entries: &[(&str, &str)]) -> ConfigValue {
     ConfigValue::Table(
         entries
             .iter()
@@ -48,7 +49,7 @@ fn table(entries: &[(&str, &str)]) -> ConfigValue {
 }
 
 /// Writes `text` to `dir/name` and returns the path.
-fn write(dir: &Path, name: &str, text: &str) -> std::path::PathBuf {
+pub(crate) fn write(dir: &Path, name: &str, text: &str) -> std::path::PathBuf {
     let path = dir.join(name);
 
     std::fs::write(&path, text).expect("write the test file");

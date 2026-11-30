@@ -12,7 +12,7 @@ use crate::format::{AnyFormat, Formats};
 use crate::managed::ConfigError;
 
 /// The label of an in-memory document.
-const IN_MEMORY: &str = "<in-memory>";
+pub(crate) const IN_MEMORY: &str = "<in-memory>";
 
 /// One readable piece of configuration that carries its own parser.
 pub(crate) trait Source: Send + Sync + 'static {

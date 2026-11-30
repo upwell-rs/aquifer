@@ -7,8 +7,9 @@ use tempfile::TempDir;
 use super::{Lines, table, write};
 use crate::format::{AnyFormat, Formats, Nil};
 use crate::managed::ConfigError;
-use crate::sources::origin::Origin;
-use crate::sources::{File, Memory, Presence, Source};
+use crate::sources::origin::{Origin, Presence};
+use crate::sources::source::Source;
+use crate::sources::{File, Memory};
 
 fn lines() -> AnyFormat {
     AnyFormat::of::<Lines>()

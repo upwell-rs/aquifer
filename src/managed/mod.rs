@@ -41,7 +41,8 @@ impl<T: ConfigProperties> ConfigDefaults for T {
         T::DEFAULTS
     }
 }
-pub use source::ConfigManager;
+pub(crate) use source::merge_into;
+pub use source::{ConfigManager, Dynamic};
 
 /// Errors from loading, merging, and binding configuration.
 #[derive(Debug, thiserror::Error)]

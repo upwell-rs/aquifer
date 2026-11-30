@@ -7,17 +7,17 @@ use tracing::{debug, info, instrument, trace};
 use crate::condition::ResolvedConfig;
 use crate::format::{Enabled, FormatSet, Formats};
 use crate::resolve::{ResolveCtx, ResolvedDependency};
-use crate::sources::{Memory, Source};
+use crate::sources::{IN_MEMORY, Memory, Nothing, Phase, Single};
 use crate::{ConfigValue, Resolver, ResolverChain, from_value_in};
 
-use super::discovery::{Discovered, Discovery};
-use super::snapshot::config_with_snapshot;
+use super::discovery::{self, Discovered, Discovery, Profiles};
 use super::{ConfigBinding, ConfigError, ConfigOverlay, ConfigProperties};
 
-/// The path reported for a document parsed by [`ConfigManager::from_str`].
-const IN_MEMORY: &str = "<in-memory>";
+/// Every enabled format: an alias of [`Enabled`], kept until the manager loses its format
+/// parameter.
+pub type Dynamic = Enabled;
 
-/// The merged configuration tree, read with the formats of the set `S`.
+/// The merged configuration tree, read with the formats of the set `F`.
 ///
 /// The set is a static choice: a file's format is found by recursing through `S`'s types,
 /// and a [`Reloader`](crate::Reloader) keeps `S`, so a reload reads with the same set. By
@@ -42,7 +42,17 @@ impl<S: FormatSet> ConfigManager<S> {
     /// An empty configuration, for applications that bind no config. Reads no files but retains
     /// environment placeholder resolution; replace the resolver chain for deterministic tests.
     pub fn empty() -> Self {
-        Self::from_root(ConfigValue::Table(Vec::new()))
+        let discovered = Discovered {
+            root: ConfigValue::Table(Vec::new()),
+            sources: Vec::new(),
+        };
+
+        Self::wrap_with_resolvers(
+            discovered,
+            Discovery::Nothing(Nothing),
+            Formats::of::<F>(),
+            ResolverChain::env_default(),
+        )
     }
 
     /// Parses one in-memory document with the first format of the set. Handy for tests and
@@ -59,11 +69,9 @@ impl<S: FormatSet> ConfigManager<S> {
             });
         }
 
-        let root = Memory::with_format(F::format(0), text)
-            .read()?
-            .expect("an in-memory document is never absent");
+        let document = Single(Memory::with_format(F::format(0), text));
 
-        Ok(Self::from_root(root))
+        Self::discover(Discovery::Memory(document), ResolverChain::env_default())
     }
 
     /// Discovers and deep-merges config from the directory `dir`. The base `application.<ext>` underlies the per-profile overlays
@@ -83,9 +91,7 @@ impl<S: FormatSet> ConfigManager<S> {
         profiles: &[String],
         resolvers: ResolverChain,
     ) -> Result<Self, ConfigError> {
-        let active = resolve_profiles(profiles, &resolvers)?;
-
-        Self::load_in_profiles(dir, &active, resolvers)
+        Self::load_in_profiles(Profiles::ambient(dir, profiles), resolvers)
     }
 
     /// Loads base and profile files from `dir` without consulting `UPWELL_PROFILES`.
@@ -94,7 +100,7 @@ impl<S: FormatSet> ConfigManager<S> {
     /// higher-precedence caller, such as the generated CLI, supplied the complete profile list.
     /// Placeholder substitution retains the default environment resolver.
     pub fn load_in_explicit(dir: &Path, profiles: &[String]) -> Result<Self, ConfigError> {
-        Self::load_in_profiles(dir, profiles, ResolverChain::env_default())
+        Self::load_in_profiles(Profiles::given(dir, profiles), ResolverChain::env_default())
     }
 
     /// Loads one exact base file followed by sibling `<stem>-<profile>.<ext>` overlays.
@@ -102,50 +108,33 @@ impl<S: FormatSet> ConfigManager<S> {
     /// The base file is required. Missing profile files are skipped, and the selected file
     /// extension must be supported by this manager's format.
     pub fn load_file(path: &Path, profiles: &[String]) -> Result<Self, ConfigError> {
-        let discovery = Discovery::File {
-            path: path.to_path_buf(),
-            profiles: profiles.to_vec(),
-        };
+        let plan = Discovery::Files(Profiles::exact(path, profiles));
 
-        Self::discover(discovery, ResolverChain::env_default())
+        Self::discover(plan, ResolverChain::env_default())
     }
 
-    fn load_in_profiles(
-        dir: &Path,
-        active: &[String],
-        resolvers: ResolverChain,
-    ) -> Result<Self, ConfigError> {
-        let discovery = Discovery::Directory {
-            dir: dir.to_path_buf(),
-            profiles: active.to_vec(),
-        };
+    fn load_in_profiles(plan: Profiles, resolvers: ResolverChain) -> Result<Self, ConfigError> {
+        let formats = Formats::of::<F>();
+        let (discovered, plan) = discovery::read(plan, Phase::Load, &formats, &resolvers)?;
 
-        debug!(target: "aquifer", profiles = ?active, "loading config");
+        info!(target: "aquifer", sources = discovered.sources.len(), profiles = plan.profiles().len(), "config loaded");
 
-        let manager = Self::discover(discovery, resolvers)?;
-
-        info!(target: "aquifer", sources = manager.sources.len(), profiles = active.len(), "config loaded");
-
-        Ok(manager)
-    }
-
-    fn discover(discovery: Discovery, resolvers: ResolverChain) -> Result<Self, ConfigError> {
-        let discovered = discovery.read::<S>()?;
-
-        Ok(Self::wrap_with_resolvers(discovered, discovery, resolvers))
-    }
-
-    fn from_root(root: ConfigValue) -> Self {
-        let discovered = Discovered {
-            root: root.clone(),
-            sources: Vec::new(),
-        };
-
-        Self::wrap_with_resolvers(
+        Ok(Self::wrap_with_resolvers(
             discovered,
-            Discovery::Memory(root),
-            ResolverChain::env_default(),
-        )
+            Discovery::Files(plan),
+            formats,
+            resolvers,
+        ))
+    }
+
+    /// Runs `plan` for the initial load and keeps its final state for reloads.
+    fn discover(plan: Discovery, resolvers: ResolverChain) -> Result<Self, ConfigError> {
+        let formats = Formats::of::<F>();
+        let (discovered, plan) = discovery::read(plan, Phase::Load, &formats, &resolvers)?;
+
+        Ok(Self::wrap_with_resolvers(
+            discovered, plan, formats, resolvers,
+        ))
     }
 
     fn wrap_with_resolvers(
@@ -337,6 +326,58 @@ impl<S> ConfigManager<S> {
         seed_defaults_into(&mut self.root, &self.bindings);
     }
 
+    /// Returns whether a candidate tree still matches the exact deserialization pass
+    /// that produced a committed binding. With an unchanged raw subtree, only the
+    /// placeholders actually consumed by serde are re-resolved.
+    pub(crate) fn snapshot_matches<T: ConfigProperties>(
+        &self,
+        base: &ConfigValue,
+        path: &str,
+        committed: &ConfigSnapshot,
+    ) -> bool {
+        if base.get_path(path) != committed.raw.as_ref() {
+            return false;
+        }
+
+        // An identical raw subtree fills identically (`T::DEFAULTS` is a constant) and the
+        // committed snapshot exists only because that fill succeeded, so a binding that
+        // consumed no placeholder is unchanged without cloning the tree.
+        if committed.resolved.is_empty() {
+            return true;
+        }
+
+        let Ok((_, root)) = Self::filled_root::<T>(base, path) else {
+            return false;
+        };
+        let mut ctx = ResolveCtx::new(&root, &self.resolvers);
+
+        committed.resolved.iter().all(|dependency| {
+            ctx.resolve_placeholder(&dependency.placeholder)
+                .is_ok_and(|value| value == dependency.value)
+        })
+    }
+
+    /// Reads the configuration again the way it was loaded and rebuilds a fresh merged tree
+    /// (defaults seeded), **without** adopting it. The file search is repeated with the
+    /// profile selection frozen at load, so a profile file created since is read and an
+    /// optional file deleted since is skipped, exactly as a fresh load would. Merging from
+    /// empty in the original order preserves precedence: if profile `b` changed, `c` still
+    /// overrides `b` and `b` overrides `a`. A non-empty `overlay` merges above every source,
+    /// before defaults fill the remaining gaps. Returns the new tree, for diffing, and its files.
+    pub(crate) fn reread(&self, overlay: &ConfigOverlay) -> Result<Discovered, ConfigError> {
+        let (mut discovered, _) = discovery::read(
+            self.discovery.clone(),
+            Phase::Reload,
+            &self.formats,
+            &self.resolvers,
+        )?;
+
+        overlay.apply(&mut discovered.root);
+        seed_defaults_into(&mut discovered.root, &self.bindings);
+
+        Ok(discovered)
+    }
+
     /// The merged tree as loaded.
     pub(crate) fn root(&self) -> &ConfigValue {
         &self.root
@@ -405,38 +446,9 @@ pub(super) fn ensure_path_mut<'a>(
     Some(current)
 }
 
-/// Combines `UPWELL_PROFILES` (consulted first) with the explicitly supplied
-/// profiles, preserving order.
-fn resolve_profiles(
-    explicit: &[String],
-    resolvers: &ResolverChain,
-) -> Result<Vec<String>, ConfigError> {
-    let mut profiles = Vec::new();
-
-    let ambient = resolvers
-        .resolve("UPWELL_PROFILES")
-        .map_err(|source| ConfigError::Provider {
-            key: "UPWELL_PROFILES".to_string(),
-            source,
-        })?;
-
-    if let Some(value) = ambient {
-        let from_resolvers = value
-            .split(',')
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty());
-
-        profiles.extend(from_resolvers);
-    }
-
-    profiles.extend(explicit.iter().cloned());
-
-    Ok(profiles)
-}
-
 /// Deep-merges `overlay` into `base`: tables recurse key-by-key, every other value
 /// (scalar or array) replaces the base value wholesale.
-pub(super) fn merge_into(base: &mut ConfigValue, overlay: ConfigValue) {
+pub(crate) fn merge_into(base: &mut ConfigValue, overlay: ConfigValue) {
     let ConfigValue::Table(overlay_entries) = overlay else {
         *base = overlay;
         return;
