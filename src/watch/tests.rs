@@ -12,6 +12,11 @@ use crate::trigger::testing::{Probe, ProbeTarget};
 
 const DEBOUNCE: Duration = Duration::from_millis(100);
 
+/// The burst test's debounce. The window opens at the first event and a later one never extends
+/// it, so it must outlast the whole burst, which a loaded CI runner can stretch well past
+/// `DEBOUNCE`.
+const BURST_DEBOUNCE: Duration = Duration::from_secs(1);
+
 /// How long a test waits to be sure that nothing more happens.
 const QUIET: Duration = Duration::from_millis(600);
 
@@ -21,8 +26,13 @@ fn hint(path: &Path) -> WatchHint {
 
 /// A driver over `probe` that watches with `notify`.
 fn watching(probe: &Arc<Probe>) -> DriverHandle {
+    watching_with(probe, DEBOUNCE)
+}
+
+/// A driver over `probe` that watches with `notify`, debounced by `debounce`.
+fn watching_with(probe: &Arc<Probe>, debounce: Duration) -> DriverHandle {
     ReloadDriver::new(ProbeTarget(Arc::clone(probe)))
-        .debounce(DEBOUNCE)
+        .debounce(debounce)
         .watcher(NotifyWatcher::new())
         .start()
         .expect("start the watcher")
@@ -63,7 +73,7 @@ fn an_edit_reloads() {
 fn a_burst_of_writes_reloads_once() {
     let probe = Probe::new();
     let (_dir, file) = config_dir(&probe);
-    let handle = watching(&probe);
+    let handle = watching_with(&probe, BURST_DEBOUNCE);
     let before = settled(&probe);
 
     for version in 0..50 {
