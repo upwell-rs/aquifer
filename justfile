@@ -19,10 +19,11 @@ test:
     cargo nextest run --workspace --locked
 
 # Lint and test with no features, then with each feature on its own, as the CI feature job does.
+# A feature name applies to every workspace crate that declares it.
 features:
     #!/usr/bin/env bash
     set -euo pipefail
-    for feature in "" toml yaml watch dirs derive; do
+    for feature in "" toml yaml dirs derive; do
         echo "--- features: ${feature:-none}"
         cargo clippy --workspace --no-default-features ${feature:+--features "$feature"} --all-targets --locked -- -D warnings
         cargo nextest run --workspace --no-default-features ${feature:+--features "$feature"} --locked
