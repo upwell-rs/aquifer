@@ -25,6 +25,7 @@ serde_yaml_ng = "0.10"
 syn = { version = "2.0.119", features = ["full"] }
 tempfile = "3"
 thiserror = "2"
+tokio = "1"
 toml = "1.1"
 tracing = "0.1"
 trybuild = "1"
@@ -58,6 +59,8 @@ toml = ["dep:toml"]
 yaml = ["dep:serde_yaml_ng"]
 # `watch::NotifyWatcher` and `Reloader::watch`: reload when a config file changes, via `notify`.
 watch = ["dep:notify"]
+# `aquifer::tokio`: `ReloadDriver` on a tokio runtime and `Sighup`, via `tokio`.
+tokio = ["dep:tokio"]
 # Application directories (`dirs::Directories`) with native or XDG layouts, via `etcetera`.
 dirs = ["dep:etcetera", "dep:libc", "dep:windows-sys"]
 # `#[derive(Config)]`: a config type's static schema and defaults as constants.
@@ -73,6 +76,7 @@ toml = { workspace = true, optional = true }
 serde_yaml_ng = { workspace = true, optional = true }
 etcetera = { workspace = true, optional = true }
 notify = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true, features = ["rt", "signal", "sync", "time"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true, optional = true }

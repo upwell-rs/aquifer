@@ -8,8 +8,10 @@
 //! [`Directories`] locates the application's directories for `${@config}`, `${@runtime}`, ...
 //!
 //! Automatic reloads are pluggable: a [`Trigger`] or [`Watcher`] requests them and a
-//! [`ReloadDriver`] runs them one at a time, on its own thread with only `std`. Aquifer depends
-//! on no async runtime; the `watch` feature adds `watch::NotifyWatcher` and `Reloader::watch`.
+//! [`ReloadDriver`] runs them one at a time, on its own thread with only `std`. The `watch`
+//! feature adds `watch::NotifyWatcher` and `Reloader::watch`, and the `tokio` feature adds
+//! `aquifer::tokio` with a driver for a tokio runtime and a `SIGHUP` trigger. Without those
+//! features aquifer depends on no runtime.
 //!
 //! The parser's substitution failure type is [`TemplateError`]; loading and reading report
 //! [`ConfigError`]; reloads report [`ReloadError`].
@@ -55,6 +57,8 @@ mod provider;
 pub mod reload;
 mod resolve;
 pub mod schema;
+#[cfg(feature = "tokio")]
+pub mod tokio;
 mod trigger;
 mod value;
 #[cfg(feature = "watch")]

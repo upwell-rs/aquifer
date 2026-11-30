@@ -62,11 +62,12 @@ also declares where the type lives, for `get_declared` and the other `*_declared
 | `toml` | yes | TOML sources. |
 | `yaml` | no | YAML sources (`serde_yaml_ng`). |
 | `watch` | no | `watch::NotifyWatcher` and `Reloader::watch()`: reload when a config file changes (`notify`), with no async runtime. |
+| `tokio` | no | `aquifer::tokio`: `ReloadDriver` on a tokio runtime and a `SIGHUP` trigger (`tokio`). |
 | `dirs` | yes | Application directories with native or XDG layouts (`etcetera`). |
 | `derive` | yes | `#[derive(Config)]` with static schema and defaults (`aquifer-macros`). |
 
 Reloads can be requested by anything that implements `Trigger` or `Watcher`, and a
-`ReloadDriver` (std-only, on its own thread) runs them one at a time with
+`ReloadDriver` (std-only, on its own thread; or the tokio one) runs them one at a time with
 bursts coalesced. Nothing is stored in `ConfigManager`: starting a driver returns a handle, and
 dropping it stops the triggers.
 
