@@ -19,6 +19,9 @@ changelog_path = "CHANGELOG.md"
 [[package]]
 name = "aquifer-macros"
 version_group = "aquifer"
+# cargo-semver-checks finds no library API in a proc-macro crate ("nothing to semver-check"), so a
+# breaking change to the macro's syntax needs a `!` commit to bump the version.
+semver_check = false
 git_tag_enable = false
 git_release_enable = false
 

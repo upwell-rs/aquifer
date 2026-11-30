@@ -89,6 +89,8 @@ windows-sys = { workspace = true, optional = true, features = [
 ] }
 
 [dev-dependencies]
-aquifer-macros = { workspace = true }
+# Path-only: cargo keeps a dev-dependency's version on publish, then needs that exact version on
+# crates.io first, while release-plz orders the crates by their normal dependencies alone.
+aquifer-macros = { path = "crates/aquifer-macros" }
 tempfile = { workspace = true }
 trybuild = { workspace = true }

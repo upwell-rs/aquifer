@@ -119,6 +119,18 @@ jobs:
           toolchain: ${{ steps.msrv.outputs.version }}
       - run: cargo check --workspace --all-features --all-targets --locked
 
+  package:
+    # What `cargo publish` would upload must build on its own: included files, path-only
+    # dev-dependencies dropped, the crates verified against each other's packages.
+    name: Package
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - *cache
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - run: cargo package --workspace --locked
+
   version:
     # master only holds stable versions; pre-releases live on release branches (release-plz.toml).
     name: Version
