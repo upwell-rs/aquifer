@@ -5,20 +5,29 @@ use crate::format::{Cons, Enabled, FormatSet, Nil};
 
 #[test]
 fn enabled_searches_the_enabled_formats_toml_first() {
-    let expected: Vec<&str> = [
-        cfg!(feature = "toml").then_some(&["toml"][..]),
-        cfg!(feature = "yaml").then_some(&["yaml", "yml"][..]),
-    ]
-    .into_iter()
-    .flatten()
-    .flatten()
-    .copied()
-    .collect();
+    let formats: [(bool, &[&str]); 6] = [
+        (cfg!(feature = "toml"), &["toml"]),
+        (cfg!(feature = "yaml"), &["yaml", "yml"]),
+        (cfg!(feature = "sonic-rs"), &["json"]),
+        (cfg!(feature = "json"), &["json"]),
+        (cfg!(feature = "json5"), &["json5"]),
+        (cfg!(feature = "ron"), &["ron"]),
+    ];
+    let mut expected: Vec<&str> = Vec::new();
+    for extension in formats
+        .iter()
+        .filter(|(enabled, _)| *enabled)
+        .flat_map(|(_, extensions)| extensions.iter())
+    {
+        if !expected.contains(extension) {
+            expected.push(extension);
+        }
+    }
 
     assert_eq!(Enabled::extensions(), expected);
     assert_eq!(
         Enabled::LEN,
-        usize::from(cfg!(feature = "toml")) + usize::from(cfg!(feature = "yaml"))
+        formats.iter().filter(|(enabled, _)| *enabled).count()
     );
 }
 

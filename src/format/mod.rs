@@ -7,12 +7,35 @@
 //! the format is a static choice, with no runtime list of formats.
 
 mod id;
+#[cfg(feature = "json")]
+pub mod json;
+#[cfg(feature = "json5")]
+pub mod json5;
+#[cfg(feature = "ron")]
+pub mod ron;
 mod set;
+#[cfg(feature = "sonic-rs")]
+pub mod sonic;
 #[cfg(feature = "toml")]
 pub mod toml;
+#[cfg(any(
+    feature = "json",
+    feature = "json5",
+    feature = "ron",
+    feature = "sonic-rs"
+))]
+mod tree;
 #[cfg(feature = "yaml")]
 pub mod yaml;
 
+#[cfg(feature = "json")]
+pub use self::json::Json;
+#[cfg(feature = "json5")]
+pub use self::json5::Json5;
+#[cfg(feature = "ron")]
+pub use self::ron::Ron;
+#[cfg(feature = "sonic-rs")]
+pub use self::sonic::SonicJson;
 #[cfg(feature = "toml")]
 pub use self::toml::Toml;
 #[cfg(feature = "yaml")]

@@ -175,13 +175,22 @@ macro_rules! impl_set {
 
 type Set0 = Nil;
 
-impl_set!(Set1 = ("yaml", super::yaml::Yaml); prev = Set0);
-impl_set!(Set2 = ("toml", super::toml::Toml); prev = Set1);
+impl_set!(Set1 = ("ron", super::ron::Ron); prev = Set0);
+impl_set!(Set2 = ("json5", super::json5::Json5); prev = Set1);
+impl_set!(Set3 = ("json", super::json::Json); prev = Set2);
+impl_set!(Set4 = ("sonic-rs", super::sonic::SonicJson); prev = Set3);
+impl_set!(Set5 = ("yaml", super::yaml::Yaml); prev = Set4);
+impl_set!(Set6 = ("toml", super::toml::Toml); prev = Set5);
 
-/// Every built-in format whose feature is enabled: `Toml`, then `Yaml`. The default set of
-/// [`ConfigManager`](crate::ConfigManager) and [`Reloader`](crate::Reloader).
+/// Every built-in format whose feature is enabled, in this order: `Toml`, `Yaml`, `SonicJson`,
+/// `Json`, `Json5`, `Ron`. The default set of [`ConfigManager`](crate::ConfigManager) and
+/// [`Reloader`](crate::Reloader).
+///
+/// `SonicJson` precedes `Json`, so with both `sonic-rs` and `json` on, `.json` files parse
+/// with `sonic-rs`.
 ///
 /// It grows when a format feature turns on, and is [`Nil`] with none, so a set built on it,
 /// such as `Cons<MyFormat, Enabled>`, compiles under every combination of features. With one
-/// format feature on, it is `Cons<Toml, Nil>`, which reads exactly what `Toml` reads.
-pub type Enabled = Set2;
+/// format feature on, it is that format ahead of [`Nil`], such as `Cons<Toml, Nil>`, which
+/// reads exactly what `Toml` reads.
+pub type Enabled = Set6;

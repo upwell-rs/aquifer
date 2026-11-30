@@ -81,6 +81,14 @@ pub use reload::{Changed, Live, ReloadError, Reloader, StagedReload};
 pub use resolve::{EnvResolver, MapResolver, ResolveCtx, Resolver, ResolverChain};
 pub use value::{ConfigStr, ConfigValue, Placeholder, Segment};
 
+#[cfg(feature = "json")]
+pub use format::Json;
+#[cfg(feature = "json5")]
+pub use format::Json5;
+#[cfg(feature = "ron")]
+pub use format::Ron;
+#[cfg(feature = "sonic-rs")]
+pub use format::SonicJson;
 #[cfg(feature = "toml")]
 pub use format::Toml;
 #[cfg(feature = "yaml")]
