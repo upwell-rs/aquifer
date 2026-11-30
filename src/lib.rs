@@ -9,7 +9,7 @@
 //!
 //! Automatic reloads are pluggable: a [`Trigger`] or [`Watcher`] requests them and a
 //! [`ReloadDriver`] runs them one at a time, on its own thread with only `std`. Aquifer depends
-//! on no async runtime.
+//! on no async runtime; the `watch` feature adds `watch::NotifyWatcher` and `Reloader::watch`.
 //!
 //! The parser's substitution failure type is [`TemplateError`]; loading and reading report
 //! [`ConfigError`]; reloads report [`ReloadError`].
@@ -57,6 +57,8 @@ mod resolve;
 pub mod schema;
 mod trigger;
 mod value;
+#[cfg(feature = "watch")]
+pub mod watch;
 
 #[cfg(feature = "derive")]
 pub use aquifer_macros::Config;

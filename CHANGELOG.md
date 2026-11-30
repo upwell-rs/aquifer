@@ -46,6 +46,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Starting returns a `#[must_use]` `DriverHandle` (`requests`, `rearm`, `stop`); dropping it
   stops everything. Also `WatchHint`, `AsyncReloadTarget` and the `#[non_exhaustive]`
   `TriggerError`, which `start` returns loudly.
+- `watch` feature: `watch::NotifyWatcher` (the `notify` crate, native or polling backend) and
+  `Reloader::watch()`, which reloads on file changes with no async runtime. It watches a
+  file's directory, or its nearest existing ancestor, and ignores unrelated files next to it.
+  When a directory on the way to a hinted file appears, the watcher asks the driver to re-arm
+  through `ReloadRequests::rearm()`, so its watch moves into the new directory even though the
+  hints did not change.
 
 ### Changed
 
