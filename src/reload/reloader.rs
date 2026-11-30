@@ -13,7 +13,7 @@ use super::staged::StagedReload;
 use super::state::{Bound, State};
 use crate::{
     ConfigError, ConfigManager, ConfigOverlay, ConfigProperties, ReloadCause, ReloadSummary,
-    ReloadTarget,
+    ReloadTarget, WatchHint,
 };
 
 /// Reloads a loaded configuration and publishes changed values into typed [`Live`] handles.
@@ -124,11 +124,14 @@ impl Reloader {
 impl ReloadTarget for Reloader {
     type Error = ReloadError;
 
-    fn sources(&self) -> Vec<PathBuf> {
+    fn watch_hints(&self) -> Vec<WatchHint> {
         Reloader::sources(self)
+            .into_iter()
+            .map(WatchHint::File)
+            .collect()
     }
 
-    async fn trigger_reload(&self, _cause: ReloadCause) -> Result<ReloadSummary, ReloadError> {
+    fn trigger_reload(&self, _cause: ReloadCause) -> Result<ReloadSummary, ReloadError> {
         self.reload()
     }
 }

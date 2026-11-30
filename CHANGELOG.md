@@ -32,8 +32,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ProviderError` (`NotFound`, `Auth`, `Timeout`, `Unavailable`, each with an optional typed
   cause), `TemplateErrorKind::{Provider, Syntax}` and `ConfigError::Provider` (#10).
 
+- Pluggable reload triggers (#7). `Trigger` and `Watcher` push reload requests through the
+  cloneable `ReloadRequests` handle (`request`, and `rearm` to ask the driver to re-arm the
+  watchers), so one implementation (a timer, an admin endpoint, a
+  polling watcher) runs under every driver. `ReloadDriver` runs a target's reloads one at a
+  time on its own thread with only `std`: a burst of requests leaves one pending reload, a
+  request during a reload causes exactly one more, a panicking reload is contained
+  (`catch_unwind`) and logged without its payload, and watchers are re-armed with the
+  target's `watch_hints()` after every reload attempt, committed, failed or panicked, with
+  one follow-up reload when they changed after a commit (never after a failure, so a broken
+  config cannot loop).
+  Debounce belongs to the registration: 250 ms by default for watchers, none for triggers.
+  Starting returns a `#[must_use]` `DriverHandle` (`requests`, `rearm`, `stop`); dropping it
+  stops everything. Also `WatchHint`, `AsyncReloadTarget` and the `#[non_exhaustive]`
+  `TriggerError`, which `start` returns loudly.
+
 ### Changed
 
+- **Breaking:** the reload triggers are pluggable and the core no longer depends on tokio
+  (#7). `ReloadTarget` is now synchronous, which `Reloader` implements, and
+  `AsyncReloadTarget` is its async twin; `ReloadTarget::sources()` became `watch_hints()`,
+  and neither trait needs `Clone` any more. `spawn_reload_triggers(target, triggers)` became
+  `ReloadDriver::new(target).trigger(..).watcher(..).start()?` and
+  `stop_reload_triggers(handles).await` became `handle.stop()`.
 - **Breaking:** `Resolver::resolve` and `ResolverChain::resolve` return
   `Result<Option<Cow<str>>, ProviderError>`. `Ok(None)` still falls through to the next
   resolver and the placeholder default; an `Err` stops the chain and is never replaced by the
@@ -45,14 +66,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **Breaking:** `ConfigManager` no longer records triggers: `ReloadTriggers`,
+  `reload_on_sighup`, `watch_config`, `config_reload_debounce` and `triggers()` are removed.
+  Start a driver instead; the handle it returns owns the triggers (#7).
 - Every `upwell-*` dependency and `linkme`. The DI integration (`Cfg<T>`, `ConfigStore`,
   `ConfigReloader`, reload hooks, `CONFIG_BINDINGS`/`auto_discover`, condition facts and
   `condition::resolve`, `load_from` over `DirectoriesManager`) stays in upwell-config (#1).
 - The `di-check` feature, and the reloader's `catch_unwind` and poisoned-mutex recovery
-  (#6). The trigger tasks still isolate panics until they move to `aquifer-tokio` (#7).
+  (#6).
 
 ### Fixed
 
+- A burst of file events queues at most one pending reload instead of filling an unbounded
+  channel (#7).
 - A reload reads what a fresh load would: it repeats the load's file search with the profile
   selection frozen at load, instead of replaying the files found at load. A profile file
   created after load is now read (#17), and a deleted optional file is skipped instead of

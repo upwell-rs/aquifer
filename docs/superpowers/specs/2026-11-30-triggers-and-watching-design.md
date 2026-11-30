@@ -27,7 +27,7 @@ binding here:
    implementations of those traits.
 4. **Tokio is a feature-gated module.** `aquifer::tokio` sits behind a `tokio` feature, and
    `aquifer-tokio` goes away. The core still runs on no runtime unless that feature is on.
-5. **Watchers re-arm after each committed reload,** from the current source set, so a file that
+5. **Watchers re-arm after each reload attempt,** from the current source set, so a file that
    appears later is watched too.
 
 ## Goals
@@ -205,7 +205,7 @@ pub trait Trigger: Send + 'static {
 /// A trigger that observes the target's sources.
 pub trait Watcher: Trigger {
     /// Replaces what is watched with `hints`. Called once after `start`, then after every
-    /// reload whose hints changed, and on `DriverHandle::rearm`.
+    /// reload attempt whose hints changed, and on `DriverHandle::rearm`.
     fn arm(&mut self, hints: &[WatchHint]) -> Result<(), TriggerError>;
 }
 ```
@@ -287,12 +287,17 @@ impl Drop for DriverHandle {
 - **The driver loop:**
   1. Wait until a request is due, the inbox closes, or a re-arm is asked for.
   2. Run `trigger_reload` inside `catch_unwind` and log the outcome.
-  3. After an `Ok`, read `watch_hints()`. If the hints differ from the armed set, `arm` every
-     watcher (also inside `catch_unwind`) and queue one follow-up reload.
+  3. After the attempt, whether it ended in `Ok`, `Err` or a caught panic, read
+     `watch_hints()`. If the hints differ from the armed set, `arm` every watcher (also inside
+     `catch_unwind`). After an `Ok` only, also queue one follow-up reload.
 
   The follow-up reload covers the gap between the commit and the new watch. A file written in
   that gap is not missed. A follow-up that changes nothing commits nothing, and it re-arms
-  nothing, so the loop ends.
+  nothing, so the loop ends. After a failure no follow-up is queued, so a broken config cannot
+  loop; the next file event reloads as usual.
+
+  Re-arming after a failed attempt (owner's decision, 2026-11-30) lets a later source set
+  that includes the hints of the last failed run watch a file that is created afterwards (#31).
 
 ### The built-in watcher (`watch` feature)
 

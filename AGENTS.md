@@ -20,8 +20,8 @@ GitHub issues aquifer#1–#15.
 - **Features only add API.** Enabling a feature never changes an existing signature or
   behaviour.
 - The core stays synchronous and runtime-agnostic: runtime integrations such as tokio are
-  optional, feature-gated modules (`aquifer::tokio`, aquifer#7). Without their feature the crate
-  depends on no runtime.
+  optional, feature-gated modules (aquifer#7). Without their feature the crate depends on no
+  runtime.
 
 ## Claude Code plugins
 

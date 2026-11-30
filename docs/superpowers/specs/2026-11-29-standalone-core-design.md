@@ -17,7 +17,7 @@ aquifer's public API in aquifer#14.
 | schema, with aquifer-owned source locations | `CONFIG_BINDINGS` (linkme), `auto_discover`, `ConfigBindingDescriptor` |
 | `ResolvedConfig` and `ConfigManager` rendering of a subtree | `condition::resolve`, `ConditionFacts`, `BindingFacts`, `ConditionFactSource` |
 | `DirectoriesResolver::from_entries` | `DirectoriesResolver::from_manager`, `load_from*` over `DirectoriesManager` |
-| reload triggers (`ReloadTarget`, SIGHUP, file watch) — move to `aquifer-tokio` in #7 | |
+| reload triggers (`ReloadTarget`, SIGHUP, file watch) — become pluggable triggers and drivers in #7 (see the 2026-11-30 triggers design) | |
 | **new:** `Reloader`, `Live<T>`, `StagedReload` | |
 
 `ConfigBinding` survives only as the defaults-seeding record (`path` + `DefaultSpec`);
@@ -93,7 +93,7 @@ a separate change.
 ## Dependencies after the change
 
 Removed: `upwell-core`, `upwell-di`, `upwell-dirs`, `upwell-hooks`, `linkme`. `publish = false`
-is dropped. tokio, futures and notify remain only for the triggers until #7.
+is dropped. tokio and notify remain only for the triggers until #7, where they become the optional `tokio` and `watch` features.
 
 ## Tests
 

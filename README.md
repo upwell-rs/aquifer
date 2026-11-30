@@ -64,6 +64,11 @@ also declares where the type lives, for `get_declared` and the other `*_declared
 | `dirs` | yes | Application directories with native or XDG layouts (`etcetera`). |
 | `derive` | yes | `#[derive(Config)]` with static schema and defaults (`aquifer-macros`). |
 
+Reloads can be requested by anything that implements `Trigger` or `Watcher`, and a
+`ReloadDriver` (std-only, on its own thread) runs them one at a time with
+bursts coalesced. Nothing is stored in `ConfigManager`: starting a driver returns a handle, and
+dropping it stops the triggers.
+
 ## Development
 
 ```bash
