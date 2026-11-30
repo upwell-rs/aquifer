@@ -78,6 +78,16 @@ picked through the set statically, and a reload runs with the same set. Pick ano
 `.formats::<Toml>()` on the builder, which makes a `ConfigManager<Toml>`, or narrow one search
 with `Files::new(dir, base).formats::<Yaml>()`.
 
+With the `profiles` feature, a `ProfilePlan` loads a root file, then each selected profile's
+files beside it, so a later profile wins:
+
+```rust,ignore
+let pattern = FilePattern::new("{base}-{name}")?; // application-dev.toml, ...
+let select = Select::first([Selector::Given(cli), Selector::Env("APP_PROFILES".into())]);
+
+let manager = ConfigManager::load(ProfilePlan::new(Files::new("config", "application"), pattern).profiles(select))?;
+```
+
 `#[derive(Config)]` gives a config type its full static schema as constants: fields with
 their serde names, types, docs, defaults and declaration positions, so editor tooling can
 offer completions and validation without running the application. `#[config(path = "..")]`
@@ -93,6 +103,7 @@ also declares where the type lives, for `get_declared` and the other `*_declared
 | `json5` | no | `format::json5` and `Json5` (`.json5`, `json5`), which joins the `Enabled` format set. |
 | `ron` | no | `format::ron` and `Ron` (`.ron`, `ron`), which joins the `Enabled` format set. |
 | `sonic-rs` | no | `format::sonic` and `SonicJson` (`.json`, `sonic-rs`), which joins the `Enabled` format set ahead of `Json`: with both on, `.json` files parse with `sonic-rs`. |
+| `profiles` | no | `ProfilePlan`, `Select` and `Selector`: a root file, optionally chosen by an environment such as `APP_ENV`, then the profiles selected beside it (CLI, environment variable, or a key in the root file). |
 | `watch` | no | `watch::NotifyWatcher` and `Reloader::watch()`: reload when a config file changes (`notify`), with no async runtime. |
 | `tokio` | no | `aquifer::tokio`: `ReloadDriver` on a tokio runtime and a `SIGHUP` trigger (`tokio`). |
 | `dirs` | yes | Application directories with native or XDG layouts (`etcetera`). |

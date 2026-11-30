@@ -44,8 +44,9 @@ fn a_manager_with_directories_resolves_directory_placeholders() {
     );
 }
 
+#[cfg(feature = "profiles")]
 #[test]
-fn load_from_reads_the_config_directory_with_its_profiles_and_placeholders() {
+fn a_profile_plan_in_the_config_directory_resolves_its_placeholders() {
     let root = TempDir::new().expect("create root");
     let directories = Directories::from_path(root.path());
 
@@ -61,12 +62,17 @@ fn load_from_reads_the_config_directory_with_its_profiles_and_placeholders() {
     )
     .expect("write profile config");
 
-    let manager = ConfigManager::<Toml>::load_from_with_resolvers(
-        &directories,
-        &[String::from("dev")],
-        ResolverChain::empty(),
-    )
-    .expect("load config");
+    let pattern = crate::FilePattern::new("{base}-{name}").expect("the template is valid");
+    let root = Files::new(directories.config_dir(), "application");
+    let plan = crate::ProfilePlan::new(root, pattern).profiles(crate::Select::given(["dev"]));
+
+    let manager = ConfigManager::builder()
+        .formats::<Toml>()
+        .resolvers(ResolverChain::empty())
+        .directories(&directories)
+        .plan(plan)
+        .load()
+        .expect("load config");
 
     assert_eq!(manager.get::<String>("level").expect("read level"), "debug");
     assert_eq!(

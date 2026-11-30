@@ -8,7 +8,7 @@ use std::fs;
 use super::super::ConfigManager;
 use crate::Toml;
 use crate::managed::ConfigError;
-use crate::{MapResolver, ProviderError, Resolver, ResolverChain};
+use crate::{Files, MapResolver, ProviderError, Resolver, ResolverChain};
 use tempfile::Builder;
 
 /// A way to build a provider error and the predicate that recognises its variant.
@@ -47,7 +47,11 @@ fn manager_with(
         .expect("create isolated config directory");
     fs::write(directory.path().join("application.toml"), contents).expect("write config");
 
-    ConfigManager::<Toml>::load_in_with_resolvers(directory.path(), &[], resolvers)
+    ConfigManager::builder()
+        .formats::<Toml>()
+        .resolvers(resolvers)
+        .plan(Files::new(directory.path(), "application"))
+        .load()
 }
 
 #[test]
@@ -82,23 +86,6 @@ fn a_failing_resolver_fails_get_with_a_substitution_error_naming_the_variant() {
         let found = find_source::<ProviderError>(&error).expect("ProviderError in the chain");
         assert!(is_expected(found), "{found:?}");
     }
-}
-
-#[test]
-fn a_failing_resolver_for_upwell_profiles_fails_the_load_with_a_provider_error() {
-    let resolvers = ResolverChain(vec![Box::new(Failing(ProviderError::timeout))]);
-
-    let result = manager_with("[app]\nvalue = 1\n", resolvers);
-
-    let error = result.err().expect("the load fails closed");
-    assert!(
-        matches!(
-            &error,
-            ConfigError::Provider { key, source: ProviderError::Timeout { .. } }
-                if key == "UPWELL_PROFILES"
-        ),
-        "{error:?}"
-    );
 }
 
 #[test]

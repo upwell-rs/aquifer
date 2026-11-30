@@ -39,5 +39,5 @@ pub(super) fn read<S: FormatSet, P: Plan<S>>(
     ))
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "profiles"))]
 mod tests;

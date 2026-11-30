@@ -8,10 +8,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::Path;
 
-use aquifer::sources::{ProfilePlan, Select, Selector};
 use aquifer::{
-    ConfigError, ConfigManager, FilePattern, Files, Live, MapResolver, ReloadError, Reloader,
-    ResolverChain, Toml,
+    ConfigError, ConfigManager, FilePattern, Files, Live, MapResolver, ProfilePlan, ReloadError,
+    Reloader, ResolverChain, Select, Selector, Toml,
 };
 use aquifer_macros::Config;
 use serde::Deserialize;

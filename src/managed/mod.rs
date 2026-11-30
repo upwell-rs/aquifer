@@ -1,14 +1,15 @@
 //! Loading and merging configuration files.
 //!
-//! A [`ConfigManager`] discovers `application[-<profile>].<ext>` files, deep-merges them into
-//! one tree, and deserializes typed values from property paths. The same type may be read at
-//! several paths: `app.db.reader` and `app.db.writer` can both hold a `DbConfig`.
+//! A [`ConfigManager`] runs a plan that reads config sources, deep-merges them into one tree,
+//! and deserializes typed values from property paths. The same type may be read at several
+//! paths: `app.db.reader` and `app.db.writer` can both hold a `DbConfig`.
 
 mod builder;
 mod declared;
 mod dirs;
 mod discovery;
 mod overlay;
+mod selection;
 mod snapshot;
 mod source;
 
@@ -22,6 +23,7 @@ pub use declared::ConfigPath;
 pub use dirs::DirectoriesResolver;
 pub(crate) use discovery::Discovered;
 pub use overlay::{ConfigOverlay, ConfigOverlayError};
+pub use selection::SelectionError;
 pub(crate) use snapshot::{ConfigSnapshot, config_with_snapshot, snapshot_matches};
 
 use crate::DefaultSpec;
@@ -86,6 +88,12 @@ pub enum ConfigError {
     /// A plan still wanted another round after `limit` rounds.
     #[error("config plan did not finish within {limit} rounds")]
     RoundLimit { limit: usize },
+
+    /// A profile or environment selection is invalid. `key` names the selector (`<given>` for
+    /// names the caller gave), never a selected name, since names may come from the
+    /// environment.
+    #[error("invalid selection from '{key}': {reason}")]
+    InvalidSelection { key: String, reason: SelectionError },
 
     /// A plan layered a probe from another run.
     #[error("config plan layered a probe it did not read in this run")]

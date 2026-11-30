@@ -1,3 +1,6 @@
+#[cfg(feature = "profiles")]
+mod profile;
+
 use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
@@ -141,46 +144,6 @@ fn base_is_dir_and_base_or_parent_and_stem() {
 }
 
 #[test]
-fn exact_root_narrows_profiles() {
-    let dir = TempDir::new().expect("create a temp dir");
-    let root = write(dir.path(), "app.lines", "a = root\n");
-    let sibling = write(dir.path(), "app-dev.lines", "a = dev\n");
-    write(dir.path(), "app-dev.other", "a = other\n");
-
-    let profile = Files::exact(&root)
-        .profile(&dashed(), "dev")
-        .expect("a valid name");
-    let absent = Files::exact(&root)
-        .profile(&dashed(), "eu")
-        .expect("a valid name");
-
-    let (value, paths) = merged(profile);
-    let (_, absent_paths) = merged(absent);
-
-    assert_eq!(value, table(&[("a", "dev")]));
-    assert_eq!(paths, [sibling], "only the root's extension is a candidate");
-    assert!(
-        absent_paths.is_empty(),
-        "a narrowed profile file is optional"
-    );
-}
-
-#[test]
-fn a_search_root_profile_searches_every_extension() {
-    let dir = TempDir::new().expect("create a temp dir");
-    let lines = write(dir.path(), "application-dev.lines", "a = lines\n");
-    let other = write(dir.path(), "application-dev.other", "a = other\n");
-
-    let profile = Files::new(dir.path(), "application")
-        .profile(&dashed(), "dev")
-        .expect("a valid name");
-
-    let (_, paths) = merged(profile);
-
-    assert_eq!(paths, [lines, other]);
-}
-
-#[test]
 fn files_is_a_one_round_plan() {
     let dir = TempDir::new().expect("create a temp dir");
     write(dir.path(), "application.lines", "a = 1\n");
@@ -193,22 +156,15 @@ fn files_is_a_one_round_plan() {
 }
 
 #[test]
-fn formats_narrow_the_search_and_its_profiles() {
+fn formats_narrow_the_search() {
     let dir = TempDir::new().expect("create a temp dir");
     write(dir.path(), "application.lines", "a = lines\n");
     let other = write(dir.path(), "application.other", "a = other\n");
-    write(dir.path(), "application-dev.lines", "a = dev lines\n");
-    let other_dev = write(dir.path(), "application-dev.other", "a = dev other\n");
 
-    let root: Files<Other> = Files::new(dir.path(), "application").formats::<Other>();
-    let profile = root.profile(&dashed(), "dev").expect("a valid name");
-
-    let (value, paths) = merged(root);
-    let (_, profile_paths) = merged(profile);
+    let (value, paths) = merged(Files::new(dir.path(), "application").formats::<Other>());
 
     assert_eq!(value, table(&[("a", "other")]));
     assert_eq!(paths, [other], "only the narrowed extension is a candidate");
-    assert_eq!(profile_paths, [other_dev], "a profile keeps the narrowing");
 }
 
 #[test]
@@ -228,28 +184,17 @@ fn formats_reach_past_the_runs_set() {
 }
 
 #[test]
-fn format_overrides_an_exact_files_extension_and_its_profiles() {
+fn format_overrides_an_exact_files_extension() {
     let dir = TempDir::new().expect("create a temp dir");
     let root = write(dir.path(), "app.conf", "a = root\n");
-    let sibling = write(dir.path(), "app-dev.conf", "a = dev\n");
 
-    let exact = Files::exact(&root).format(Lines);
-    let profile = exact.profile(&dashed(), "dev").expect("a valid name");
-
-    let (value, paths) = merged(exact);
-    let (profile_value, profile_paths) = merged(profile);
+    let (value, paths) = merged(Files::exact(&root).format(Lines));
     let unformatted = load(Files::exact(&root))
         .err()
         .expect("no format claims .conf");
 
     assert_eq!(value, table(&[("a", "root")]));
     assert_eq!(paths, [root]);
-    assert_eq!(profile_value, table(&[("a", "dev")]));
-    assert_eq!(
-        profile_paths,
-        [sibling],
-        "a profile is parsed in the root's format"
-    );
     assert!(
         matches!(unformatted, ConfigError::UnsupportedFormat { .. }),
         "{unformatted:?}"

@@ -195,7 +195,11 @@ mod reloader {
 
         fs::write(dir.path().join("application.toml"), "[server]\nport = 1\n").expect("write");
 
-        let manager = ConfigManager::<Toml>::load_in(dir.path(), &[]).expect("load");
+        let manager = ConfigManager::builder()
+            .formats::<Toml>()
+            .plan(crate::Files::new(dir.path(), "application"))
+            .load()
+            .expect("load");
         let reloader = Reloader::new(manager);
         let server = reloader.bind::<Server>("server").expect("bind");
         let handle = reloader.watch().expect("watch");

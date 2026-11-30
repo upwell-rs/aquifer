@@ -3,7 +3,8 @@
 //! Only [`harness`] names the current API. A behaviour change must show up as an edited row
 //! in the same pull request.
 
-#![cfg(feature = "toml")]
+// The harness loads through `ProfilePlan`, as upwell's adapter does.
+#![cfg(all(feature = "toml", feature = "profiles"))]
 
 mod harness;
 mod precedence;

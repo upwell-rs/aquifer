@@ -69,6 +69,9 @@ json5 = ["dep:json5"]
 ron = ["dep:ron"]
 # `format::sonic` and `SonicJson` (`.json`, ahead of `Json`), via `sonic-rs`.
 sonic-rs = ["dep:sonic-rs"]
+# `ProfilePlan`, `Select` and `Selector`: a root file chosen by an environment, then the
+# profiles selected beside it.
+profiles = []
 # `watch::NotifyWatcher` and `Reloader::watch`: reload when a config file changes, via `notify`.
 watch = ["dep:notify"]
 # `aquifer::tokio`: `ReloadDriver` on a tokio runtime and `Sighup`, via `tokio`.
