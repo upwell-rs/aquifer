@@ -29,7 +29,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ConfigManager::load_from(&dirs, profiles)` and `load_from_with_resolvers` load from a
   `Directories` config directory with `${@<label>}` registered; `with_directories(&dirs)`
   and `DirectoriesResolver::from(&dirs)` register the namespace on any manager (#20).
-
 - `ProviderError` (`NotFound`, `Auth`, `Timeout`, `Unavailable`, each with an optional typed
   cause), `TemplateErrorKind::{Provider, Syntax}` and `ConfigError::Provider` (#10).
 
@@ -63,70 +62,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ConfigError::UnsupportedFormat` instead of panicking when the format has no parser, as
   `Dynamic` has with no format feature. CI lints and tests with no features and with each
   feature on its own (#25).
-
-## 0.19.0 - 2026-07-21
-
-### Added
-
-- *(di)* add provider ordering and deferred primitives
-
-## 0.16.0 - 2026-07-17
-
-### Fixed
-
-- *(runtime)* harden lifecycle, reloads, and filesystem safety ([#85](https://github.com/upwell-rs/upwell/pull/85))
-
-## 0.12.0 - 2026-07-08
-
-### Fixed
-
-- *(review)* address PR #65 review findings
-
-### Other
-
-- Added docs to all crates
-
-## 0.7.0 - 2026-06-30
-
-### Other
-
-- Feature/protocol agnostic ([#20](https://github.com/upwell-rs/upwell/pull/20))
-
-## 0.5.0 - 2026-06-25
-
-### Other
-
-- manager owns the config registry and seeds all defaults (fixes cross-path default references) ([#12](https://github.com/upwell-rs/upwell/pull/12))
-
-## 0.4.0 - 2026-06-25
-
-### Other
-
-- directory-namespace ergonomics + tagged-enum defaults ([#10](https://github.com/upwell-rs/upwell/pull/10))
-
-## 0.3.0 - 2026-06-25
-
-### Added
-
-- *(config)* select a default enum variant with #[default] ([#8](https://github.com/upwell-rs/upwell/pull/8))
-
-## 0.2.0 - 2026-06-25
-
-### Other
-
-- directory namespace, templated field defaults, enum support, app errors & unified logging ([#6](https://github.com/upwell-rs/upwell/pull/6))
-
-## 0.1.1 - 2026-06-24
-
-### Other
-
-- release v0.1.0
-
-## 0.1.0 - 2026-06-24
-
-### Other
-
-- add crate metadata and internal dep versions for publishing
-- renamed the project to upwell
-- Address PR #1 review: correct parse-error variant and cap resolution depth
-- Add configuration system and application directories

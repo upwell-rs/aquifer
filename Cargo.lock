@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "aquifer"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "aquifer-macros",
  "arc-swap",
@@ -24,7 +24,7 @@ dependencies = [
 
 [[package]]
 name = "aquifer-macros"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "proc-macro2",
  "quote",
