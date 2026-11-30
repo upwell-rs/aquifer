@@ -248,8 +248,10 @@ impl Reload {
         self.reloader
             .sources()
             .iter()
-            .map(|path| {
-                path.file_name()
+            .map(|origin| {
+                origin
+                    .path()
+                    .and_then(|path| path.file_name())
                     .expect("a source is a file")
                     .to_string_lossy()
                     .into_owned()

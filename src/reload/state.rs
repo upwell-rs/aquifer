@@ -1,17 +1,19 @@
 //! The committed reloader state, swapped as a whole by every commit and binding.
 
 use std::any::Any;
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::binding::Binding;
-use crate::ConfigValue;
+use crate::sources::Origin;
+use crate::{ConfigValue, WatchHint};
 
-/// One committed generation: the merged tree, the files it was read from and, for every
-/// binding, the value committed from it.
+/// One committed generation: the merged tree, its layers' origins, what its run looked at and,
+/// for every binding, the value committed from it.
 pub(crate) struct State {
     pub(crate) root: Arc<ConfigValue>,
-    pub(crate) sources: Arc<[PathBuf]>,
+    pub(crate) sources: Arc<[Origin]>,
+    /// Every hint of the committed run, deduplicated.
+    pub(crate) watch: Arc<[WatchHint]>,
     pub(crate) generation: u64,
     pub(crate) bindings: Vec<Bound>,
 }
@@ -28,6 +30,17 @@ pub(crate) struct Bound {
 }
 
 impl State {
+    /// This state with the hints of a reload that changed nothing else.
+    pub(crate) fn with_watch(&self, watch: Arc<[WatchHint]>) -> Self {
+        Self {
+            root: Arc::clone(&self.root),
+            sources: Arc::clone(&self.sources),
+            watch,
+            generation: self.generation,
+            bindings: self.bindings.clone(),
+        }
+    }
+
     /// This state with one more binding, dropping bindings whose every handle is gone.
     pub(crate) fn with_binding(&self, bound: Bound) -> Self {
         let mut bindings: Vec<Bound> = self
@@ -42,6 +55,7 @@ impl State {
         Self {
             root: Arc::clone(&self.root),
             sources: Arc::clone(&self.sources),
+            watch: Arc::clone(&self.watch),
             generation: self.generation,
             bindings,
         }

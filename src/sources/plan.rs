@@ -9,7 +9,7 @@ use super::origin::Origin;
 use super::source::Source;
 use crate::format::{Enabled, FormatSet};
 use crate::managed::ConfigError;
-use crate::{ConfigValue, ResolverChain, from_value_in};
+use crate::{ConfigValue, ResolverChain, WatchHint, from_value_in};
 
 /// Whether a plan runs for the initial load or for a reload.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -189,6 +189,9 @@ pub struct Requests {
     run: u64,
     next: usize,
     queue: Vec<Request>,
+    /// What the plan watches itself. Kept beside the queue, so a round that only watches has
+    /// requested nothing.
+    watch: Vec<WatchHint>,
 }
 
 impl Requests {
@@ -198,6 +201,7 @@ impl Requests {
             run,
             next,
             queue: Vec::new(),
+            watch: Vec::new(),
         }
     }
 
@@ -231,14 +235,20 @@ impl Requests {
         });
     }
 
-    /// How many requests this round has made so far.
+    /// Watches something the plan itself looked at, such as a directory it listed. Every
+    /// requested source is watched already, through [`Source::watch`].
+    pub fn watch(&mut self, hint: WatchHint) {
+        self.watch.push(hint);
+    }
+
+    /// How many sources and layers this round has requested so far. Watching is no request.
     pub(super) fn len(&self) -> usize {
         self.queue.len()
     }
 
-    /// The requests, in request order.
-    pub(super) fn into_queue(self) -> Vec<Request> {
-        self.queue
+    /// The requests, in request order, and what the plan watched.
+    pub(super) fn into_parts(self) -> (Vec<Request>, Vec<WatchHint>) {
+        (self.queue, self.watch)
     }
 
     fn read(&mut self, source: impl Source, shown: bool) -> Probe {

@@ -45,6 +45,9 @@ pub trait AsyncReloadTarget: Send + Sync + 'static {
 pub enum WatchHint {
     /// A file. Watchers observe its directory, since editors replace files.
     File(PathBuf),
+    /// A directory whose listing matters, such as a `conf.d`. Watchers observe it, or its
+    /// nearest existing ancestor while it is absent.
+    Dir(PathBuf),
 }
 
 /// What requested a reload.

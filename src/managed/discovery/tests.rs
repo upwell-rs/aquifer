@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use tempfile::TempDir;
 
 use super::super::{ConfigError, ConfigManager, ConfigOverlay};
+use crate::sources::Origin;
 use crate::sources::tests::{Lines, table, write};
 use crate::{ProviderError, Resolver, ResolverChain};
 
@@ -55,7 +56,7 @@ fn a_reload_keeps_the_load_selection() {
         "only the load resolves UPWELL_PROFILES"
     );
     assert_eq!(reread.root, table(&[("name", "dev")]));
-    assert_eq!(reread.sources, [base, profile]);
+    assert_eq!(reread.sources, [base, profile].map(Origin::File));
 }
 
 #[test]

@@ -1374,6 +1374,18 @@ lines.
    - Adds `WatchHint::Dir`.
    - *Compiles because:* #7's `ReloadTarget::watch_hints()` signature is unchanged. Only
      `Reloader`'s implementation and the `sources()` callers change, in this PR.
+   - **As shipped:**
+     - Also lands `Source::watch`, `Requests::watch` and `ConfigManager::watch_hints()`.
+     - `NotifyWatcher` gains a `Dir` arm: it watches the directory itself (or its nearest
+       existing ancestor), and any event on one of its entries matches.
+     - A plan's own hints sit beside the request queue, so a round that only watches costs a
+       `Chain` no round.
+     - A failed run reports the hints recorded before the failure, including the failing
+       source's own hint and the `watch` hints of a round that returned an error.
+     - A failed binding also records its run's hints as the failed reload's. Any `Ok` commit
+       clears them; `Stale` neither records nor clears.
+     - An empty commit adopts changed hints and keeps its generation, so an absent file a plan
+       newly requests is watched even when the tree and the sources are unchanged.
 7. **`ProfilePlan`.**
    - Adds the `profiles` feature, off by default.
    - Adds a public `ProfilePlan` (root, `environment`, profiles, `reselect_on_reload`), `Select`

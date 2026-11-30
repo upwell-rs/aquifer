@@ -10,6 +10,7 @@ use super::tree::seed_defaults_into;
 use crate::format::FormatSet;
 use crate::managed::discovery::{self, Discovered};
 use crate::managed::{ConfigError, ConfigOverlay};
+use crate::sources::engine::Failed;
 use crate::sources::{
     BoxedPlan, FilePattern, Files, Memory, Nothing, Phase, ProfilePlan, Select, Selector,
 };
@@ -33,6 +34,7 @@ impl<S: FormatSet> ConfigManager<S> {
         let discovered = Discovered {
             root: ConfigValue::Table(Vec::new()),
             sources: Vec::new(),
+            watch: Vec::new(),
         };
 
         Self::loaded(
@@ -114,6 +116,7 @@ impl<S: FormatSet> ConfigManager<S> {
             resolvers,
             plan,
             sources: discovered.sources,
+            watch: discovered.watch,
             bindings: Vec::new(),
         }
     }
@@ -123,8 +126,9 @@ impl<S: FormatSet> ConfigManager<S> {
     /// set `S`, so a file created since is read and an optional file deleted since is skipped,
     /// exactly as a fresh load would, while state the plan froze at load (such as a profile
     /// selection) stays. A non-empty `overlay` merges above every source, before defaults fill
-    /// the remaining gaps. Returns the new tree, for diffing, and its files.
-    pub(crate) fn reread(&self, overlay: &ConfigOverlay) -> Result<Discovered, ConfigError> {
+    /// the remaining gaps. Returns the new tree, for diffing, its origins and its hints; a
+    /// failed run keeps the hints it reached, which a reloader watches.
+    pub(crate) fn reread(&self, overlay: &ConfigOverlay) -> Result<Discovered, Failed> {
         let (mut discovered, _) =
             discovery::read::<S, _>(self.plan.clone(), Phase::Reload, &self.resolvers)?;
 

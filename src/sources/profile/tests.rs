@@ -39,7 +39,7 @@ fn execute(
     phase: Phase,
     resolvers: &ResolverChain,
 ) -> Result<Run<ProfilePlan>, ConfigError> {
-    run::<Lines, _>(plan, phase, resolvers)
+    run::<Lines, _>(plan, phase, resolvers).map_err(ConfigError::from)
 }
 
 fn paths(run: &Run<ProfilePlan>) -> Vec<PathBuf> {

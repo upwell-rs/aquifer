@@ -58,11 +58,12 @@ struct Active {
 
 /// Watches the target's files with `notify` and requests a reload when one changes.
 ///
-/// A `File` hint watches the file's directory, non-recursively, since editors replace files.
-/// When that directory does not exist yet, the nearest ancestor that does exist is watched
-/// instead. An event requests a reload only if it names a hinted file, lies on the path to one
-/// that does not exist yet, or names no path (a rescan); backend errors are logged and request
-/// a reload too, since they usually mean dropped events.
+/// A `File` hint watches the file's directory, non-recursively, since editors replace files,
+/// and a `Dir` hint watches the directory itself. When that directory does not exist yet, the
+/// nearest ancestor that does exist is watched instead. An event requests a reload only if it
+/// names a hinted file or an entry of a hinted directory, lies on the path to one that does not
+/// exist yet, or names no path (a rescan); backend errors are logged and request a reload too,
+/// since they usually mean dropped events.
 pub struct NotifyWatcher {
     backend: Backend,
     active: Option<Active>,
@@ -185,9 +186,10 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl<S: FormatSet> Reloader<S> {
-    /// Watches the committed sources and reloads on change, on a background thread with no
-    /// async runtime: `ReloadDriver::new(self.clone()).watcher(NotifyWatcher::new()).start()`.
-    /// Dropping the handle stops watching.
+    /// Watches the reloader's [`watch_hints`](Self::watch_hints) and reloads on change, on a
+    /// background thread with no async runtime:
+    /// `ReloadDriver::new(self.clone()).watcher(NotifyWatcher::new()).start()`. Dropping the
+    /// handle stops watching.
     pub fn watch(&self) -> Result<DriverHandle, TriggerError> {
         ReloadDriver::new(self.clone())
             .watcher(NotifyWatcher::new())

@@ -198,6 +198,7 @@ fn resolve_failure_is_a_provider_error() {
     });
 
     let error = run::<Nil, _>(plan, Phase::Load, &resolvers)
+        .map_err(ConfigError::from)
         .err()
         .expect("a failing resolver fails the run");
 

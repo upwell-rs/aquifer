@@ -4,6 +4,7 @@ use std::fs;
 use super::super::ConfigManager;
 use crate::Toml;
 use crate::managed::ConfigError;
+use crate::sources::Origin;
 use crate::{MapResolver, ResolverChain};
 use tempfile::{Builder, TempDir};
 
@@ -51,7 +52,7 @@ fn exact_file_profiles_override_in_order_and_retain_sources() {
             .get::<bool>("app.first")
             .expect("read profile value")
     );
-    assert_eq!(manager.sources(), [base, first, second]);
+    assert_eq!(manager.sources(), [base, first, second].map(Origin::File));
 }
 
 #[test]
@@ -132,5 +133,8 @@ fn empty_explicit_chain_ignores_an_in_memory_profile_sentinel() {
         "ambient"
     );
     assert_eq!(isolated.get::<String>("value").expect("base value"), "base");
-    assert_eq!(isolated.sources(), &[root.path().join("application.toml")]);
+    assert_eq!(
+        isolated.sources(),
+        [Origin::File(root.path().join("application.toml"))]
+    );
 }

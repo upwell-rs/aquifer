@@ -129,6 +129,23 @@ fn a_directory_created_later_is_picked_up_and_re_armed_with_unchanged_hints() {
 }
 
 #[test]
+fn an_entry_added_to_a_hinted_directory_reloads() {
+    let probe = Probe::new();
+    let root = tempfile::tempdir().expect("temp dir");
+    let conf_d = root.path().join("conf.d");
+
+    fs::create_dir_all(&conf_d).expect("create the directory");
+    probe.set_hints(vec![WatchHint::Dir(conf_d.clone())]);
+
+    let handle = watching(&probe);
+    let before = settled(&probe);
+
+    fs::write(conf_d.join("10-db.toml"), "v = 0\n").expect("add an entry");
+    probe.wait_for_committed(before + 1);
+    handle.stop();
+}
+
+#[test]
 fn arming_before_starting_is_an_error() {
     let mut watcher = NotifyWatcher::new();
 

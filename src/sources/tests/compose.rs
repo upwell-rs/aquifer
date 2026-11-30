@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use super::engine::{Counting, load, origins, scripted};
 use super::table;
+use crate::WatchHint;
 use crate::format::Nil;
 use crate::managed::ConfigError;
 use crate::sources::{
@@ -239,6 +240,35 @@ fn chain_starts_b_after_a_s_last_requests_so_b_sees_them_merged() {
         ],
         "b runs in the round after a's last requests and sees them merged"
     );
+}
+
+#[test]
+fn chain_starts_b_in_the_same_round_when_a_only_watched() {
+    let log = Log::default();
+    let conf_d = WatchHint::Dir("conf.d".into());
+    let watching = {
+        let conf_d = conf_d.clone();
+
+        scripted(move |_, requests| {
+            requests.watch(conf_d.clone());
+
+            Ok(Flow::Done)
+        })
+    };
+
+    let chain = Rounds {
+        inner: Chain::new(watching, second(&log)),
+        log: Arc::clone(&log),
+    };
+
+    let run = load(chain).expect("the run succeeds");
+
+    assert_eq!(
+        *log.lock().expect("lock"),
+        ["round 0".to_string(), format!("b 0 sees {:?}", table(&[]))],
+        "watching is no request, so it costs no round"
+    );
+    assert_eq!(run.watch, [conf_d]);
 }
 
 #[test]

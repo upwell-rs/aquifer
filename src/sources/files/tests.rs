@@ -30,7 +30,7 @@ fn dashed() -> FilePattern {
 }
 
 fn load<N: Narrowing>(files: Files<N>) -> Result<Run<Files<N>>, ConfigError> {
-    run::<Both, _>(files, Phase::Load, &ResolverChain::empty())
+    run::<Both, _>(files, Phase::Load, &ResolverChain::empty()).map_err(ConfigError::from)
 }
 
 fn merged<N: Narrowing>(files: Files<N>) -> (ConfigValue, Vec<PathBuf>) {

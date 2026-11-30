@@ -6,6 +6,7 @@ use std::sync::Arc;
 use tempfile::TempDir;
 
 use super::{Lines, Pairs, table, write};
+use crate::WatchHint;
 use crate::format::Nil;
 use crate::managed::ConfigError;
 use crate::sources::Memory;
@@ -297,5 +298,35 @@ fn a_shared_source_reads_through_its_arc() {
     assert_eq!(
         Source::read(&shared).expect("an absent file is no error"),
         None
+    );
+}
+
+#[test]
+fn a_file_is_watched_whether_or_not_it_exists() {
+    let dir = TempDir::new().expect("create a temp dir");
+    let present = write(dir.path(), "app.lines", "name = aquifer\n");
+    let absent = dir.path().join("app-dev.lines");
+
+    let present_hint = File::new(&present, Lines).watch();
+    let absent_hint = File::new(&absent, Lines).optional().watch();
+
+    assert_eq!(present_hint, Some(WatchHint::File(present)));
+    assert_eq!(absent_hint, Some(WatchHint::File(absent)));
+}
+
+#[test]
+fn a_memory_document_is_not_watched() {
+    let memory = Memory::new(Lines, "name = aquifer\n");
+
+    assert_eq!(memory.watch(), None);
+}
+
+#[test]
+fn a_shared_source_is_watched_through_its_arc() {
+    let shared: Arc<dyn Source> = Arc::new(File::new("absent.lines", Lines));
+
+    assert_eq!(
+        Source::watch(&shared),
+        Some(WatchHint::File(PathBuf::from("absent.lines")))
     );
 }
