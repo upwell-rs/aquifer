@@ -41,7 +41,7 @@ println!("port {}", server.get().port);
 |---|---|
 | `/` (root) | `aquifer`, the configuration core. |
 | `crates/aquifer-macros` | `#[derive(Config)]`, re-exported as `aquifer::Config`. |
-| `crates/*` | Companion crates (`aquifer-toml`, `aquifer-yaml`, ...) as they are split out (aquifer#11). |
+| `crates/*` | Companion crates for heavy dependencies, as they are split out (aquifer#11). Formats and profiles are features of `aquifer` instead. |
 
 The root crate holds two layers. The **parser** is the format-agnostic core: a normalized
 `ConfigValue` tree, the placeholder grammar, a `Resolver` chain and a `from_value`
@@ -59,8 +59,8 @@ also declares where the type lives, for `get_declared` and the other `*_declared
 
 | Feature | Default | Effect |
 |---|---|---|
-| `toml` | yes | TOML sources. |
-| `yaml` | no | YAML sources (`serde_yaml_ng`). |
+| `toml` | yes | `format::toml` and `Toml`, which joins the `Enabled` format set. |
+| `yaml` | no | `format::yaml` and `Yaml` (`serde_yaml_ng`), which joins the `Enabled` format set. |
 | `watch` | no | `watch::NotifyWatcher` and `Reloader::watch()`: reload when a config file changes (`notify`), with no async runtime. |
 | `tokio` | no | `aquifer::tokio`: `ReloadDriver` on a tokio runtime and a `SIGHUP` trigger (`tokio`). |
 | `dirs` | yes | Application directories with native or XDG layouts (`etcetera`). |

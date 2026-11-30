@@ -8,8 +8,9 @@ use std::path::{Path, PathBuf};
 use tracing::{debug, trace};
 
 use super::ConfigError;
-use super::source::{Parser, merge_into};
+use super::source::merge_into;
 use crate::ConfigValue;
+use crate::format::{AnyFormat, Formats};
 
 /// How a manager's tree is read. A reload runs it again with the profile selection frozen at
 /// load.
@@ -40,18 +41,15 @@ enum Presence {
 }
 
 impl Discovery {
-    /// Reads the tree, choosing each file's parser from `parsers` by extension.
-    pub(super) fn read(
-        &self,
-        parsers: &[(&'static str, Parser)],
-    ) -> Result<Discovered, ConfigError> {
+    /// Reads the tree, choosing each file's format from `formats` by extension.
+    pub(super) fn read(&self, formats: &Formats) -> Result<Discovered, ConfigError> {
         match self {
             Self::Memory(root) => Ok(Discovered {
                 root: root.clone(),
                 sources: Vec::new(),
             }),
-            Self::Directory { dir, profiles } => read_directory(dir, profiles, parsers),
-            Self::File { path, profiles } => read_file(path, profiles, parsers),
+            Self::Directory { dir, profiles } => read_directory(dir, profiles, formats),
+            Self::File { path, profiles } => read_file(path, profiles, formats),
         }
     }
 }
@@ -59,14 +57,14 @@ impl Discovery {
 fn read_directory(
     dir: &Path,
     profiles: &[String],
-    parsers: &[(&'static str, Parser)],
+    formats: &Formats,
 ) -> Result<Discovered, ConfigError> {
     let mut discovered = Discovered::empty();
 
-    discovered.merge_stem(dir, "application", parsers)?;
+    discovered.merge_stem(dir, "application", formats)?;
 
     for profile in profiles {
-        discovered.merge_stem(dir, &format!("application-{profile}"), parsers)?;
+        discovered.merge_stem(dir, &format!("application-{profile}"), formats)?;
     }
 
     Ok(discovered)
@@ -75,7 +73,7 @@ fn read_directory(
 fn read_file(
     path: &Path,
     profiles: &[String],
-    parsers: &[(&'static str, Parser)],
+    formats: &Formats,
 ) -> Result<Discovered, ConfigError> {
     let unsupported = || ConfigError::UnsupportedFormat {
         path: path.to_path_buf(),
@@ -89,19 +87,15 @@ fn read_file(
         .extension()
         .and_then(|extension| extension.to_str())
         .ok_or_else(unsupported)?;
-    let parser = parsers
-        .iter()
-        .find(|(candidate, _)| *candidate == extension)
-        .map(|(_, parser)| *parser)
-        .ok_or_else(unsupported)?;
+    let format = formats.for_extension(extension).ok_or_else(unsupported)?;
     let mut discovered = Discovered::empty();
 
-    discovered.merge(path.to_path_buf(), parser, Presence::Required)?;
+    discovered.merge(path.to_path_buf(), format, Presence::Required)?;
 
     for profile in profiles {
         let sibling = parent.join(format!("{stem}-{profile}.{extension}"));
 
-        discovered.merge(sibling, parser, Presence::Optional)?;
+        discovered.merge(sibling, format, Presence::Optional)?;
     }
 
     Ok(discovered)
@@ -115,17 +109,12 @@ impl Discovered {
         }
     }
 
-    /// Merges every present `stem.<ext>` file under `dir`, in parser order.
-    fn merge_stem(
-        &mut self,
-        dir: &Path,
-        stem: &str,
-        parsers: &[(&'static str, Parser)],
-    ) -> Result<(), ConfigError> {
-        for (extension, parser) in parsers {
+    /// Merges every present `stem.<ext>` file under `dir`, in search order.
+    fn merge_stem(&mut self, dir: &Path, stem: &str, formats: &Formats) -> Result<(), ConfigError> {
+        for (extension, format) in formats.extensions() {
             self.merge(
                 dir.join(format!("{stem}.{extension}")),
-                *parser,
+                format,
                 Presence::Optional,
             )?;
         }
@@ -139,7 +128,7 @@ impl Discovered {
     fn merge(
         &mut self,
         path: PathBuf,
-        parser: Parser,
+        format: AnyFormat,
         presence: Presence,
     ) -> Result<(), ConfigError> {
         let text = match std::fs::read_to_string(&path) {
@@ -156,7 +145,7 @@ impl Discovered {
 
             Err(source) => return Err(ConfigError::Io { path, source }),
         };
-        let parsed = match parser(&text) {
+        let parsed = match format.parse(&text) {
             Ok(parsed) => parsed,
             Err(source) => return Err(ConfigError::Parse { path, source }),
         };

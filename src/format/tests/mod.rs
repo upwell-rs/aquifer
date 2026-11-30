@@ -2,6 +2,7 @@
 //! which format parsed a document.
 
 mod any;
+#[cfg(any(feature = "toml", feature = "yaml"))]
 mod builtin;
 mod formats;
 mod set;

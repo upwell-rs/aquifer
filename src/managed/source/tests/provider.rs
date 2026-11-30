@@ -5,7 +5,8 @@ use std::collections::HashMap;
 use std::error::Error;
 use std::fs;
 
-use super::super::{ConfigManager, Toml};
+use super::super::ConfigManager;
+use crate::Toml;
 use crate::managed::ConfigError;
 use crate::{MapResolver, ProviderError, Resolver, ResolverChain};
 use tempfile::Builder;

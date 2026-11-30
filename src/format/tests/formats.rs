@@ -48,6 +48,23 @@ fn extensions_match_exactly() {
 }
 
 #[test]
+fn the_enabled_formats_search_toml_then_yaml() {
+    let toml: &[(&str, &str)] = &[("toml", "toml")];
+    let yaml: &[(&str, &str)] = &[("yaml", "yaml"), ("yml", "yaml")];
+    let expected: Vec<(&str, &str)> = [
+        cfg!(feature = "toml").then_some(toml),
+        cfg!(feature = "yaml").then_some(yaml),
+    ]
+    .into_iter()
+    .flatten()
+    .flatten()
+    .copied()
+    .collect();
+
+    assert_eq!(claims(&Formats::enabled()), expected);
+}
+
+#[test]
 fn the_empty_set_claims_no_extension() {
     let formats = Formats::of::<Nil>();
 

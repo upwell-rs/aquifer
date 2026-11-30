@@ -40,11 +40,7 @@ impl<T: ConfigProperties> ConfigDefaults for T {
         T::DEFAULTS
     }
 }
-#[cfg(feature = "toml")]
-pub use source::Toml;
-#[cfg(feature = "yaml")]
-pub use source::Yaml;
-pub use source::{ConfigManager, Dynamic, Format, FormatId};
+pub use source::{ConfigManager, Dynamic};
 
 /// Errors from loading, merging, and binding configuration.
 #[derive(Debug, thiserror::Error)]

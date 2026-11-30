@@ -15,10 +15,14 @@ pub mod toml;
 #[cfg(feature = "yaml")]
 pub mod yaml;
 
+#[cfg(feature = "toml")]
+pub use self::toml::Toml;
+#[cfg(feature = "yaml")]
+pub use self::yaml::Yaml;
 pub use any::{AnyFormat, Format};
 pub use formats::Formats;
 pub use id::FormatId;
-pub use set::{Cons, FormatSet, Nil};
+pub use set::{Cons, Enabled, FormatSet, Nil};
 
 #[cfg(test)]
 mod tests;

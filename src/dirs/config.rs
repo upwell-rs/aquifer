@@ -2,7 +2,7 @@
 //! config directory.
 
 use super::{Directories, Layout};
-use crate::{ConfigError, ConfigManager, DirectoriesResolver, Format, ResolverChain};
+use crate::{ConfigError, ConfigManager, DirectoriesResolver, FormatSet, ResolverChain};
 
 impl<L: Layout> From<&Directories<L>> for DirectoriesResolver {
     fn from(directories: &Directories<L>) -> Self {
@@ -20,7 +20,7 @@ impl<F> ConfigManager<F> {
     }
 }
 
-impl<F: Format> ConfigManager<F> {
+impl<F: FormatSet> ConfigManager<F> {
     /// Loads config from the config directory of `directories`, exactly as
     /// [`load_in`](Self::load_in) loads from a directory, then registers the
     /// `${@<label>}` namespace with [`with_directories`](Self::with_directories).

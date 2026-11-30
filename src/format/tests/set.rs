@@ -1,5 +1,18 @@
 use super::{Alpha, Beta, Delta, Epsilon, Gamma, Zeta, ids};
-use crate::format::{Cons, FormatSet, Nil};
+use crate::format::{Cons, Enabled, FormatSet, Nil};
+
+#[test]
+fn enabled_lists_the_enabled_formats_toml_first() {
+    let expected: Vec<&str> = [
+        cfg!(feature = "toml").then_some("toml"),
+        cfg!(feature = "yaml").then_some("yaml"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+
+    assert_eq!(ids::<Enabled>(), expected);
+}
 
 #[test]
 fn the_empty_set_has_no_formats() {

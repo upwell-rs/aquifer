@@ -56,6 +56,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each reload in its own task, and stops gracefully with `handle.stop().await`. `Sighup`
   reloads on `SIGHUP` and exists on Unix only.
 
+- Static format sets (#2). A `Format` is a stateless type with an open `FormatId`
+  (`FormatId::new("json5")`), the `EXTENSIONS` it claims and an associated `parse`. Formats
+  compose into a `FormatSet`: `Cons<MyFormat, Enabled>`, `Nil`, or a tuple of up to six, where
+  an earlier format wins an extension or an id that a later one also claims. `Enabled` lists
+  every built-in format whose feature is on, `Toml` then `Yaml`, so a set built on it compiles
+  under every combination of features. `Formats` is a set converted once into a runtime list
+  (`Formats::of::<S>()`, `enabled()`, `for_extension`, `extensions`), and `AnyFormat` is one
+  format with its type erased. `ConfigManager::<S>` loads with any set, such as
+  `ConfigManager::<Cons<MyFormat, Enabled>>`.
+
 ### Changed
 
 - **Breaking:** the reload triggers are pluggable and the core no longer depends on tokio
@@ -75,6 +85,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Aquifer is licensed under MIT OR Apache-2.0 instead of MIT alone; both texts ship with
   each crate.
 
+- **Breaking:** `Format` is `{ ID: FormatId, EXTENSIONS, parse }` instead of
+  `{ ID, parsers() }`, and `ConfigManager<F>` takes a `FormatSet`. `Toml` and `Yaml` live in
+  the feature-gated `format::toml` and `format::yaml` (still re-exported as `aquifer::Toml`
+  and `aquifer::Yaml`) and parse with `Toml::parse(text)` and `Yaml::parse(text)`. `Dynamic`
+  is an alias of `Enabled`. A manager keeps its set as `Formats`, so a reload re-reads with
+  the set it was loaded with (#2).
+
 ### Removed
 
 - **Breaking:** `ConfigManager` no longer records triggers: `ReloadTriggers`,
@@ -85,6 +102,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `condition::resolve`, `load_from` over `DirectoriesManager`) stays in upwell-config (#1).
 - The `di-check` feature, and the reloader's `catch_unwind` and poisoned-mutex recovery
   (#6).
+
+- **Breaking:** the closed `FormatId` enum, `ConfigManager::format()`, and the public
+  `format::toml::{from_str, from_toml}` and `format::yaml::{from_str, from_yaml}`; use
+  `Toml::parse` and `Yaml::parse` (#2).
 
 ### Fixed
 

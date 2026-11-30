@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use super::{AnyFormat, FormatSet};
+use super::{AnyFormat, Enabled, FormatSet};
 
 /// A format set converted to a value: what searches use at runtime.
 ///
@@ -35,6 +35,11 @@ impl Formats {
         Self {
             extensions: extensions.into(),
         }
+    }
+
+    /// The [`Enabled`] formats.
+    pub fn enabled() -> Self {
+        Self::of::<Enabled>()
     }
 
     /// The first format that claims `extension` (without the dot; matched exactly).

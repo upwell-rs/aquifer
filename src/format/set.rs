@@ -68,3 +68,24 @@ tuple_set!(3; A: 0, B: 1, C: 2);
 tuple_set!(4; A: 0, B: 1, C: 2, D: 3);
 tuple_set!(5; A: 0, B: 1, C: 2, D: 3, E: 4);
 tuple_set!(6; A: 0, B: 1, C: 2, D: 3, E: 4, F: 5);
+
+/// Defines `$ident` as `$ty` ahead of `$prev` when feature `$feature` is on, else as `$prev`.
+macro_rules! impl_set {
+    ($ident:ident = ($feature:literal, $ty:ty); prev = $prev:ty) => {
+        #[cfg(feature = $feature)]
+        type $ident = Cons<$ty, $prev>;
+        #[cfg(not(feature = $feature))]
+        type $ident = $prev;
+    };
+}
+
+type Set0 = Nil;
+
+impl_set!(Set1 = ("yaml", super::yaml::Yaml); prev = Set0);
+impl_set!(Set2 = ("toml", super::toml::Toml); prev = Set1);
+
+/// Every built-in format whose feature is enabled: `Toml`, then `Yaml`.
+///
+/// It grows when a format feature turns on, and is [`Nil`] with none, so a set built on it,
+/// such as `Cons<MyFormat, Enabled>`, compiles under every combination of features.
+pub type Enabled = Set2;
