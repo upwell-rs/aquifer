@@ -72,13 +72,14 @@ jobs:
 
   features:
     # Each feature must build, lint and test on its own: features only add API, so no
-    # feature may lean on another being enabled. Mirrors `just features`. A feature name applies
-    # to every workspace crate that declares it.
+    # feature may lean on another being enabled. The format features also run together, since
+    # each one changes `Enabled`. Mirrors `just features`. A feature name applies to every
+    # workspace crate that declares it.
     name: Features (${{ matrix.feature || 'none' }})
     strategy:
       fail-fast: false
       matrix:
-        feature: ["", toml, yaml, watch, tokio, dirs, derive]
+        feature: ["", toml, yaml, "toml,yaml", watch, tokio, dirs, derive]
     runs-on: ubuntu-latest
     steps:
       - *checkout
