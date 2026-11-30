@@ -98,12 +98,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each crate.
 
 - **Breaking:** `Format` is `{ ID: FormatId, EXTENSIONS, parse }` instead of
-  `{ ID, parsers() }`, and `ConfigManager<S = Enabled>` takes a `FormatSet`. `Toml` and `Yaml`
-  live in the feature-gated `format::toml` and `format::yaml` (still re-exported as
-  `aquifer::Toml` and `aquifer::Yaml`) and parse with `Toml::parse(text)` and
-  `Yaml::parse(text)`. `Reloader` and `StagedReload` keep the manager's set as a type
-  parameter (`Reloader<S = Enabled>`), so a reload re-reads with the set the manager was
-  loaded with; `Reloader::new` takes a `ConfigManager<S>` and returns a `Reloader<S>` (#2).
+  `{ ID, parsers() }`, and `ConfigManager<F>` takes a `FormatSet`. `Toml` and `Yaml` live in
+  the feature-gated `format::toml` and `format::yaml` (still re-exported as `aquifer::Toml`
+  and `aquifer::Yaml`) and parse with `Toml::parse(text)` and `Yaml::parse(text)`. `Dynamic`
+  is an alias of `Enabled`. A manager keeps its set as `Formats`, so a reload re-reads with
+  the set it was loaded with (#2).
+- A profile name must match `[A-Za-z0-9_-][A-Za-z0-9_.-]*`. A name that does not (one with a
+  `/`, a space, a leading `.`, or an empty one) is skipped with a warning naming its position
+  instead of being joined into a file path, so a profile can no longer read a file outside its
+  base's directory (#3).
 
 ### Removed
 

@@ -6,12 +6,14 @@
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use tracing::debug;
+use tracing::{debug, warn};
 
 use super::ConfigError;
 use crate::format::FormatSet;
 use crate::sources::engine::{self, Run, RunError};
-use crate::sources::{File, Flow, Memory, Nothing, Phase, Plan, Requests, Round, Single};
+use crate::sources::{
+    FilePattern, Files, Flow, Memory, Nothing, Phase, Plan, Requests, Round, Single,
+};
 use crate::{ConfigValue, ResolverChain};
 
 /// The resolver key whose comma-separated names come before the explicit profiles of an
@@ -173,66 +175,33 @@ impl Selection {
 }
 
 impl Search {
-    fn request_base<S: FormatSet>(&self, requests: &mut Requests) -> Result<(), ConfigError> {
+    /// The base files.
+    fn root(&self) -> Files {
         match self {
-            Self::Directory(dir) => request_stem::<S>(dir, "application", requests),
-
-            Self::File(path) => {
-                file_parts(path)?;
-                requests.push(File::<S>::by_extension(path)?);
-
-                Ok(())
-            }
+            Self::Directory(dir) => Files::new(dir.clone(), "application"),
+            Self::File(path) => Files::exact(path.clone()),
         }
     }
 
-    fn request_profile<S: FormatSet>(
+    fn request_base(&self, formats: &Formats, requests: &mut Requests) -> Result<(), ConfigError> {
+        self.root().request(formats, requests)
+    }
+
+    fn request_profile(
         &self,
         profile: &str,
         requests: &mut Requests,
     ) -> Result<(), ConfigError> {
-        match self {
-            Self::Directory(dir) => {
-                request_stem::<S>(dir, &format!("application-{profile}"), requests)
-            }
+        let pattern = FilePattern::new("{base}-{name}").expect("the legacy pattern is valid");
 
-            Self::File(path) => {
-                let (stem, extension) = file_parts(path)?;
-                let parent = path.parent().unwrap_or_else(|| Path::new("."));
-                let sibling = parent.join(format!("{stem}-{profile}.{extension}"));
-
-                requests.push(File::<S>::by_extension(sibling)?.optional());
+        match self.root().profile(&pattern, profile) {
+            Ok(files) => files.request(formats, requests),
+            Err(invalid) => {
+                warn!(target: "aquifer", position = invalid.position, "skipping an invalid profile name");
 
                 Ok(())
             }
         }
-    }
-}
-
-/// Requests every `stem.<ext>` file under `dir`, optional, one per extension of `S` in search
-/// order, each parsed by the format of `S` that claims it.
-fn request_stem<S: FormatSet>(
-    dir: &Path,
-    stem: &str,
-    requests: &mut Requests,
-) -> Result<(), ConfigError> {
-    for extension in S::extensions() {
-        requests.push(File::<S>::by_extension(dir.join(format!("{stem}.{extension}")))?.optional());
-    }
-
-    Ok(())
-}
-
-/// The UTF-8 stem and extension of an exact file, which its siblings are named after.
-fn file_parts(path: &Path) -> Result<(&str, &str), ConfigError> {
-    let stem = path.file_stem().and_then(|stem| stem.to_str());
-    let extension = path.extension().and_then(|extension| extension.to_str());
-
-    match stem.zip(extension) {
-        Some(parts) => Ok(parts),
-        None => Err(ConfigError::UnsupportedFormat {
-            path: path.to_path_buf(),
-        }),
     }
 }
 

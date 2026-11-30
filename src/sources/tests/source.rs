@@ -7,9 +7,10 @@ use tempfile::TempDir;
 use super::{Lines, Pairs, table, write};
 use crate::format::Nil;
 use crate::managed::ConfigError;
+use crate::sources::Memory;
 use crate::sources::origin::{Origin, Presence};
+use crate::sources::source::File;
 use crate::sources::source::Source;
-use crate::sources::{File, Memory};
 
 /// A `.lines` file read through the set of [`Lines`] alone.
 fn lines_file(path: &Path) -> File<Lines> {
