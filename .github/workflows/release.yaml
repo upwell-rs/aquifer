@@ -3,6 +3,11 @@
 #   (release/stable-api) `pre: pre` gives X.Y.Z-pre.N; empty `pre` gives the stable X.Y.Z.
 # - Merging the release PR changes the version, and that push publishes: a pre-release from the
 #   release branch, a stable version only once the release branch is squash-merged into master.
+# - Nothing else publishes or runs a job. Pushes to feature branches don't start this workflow, so
+#   adding a dependency doesn't either. On a release branch, `publish` runs only for the squash
+#   commit of a release PR: release-flow always titles it `chore: release <version>`. On master
+#   (stable versions only) every push to Cargo.toml is a release branch landing, so it runs there.
+#   publish still checks that the push changed the version before it publishes.
 #
 # Toolchain: stable, not the MSRV. cargo-semver-checks reads the rustdoc JSON of the toolchain it
 # runs on and supports only a window of recent formats; CI still builds and tests the MSRV.
@@ -15,7 +20,7 @@ name: Release
 
 on:
   push:
-    branches: ["**"]
+    branches: [master, "release/**"]
     paths: [Cargo.toml]
   workflow_dispatch:
     inputs:
@@ -33,7 +38,10 @@ permissions:
 
 jobs:
   publish:
-    if: github.event_name == 'push' && github.repository_owner == 'upwell-rs'
+    if: >-
+      github.event_name == 'push' && github.repository_owner == 'upwell-rs' &&
+      (github.ref_name == github.event.repository.default_branch ||
+       startsWith(github.event.head_commit.message, 'chore: release '))
     runs-on: ubuntu-latest
     permissions:
       contents: write

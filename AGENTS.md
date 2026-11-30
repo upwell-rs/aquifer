@@ -60,6 +60,10 @@ Releases run through [release-flow](https://github.com/retrokiller543/release-fl
 - **Pre-releases** (`X.Y.Z-pre.N`, `X.Y.Z-rc.N`) publish from the release branch. The stable
   `X.Y.Z` is set on the release branch with an empty `pre`, then the release branch is
   squash-merged into `master`, which publishes it.
+- **Only releases start a Release run.** Changing `Cargo.toml` on a feature branch, or merging it
+  into a release branch (a new dependency, say), runs no Release job. Keep the release PR's
+  `chore: release <version>` title: on a release branch, that title in the squash commit is what
+  starts the publish job.
 
 ## Before every commit / PR
 
