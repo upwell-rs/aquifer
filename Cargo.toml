@@ -6,7 +6,7 @@ resolver = "3"
 version = "0.0.0"
 rust-version = "1.91"
 edition = "2024"
-license = "MIT"
+license = "MIT OR Apache-2.0"
 authors = ["Emil Schütt <emil.schutt@gmail.com>"]
 repository = "https://github.com/upwell-rs/aquifer"
 keywords = ["config", "configuration", "settings", "toml", "yaml"]
@@ -48,7 +48,7 @@ authors.workspace = true
 repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
-include = ["/src/**", "/Cargo.toml", "/README.md", "/CHANGELOG.md"]
+include = ["/src/**", "/Cargo.toml", "/README.md", "/CHANGELOG.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
 
 [lints]
 workspace = true

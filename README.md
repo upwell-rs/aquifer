@@ -75,4 +75,4 @@ cargo nextest run --workspace --all-features
 
 ## License
 
-MIT
+Licensed under either of [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.

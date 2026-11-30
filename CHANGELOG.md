@@ -40,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   default (#10).
 - TOML and YAML syntax errors keep the parser's typed error as their source instead of a
   string, and trigger reload outcomes keep their typed errors (#10).
+- Aquifer is licensed under MIT OR Apache-2.0 instead of MIT alone; both texts ship with
+  each crate.
 
 ### Removed
 
