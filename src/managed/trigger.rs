@@ -128,11 +128,11 @@ pub async fn stop_reload_triggers(handles: Vec<JoinHandle<()>>) {
 /// How one triggered reload ended.
 #[cfg(any(unix, feature = "watch"))]
 #[derive(Debug)]
-enum ReloadOutcome {
+enum ReloadOutcome<E> {
     Reloaded(ReloadSummary),
-    Failed(String),
+    Failed(E),
     Panicked,
-    Aborted(String),
+    Aborted(tokio::task::JoinError),
 }
 
 /// Runs one reload in its own task, so a panicking reload surfaces as a [`JoinError`] and
@@ -140,14 +140,17 @@ enum ReloadOutcome {
 ///
 /// [`JoinError`]: tokio::task::JoinError
 #[cfg(any(unix, feature = "watch"))]
-async fn reload_once<T: ReloadTarget>(target: &T, reload_cause: ReloadCause) -> ReloadOutcome {
+async fn reload_once<T: ReloadTarget>(
+    target: &T,
+    reload_cause: ReloadCause,
+) -> ReloadOutcome<T::Error> {
     let task = target.clone();
 
     match tokio::spawn(async move { task.trigger_reload(reload_cause).await }).await {
         Ok(Ok(report)) => ReloadOutcome::Reloaded(report),
-        Ok(Err(error)) => ReloadOutcome::Failed(error.to_string()),
+        Ok(Err(error)) => ReloadOutcome::Failed(error),
         Err(error) if error.is_panic() => ReloadOutcome::Panicked,
-        Err(error) => ReloadOutcome::Aborted(error.to_string()),
+        Err(error) => ReloadOutcome::Aborted(error),
     }
 }
 

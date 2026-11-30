@@ -2,6 +2,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use crate::error::{TemplateError, TemplateErrorKind};
+use crate::provider::ProviderError;
 use crate::value::{ConfigStr, ConfigValue, Placeholder, Segment, lookup_path};
 
 /// Maximum nesting depth for transitive placeholder resolution. Cycle detection
@@ -24,17 +25,28 @@ const MAX_DESERIALIZATION_RENDERED_BYTES: usize = 1_048_576;
 ///
 /// Config-property-path resolution is deliberately *not* a `Resolver`: it must read
 /// the same tree being deserialized, so it is handled inside [`ResolveCtx`].
+///
+/// A resolver answers in one of three ways:
+///
+/// - `Ok(Some(value))`: the value for `key`.
+/// - `Ok(None)`: this resolver has no value for `key`, so a [`ResolverChain`] moves on to the
+///   next resolver and, if none answers, to a placeholder default.
+/// - `Err(`[`ProviderError`]`)`: the resolver cannot answer. This is an error, never a
+///   fallthrough: the chain stops and no default is used. In particular
+///   [`ProviderError::NotFound`] means the resolver *owns* the key but its backing item is
+///   gone, such as a deleted secret.
 pub trait Resolver: Send + Sync {
-    /// Returns the raw value for `key`, or `None` if this source has none.
-    fn resolve(&self, key: &str) -> Option<Cow<'_, str>>;
+    /// Returns the raw value for `key`, `Ok(None)` if this source has none, or a
+    /// [`ProviderError`] if it owns the key but cannot answer.
+    fn resolve(&self, key: &str) -> Result<Option<Cow<'_, str>>, ProviderError>;
 }
 
 /// Resolves keys from process environment variables.
 pub struct EnvResolver;
 
 impl Resolver for EnvResolver {
-    fn resolve(&self, key: &str) -> Option<Cow<'_, str>> {
-        std::env::var(key).ok().map(Cow::Owned)
+    fn resolve(&self, key: &str) -> Result<Option<Cow<'_, str>>, ProviderError> {
+        Ok(std::env::var(key).ok().map(Cow::Owned))
     }
 }
 
@@ -42,8 +54,8 @@ impl Resolver for EnvResolver {
 pub struct MapResolver(pub HashMap<String, String>);
 
 impl Resolver for MapResolver {
-    fn resolve(&self, key: &str) -> Option<Cow<'_, str>> {
-        self.0.get(key).map(|value| Cow::Borrowed(value.as_str()))
+    fn resolve(&self, key: &str) -> Result<Option<Cow<'_, str>>, ProviderError> {
+        Ok(self.0.get(key).map(|value| Cow::Borrowed(value.as_str())))
     }
 }
 
@@ -62,8 +74,17 @@ impl ResolverChain {
     }
 
     /// The first resolver in the chain that has a value for `key`.
-    pub fn resolve(&self, key: &str) -> Option<Cow<'_, str>> {
-        self.0.iter().find_map(|resolver| resolver.resolve(key))
+    ///
+    /// `Ok(None)` moves on to the next resolver. An `Err` stops the chain and propagates
+    /// (fail closed): later resolvers are not consulted.
+    pub fn resolve(&self, key: &str) -> Result<Option<Cow<'_, str>>, ProviderError> {
+        for resolver in &self.0 {
+            if let Some(value) = resolver.resolve(key)? {
+                return Ok(Some(value));
+            }
+        }
+
+        Ok(None)
     }
 }
 
@@ -168,7 +189,7 @@ impl<'cfg, 'r> ResolveCtx<'cfg, 'r> {
         let is_namespace = p.key.starts_with('@');
 
         let resolved = if is_namespace {
-            self.resolve_namespace(&p.key)
+            self.resolve_namespace(&p.key)?
         } else if p.key.contains('.') {
             self.resolve_path_then_env(&p.key)?
         } else if is_screaming(&p.key) {
@@ -208,8 +229,19 @@ impl<'cfg, 'r> ResolveCtx<'cfg, 'r> {
     /// Namespace keys are reserved: they are never config-tree paths nor environment
     /// variables, so only the chain (where a host registers namespace resolvers such as
     /// the directories resolver) is consulted.
-    fn resolve_namespace(&self, key: &str) -> Option<String> {
-        self.resolvers.resolve(key).map(Cow::into_owned)
+    fn resolve_namespace(&self, key: &str) -> Result<Option<String>, TemplateError> {
+        Ok(self.resolve_chain(key)?.map(Cow::into_owned))
+    }
+
+    /// Consults the resolver chain, naming the placeholder key (never a value) on failure.
+    fn resolve_chain(&self, key: &str) -> Result<Option<Cow<'r, str>>, TemplateError> {
+        self.resolvers.resolve(key).map_err(|source| {
+            TemplateErrorKind::Provider {
+                key: key.to_string(),
+                source,
+            }
+            .into()
+        })
     }
 
     /// Config path first, then the resolver chain (env). Used for dotted keys and
@@ -219,13 +251,13 @@ impl<'cfg, 'r> ResolveCtx<'cfg, 'r> {
             return Ok(Some(value));
         }
 
-        Ok(self.resolvers.resolve(key).map(Cow::into_owned))
+        Ok(self.resolve_chain(key)?.map(Cow::into_owned))
     }
 
     /// Resolver chain (env) first, then the config tree. Used for single-segment
     /// keys that look like an env var (SCREAMING_SNAKE_CASE).
     fn resolve_env_then_path(&mut self, key: &str) -> Result<Option<String>, TemplateError> {
-        if let Some(value) = self.resolvers.resolve(key) {
+        if let Some(value) = self.resolve_chain(key)? {
             return Ok(Some(value.into_owned()));
         }
 
@@ -307,3 +339,6 @@ fn is_screaming(key: &str) -> bool {
 
     has_upper && !has_lower
 }
+
+#[cfg(test)]
+mod tests;

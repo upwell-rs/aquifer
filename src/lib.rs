@@ -47,6 +47,7 @@ mod error;
 pub mod format;
 mod managed;
 mod parse;
+mod provider;
 pub mod reload;
 mod resolve;
 pub mod schema;
@@ -64,6 +65,7 @@ pub use defaults::{DefaultSpec, EnumTag};
 #[cfg(feature = "dirs")]
 pub use dirs::{DirKind, Directories, DirectoriesError};
 pub use error::{TemplateError, TemplateErrorKind};
+pub use provider::ProviderError;
 pub use reload::{Changed, Live, ReloadError, Reloader, StagedReload};
 pub use resolve::{EnvResolver, MapResolver, ResolveCtx, Resolver, ResolverChain};
 pub use value::{ConfigStr, ConfigValue, Placeholder, Segment};

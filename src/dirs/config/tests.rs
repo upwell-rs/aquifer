@@ -17,7 +17,11 @@ fn a_resolver_converted_from_directories_answers_their_paths() {
     let resolver = DirectoriesResolver::from(&directories);
 
     assert_eq!(
-        resolver.resolve("@config").as_deref().map(PathBuf::from),
+        resolver
+            .resolve("@config")
+            .expect("the directories resolver never fails")
+            .as_deref()
+            .map(PathBuf::from),
         Some(directories.config_dir().to_path_buf())
     );
 }

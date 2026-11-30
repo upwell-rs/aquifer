@@ -5,6 +5,8 @@ use super::{ConfigManager, Format, FormatId, Parser};
 use crate::managed::ConfigError;
 
 #[cfg(feature = "toml")]
+mod provider;
+#[cfg(feature = "toml")]
 mod toml;
 
 /// A format with no parser, as `Dynamic` is when no format feature is enabled.

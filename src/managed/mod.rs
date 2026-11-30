@@ -81,6 +81,15 @@ pub enum ConfigError {
         #[source]
         source: crate::TemplateError,
     },
+
+    /// A resolver failed while answering a key read at load, such as `UPWELL_PROFILES`.
+    /// The key names the lookup, never a resolved value.
+    #[error("resolver failed for '{key}': {source}")]
+    Provider {
+        key: String,
+        #[source]
+        source: crate::ProviderError,
+    },
 }
 
 /// A struct readable from a configuration subtree, with compile-time defaults and schema.

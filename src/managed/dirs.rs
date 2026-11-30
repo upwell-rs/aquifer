@@ -8,7 +8,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use crate::Resolver;
+use crate::{ProviderError, Resolver};
 
 /// A [`Resolver`](crate::Resolver) backing the `@` directory namespace.
 ///
@@ -37,11 +37,15 @@ impl DirectoriesResolver {
 }
 
 impl Resolver for DirectoriesResolver {
-    fn resolve(&self, key: &str) -> Option<Cow<'_, str>> {
-        let label = key.strip_prefix('@')?;
+    fn resolve(&self, key: &str) -> Result<Option<Cow<'_, str>>, ProviderError> {
+        let Some(label) = key.strip_prefix('@') else {
+            return Ok(None);
+        };
 
-        let path = self.entries.get(label)?;
+        let Some(path) = self.entries.get(label) else {
+            return Ok(None);
+        };
 
-        Some(Cow::Owned(path.to_string_lossy().into_owned()))
+        Ok(Some(Cow::Owned(path.to_string_lossy().into_owned())))
     }
 }

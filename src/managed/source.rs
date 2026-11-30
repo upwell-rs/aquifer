@@ -178,7 +178,7 @@ impl<F: Format> ConfigManager<F> {
         profiles: &[String],
         resolvers: ResolverChain,
     ) -> Result<Self, ConfigError> {
-        let active = resolve_profiles(profiles, &resolvers);
+        let active = resolve_profiles(profiles, &resolvers)?;
 
         Self::load_in_profiles(dir, &active, resolvers)
     }
@@ -671,10 +671,20 @@ fn ensure_path_mut<'a>(root: &'a mut ConfigValue, path: &str) -> Option<&'a mut 
 
 /// Combines `UPWELL_PROFILES` (consulted first) with the explicitly supplied
 /// profiles, preserving order.
-fn resolve_profiles(explicit: &[String], resolvers: &ResolverChain) -> Vec<String> {
+fn resolve_profiles(
+    explicit: &[String],
+    resolvers: &ResolverChain,
+) -> Result<Vec<String>, ConfigError> {
     let mut profiles = Vec::new();
 
-    if let Some(value) = resolvers.resolve("UPWELL_PROFILES") {
+    let ambient = resolvers
+        .resolve("UPWELL_PROFILES")
+        .map_err(|source| ConfigError::Provider {
+            key: "UPWELL_PROFILES".to_string(),
+            source,
+        })?;
+
+    if let Some(value) = ambient {
         let from_resolvers = value
             .split(',')
             .map(|s| s.trim().to_string())
@@ -685,7 +695,7 @@ fn resolve_profiles(explicit: &[String], resolvers: &ResolverChain) -> Vec<Strin
 
     profiles.extend(explicit.iter().cloned());
 
-    profiles
+    Ok(profiles)
 }
 
 /// Deep-merges `overlay` into `base`: tables recurse key-by-key, every other value

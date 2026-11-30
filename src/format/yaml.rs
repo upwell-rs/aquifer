@@ -6,7 +6,7 @@ use crate::value::{ConfigStr, ConfigValue};
 /// Parses YAML source text and normalizes it into the [`ConfigValue`] tree.
 pub fn from_str(text: &str) -> Result<ConfigValue, TemplateError> {
     let value: YamlValue =
-        serde_yaml_ng::from_str(text).map_err(|e| TemplateErrorKind::Message(e.to_string()))?;
+        serde_yaml_ng::from_str(text).map_err(|e| TemplateErrorKind::Syntax(Box::new(e)))?;
 
     from_yaml(value)
 }

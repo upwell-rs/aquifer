@@ -54,7 +54,9 @@ fn the_resolver_answers_every_listed_label() {
     let resolver = dirs.resolver();
 
     for (label, path) in dirs.entries() {
-        let resolved = resolver.resolve(&format!("@{label}"));
+        let resolved = resolver
+            .resolve(&format!("@{label}"))
+            .expect("the directories resolver never fails");
 
         assert_eq!(
             resolved.as_deref(),
