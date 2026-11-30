@@ -26,7 +26,7 @@ fn assert_syntax_source<E: Error + 'static>(error: TemplateError) {
 #[cfg(feature = "yaml")]
 #[test]
 fn a_yaml_syntax_error_keeps_the_parser_error_in_the_source_chain() {
-    let result = super::yaml::from_str("a: [unclosed");
+    let result = crate::format::yaml::from_str("a: [unclosed");
 
     let error = result.expect_err("the document does not parse");
 
@@ -36,7 +36,7 @@ fn a_yaml_syntax_error_keeps_the_parser_error_in_the_source_chain() {
 #[cfg(feature = "toml")]
 #[test]
 fn a_toml_syntax_error_is_a_typed_syntax_kind() {
-    let result = super::toml::from_str("a = ");
+    let result = crate::format::toml::from_str("a = ");
 
     let error = result.expect_err("the document does not parse");
 
