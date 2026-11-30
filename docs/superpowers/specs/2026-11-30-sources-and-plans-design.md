@@ -1,0 +1,1400 @@
+# Layers, sources and plans (aquifer#2, #3, #4)
+
+Status: ready for the owner's review. Every open question is answered, and the coverage pass
+against the issues, upwell's loaders and prior art is done. Nothing here is implemented yet.
+
+## Intent
+
+Today aquifer decides how configuration files are found. Several things are hard-coded:
+
+- the base name `application`;
+- the `application-<profile>` siblings;
+- the `UPWELL_PROFILES` variable;
+- the set of formats, which is also a type parameter on `ConfigManager<F>`.
+
+That is upwell's convention, living in a crate that must stay usable by projects that have never
+heard of upwell.
+
+This design moves those decisions to the application:
+
+- The core reads **sources** in the order a **plan** asks for them, and merges them into one tree.
+- aquifer ships the generic loading primitives:
+  - a directory and a base name (`Files`);
+  - a `FilePattern` that maps a name to a file;
+  - a static, feature-built set of formats that decides which extensions are searched.
+- Upwell's convention becomes one configuration of those primitives, built by upwell's adapter
+  (aquifer#14).
+- An application that wants no profiles composes a plan without them and pays nothing for them:
+  no variable lookup, no probing, and, with the `profiles` feature off, no code.
+
+Three issues define this loading model and depend on each other, so they are designed together:
+
+- **#2** opens the format identifier, composes formats as a static set
+  (`Cons<MyFormat, Enabled>`), and lets each source carry its parser.
+- **#3** introduces sources, layers and plans, and removes the `F` type parameter.
+- **#4** provides `ProfilePlan` behind the `profiles` feature: a root file (optionally chosen
+  by an environment), ordered profiles, and includes that form a directed acyclic graph.
+
+## Goals
+
+- **The upwell adapter (aquifer#14) reproduces today's behaviour exactly, from public pieces
+  only.** That covers `application`, `application-<profile>`, `UPWELL_PROFILES` and `--config`.
+  The one deliberate exception, profile-name validation, is described in
+  [Names](#names).
+- **`ConfigManager` has no type parameter.** No plan, source or format type leaks into
+  `ConfigManager`, `Reloader`, `Live<T>` or upwell's `Cfg<T>` and DI.
+- **A third-party crate can add a format, a source and a plan without changing aquifer.**
+- **One `FilePattern` resolves both profile files and include files.**
+- **Layer order is precedence,** and it is written down once (see [Layers and
+  precedence](#layers-and-precedence)).
+- **A reload runs the plan again with the selection frozen at load.** It reads what a fresh load
+  with that selection would read, which keeps the #17/#18 fixes.
+- **The regression baseline (`tests/baseline/`) passes with no edited row.**
+
+## Non-goals
+
+- **`FromConfig` / `ConfigReader` (#5).** Plans read typed values with serde for now, through
+  `Round::get`. That call moves to `FromConfig` when #5 lands.
+- **Async sources, the fetch phase and `load_async` (#8).** This design only keeps the seam open
+  (see [Compatibility with related issues](#compatibility-with-related-issues)).
+- **Secrets and redaction (#9).** Origins, watch hints and errors never carry values, so #9 has
+  nothing to undo here.
+- **The front-door builder (#12) and an environment-variable source (`.env("APP_")`).**
+  `ConfigManagerBuilder`, `Files` and `FilePattern` are the primitives #12 builds on.
+- **Writing config back.** `Render` is reserved below as a separate trait, and implemented later.
+- **Triggers and the file watcher.** They belong to #7 (design #32), which defines
+  `ReloadTarget::watch_hints()` and `WatchHint::File`. This design feeds those hints.
+- **Any change to merge semantics, placeholder resolution, defaults seeding or the reloader's
+  concurrency model.**
+
+## Anti-goals
+
+- **No convention in the core.** aquifer names no base name, no pattern, no profile variable and
+  no directory. Every one of them comes from the caller, and `ProfilePlan` has no default pattern.
+- **No globbing.** A `FilePattern` substitutes a name that someone listed. It never matches files
+  on disk, so `dev-eu.toml` can never be pulled in by `dev`.
+- **No global registry.** Formats are composed as a type-level list in the application's own
+  code. There is no `inventory` or `linkme`, and no process-wide state.
+- **No async in `Plan` or `Source`.** Plans stay synchronous, and the core stays
+  runtime-agnostic.
+- **No `upwell` name anywhere in aquifer.** That includes `UPWELL_PROFILES` and `application` in
+  signatures, docs and errors.
+
+## Constraints
+
+From `AGENTS.md`, the issues and the owner's answers:
+
+- **Features only add API.** A feature never changes an existing signature or behaviour.
+- **No `upwell-*` dependency, ever.**
+- **Formats are features of `aquifer`, not companion crates** (owner, Q2).
+- **Profiles are a `profiles` feature, off by default** (owner, Q3).
+- **The core stays synchronous and runtime-agnostic.**
+- **No new dependency.** This design needs none: there is no glob crate and no graph crate.
+- **Error messages never contain resolved values** (error-ownership design, rule 2). Include
+  names may appear, since they name files (owner, Q4).
+- **Breaking changes are allowed.** The crate is pre-release (`0.0.0`). Each breaking change is
+  listed under [Migration](#migration) and goes into `CHANGELOG.md` in the PR that makes it.
+
+## Approaches
+
+Four choices shape everything else. For each one, the options and the pick follow. Prior art
+closes the section.
+
+### 1. Static or dynamic dispatch of plans and sources
+
+- **A. A typestate builder that composes plans statically and erases them once (recommended).**
+  - `ConfigManager::builder().plan(a).plan(b)` builds a `Chain<Chain<Nothing, A>, B>`.
+  - `load()` boxes the whole chain once, into a `BoxedPlan` stored in the manager.
+  - The public `Plan` trait can require `Clone`, so a stateful plan is a plain struct. The
+    erasure goes through a crate-private, object-safe twin trait.
+  - Lists assembled at runtime use `Plans` (a `Vec<BoxedPlan>`) and `Sources` (a
+    `Vec<Arc<dyn Source>>`). `Sources` is the `Vec<Box<dyn Source>>` fallback that #3 asks for.
+- **B. Dynamic throughout.** `Vec<Box<dyn Plan>>`, with no generic builder.
+  - The types are simpler.
+  - However, an object-safe `Plan` cannot require `Clone`. Every plan would then implement
+    `clone_box` by hand, or keep its state behind `Arc<Mutex<_>>`.
+- **C. Tuples.** `impl Plan for (A, B, …)`, up to some arity.
+  - The arity is capped, and the documentation gets noisy.
+
+Runtime cost does not decide between them: a load reads files. A is recommended for its
+ergonomics. Its type is erased exactly once, at the manager boundary. **Formats follow the same
+rule** (see approach 3).
+
+### 2. When a requested source is read
+
+- **i. Immediately.** `round.layer(source)` reads and merges at once.
+- **ii. Deferred (recommended).** A round only *requests* sources into a `Requests` sink.
+  - The engine reads them after the round returns.
+  - A *probe* is read and shown to the plan's next round without being merged.
+  - A later round can **layer** a probe. That merges the value already read, with no second read.
+
+ii keeps `Plan` synchronous while `load_async` (#8) fetches one round's sources concurrently.
+Probe-then-layer is also what makes includes work: a file's include list must be known before
+its dependencies can be ordered below it. Because each file is read once per run, there is no
+window in which a file's include list and its merged content disagree.
+
+### 3. How formats compose and how `F` goes away
+
+- **a. A static format set, converted once (the owner's choice, Q2).**
+  - `Format` is a trait on a stateless type, with associated consts and an associated `parse`.
+  - Sets are type-level lists (`Cons<H, Tl>`, `Nil`, tuples), as in `fast-http-format`.
+    `Enabled` lists every built-in format whose feature is on.
+  - The builder carries the set as a type parameter (`ConfigManagerBuilder<P, S = Enabled>`).
+    `load()` converts it, once, into a `Formats` value: an ordered list of `fn` pointers.
+  - `ConfigManager`, `Reloader` and DI never see a format type. This mirrors approach 1.
+- **b. Object-safe format values in a runtime `Formats` list.** This was the previous draft.
+  - It would allow per-instance parser options.
+  - It contradicts the owner's choice, and gives up compile-time composition through `Enabled`.
+- **c. Keep `ConfigManager<F>`.** The parameter would leak into DI, which #3 forbids.
+
+### 4. Where TOML and YAML live
+
+Decided by the owner (Q2). Each built-in format is a feature-gated module of `aquifer`:
+`format::toml` (feature `toml`, default on) and `format::yaml` (feature `yaml`). They are
+re-exported at the root as `aquifer::Toml` and `aquifer::Yaml`.
+
+- `from_toml` and `from_yaml` become crate-private, so no `toml` or `serde_yaml_ng` type is
+  part of aquifer's public API.
+- A later format such as `json` follows the same shape.
+
+### 5. Prior art
+
+| System | Adopted | Rejected |
+| --- | --- | --- |
+| Spring Boot (`application-{profile}`, `spring.profiles.active`, `spring.config.import`, profile groups) | Optional profile files. Selection from CLI, then environment, then a property (`Select::first`). The active-profile key is honoured only in the root (Spring forbids it in profile-specific files). Profile groups fall out of one shared pattern: profile `prod` including `proddb` loads exactly the file that profile `proddb` would. | Imports that override the importer (the owner chose "dependency below includer"). The `optional:` import prefix is deferred; a table form `{ name, optional = true }` can add it later without a break. |
+| figment (`Provider`, `Metadata`, `Profile`, `merge`/`join`) | A provider that carries metadata for errors becomes `Source` plus `Origin`. `merge` versus `join` is expressed by plan order. | Profiles as sections inside one file (`[default]`, `[debug]`). A third-party plan can do this over `Round::previous`, so it stays out of the core. |
+| `config` crate (`File::with_name`, `required(false)`, `FileFormat`, run-mode files) | Extension search over the enabled formats (`Files::new`). Required versus optional per source. The run-mode pattern (`default`, then `{run_mode}`) as an environment root, or a chained plan. | A closed `FileFormat` enum. Formats here are open types in a set. |
+| Kustomize overlays (`resources: [../base]`, components) | An overlay includes its base and patches above it, which is "dependency below includer". Cycles are rejected. | References by relative path. Names go through the pattern, so nothing escapes the directory. |
+
+## Design
+
+### Formats (#2)
+
+```rust
+/// An open format identifier, such as `"toml"`. Third-party formats define their own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct FormatId(&'static str);
+
+impl FormatId {
+    pub const fn new(name: &'static str) -> Self;
+    pub const fn as_str(self) -> &'static str;
+}
+
+impl fmt::Display for FormatId { /* the name */ }
+
+/// A config text format, implemented by a stateless type (usually a unit struct).
+pub trait Format: 'static {
+    /// The format's identifier.
+    const ID: FormatId;
+    /// The file extensions this format claims by default, without the dot.
+    const EXTENSIONS: &'static [&'static str];
+    /// Parses source text into the normalized tree, parsing `${…}` in every string leaf.
+    fn parse(text: &str) -> Result<ConfigValue, TemplateError>;
+}
+
+/// One format with its type erased: an id, extensions and a `fn` pointer. `Copy`, no allocation.
+#[derive(Clone, Copy)]
+pub struct AnyFormat { /* id, extensions, parse: fn(&str) -> Result<ConfigValue, TemplateError> */ }
+
+impl AnyFormat {
+    pub fn of<F: Format>() -> Self;
+    pub fn id(self) -> FormatId;
+    pub fn extensions(self) -> &'static [&'static str];
+    pub fn parse(self, text: &str) -> Result<ConfigValue, TemplateError>;
+}
+
+/// An ordered, statically known list of formats. Earlier entries win an extension both claim.
+pub trait FormatSet: 'static {
+    /// Number of formats in the set.
+    const LEN: usize;
+    /// The format at `index`, which must be below `LEN`.
+    fn format(index: usize) -> AnyFormat;
+}
+
+/// The empty set, terminating a `Cons` list.
+#[derive(Clone, Copy, Debug)]
+pub struct Nil;
+
+/// Format `H` followed by the set `Tl`, e.g. `Cons<Json5, Enabled>`.
+pub struct Cons<H, Tl>(PhantomData<fn() -> (H, Tl)>);
+
+impl FormatSet for Nil { /* LEN = 0 */ }
+impl<H: Format, Tl: FormatSet> FormatSet for Cons<H, Tl> { /* LEN = 1 + Tl::LEN */ }
+// tuple sets `(A,)` through `(A, B, C, D, E, F)`, as in fast-http-format
+
+#[cfg(feature = "toml")] pub struct Toml;   // module format::toml; ID "toml", EXTENSIONS ["toml"]
+#[cfg(feature = "yaml")] pub struct Yaml;   // module format::yaml; ID "yaml", EXTENSIONS ["yaml", "yml"]
+
+// in format/set.rs
+type Set0 = Nil;
+impl_set!(Set1 = ("yaml", format::yaml::Yaml); prev = Set0);
+impl_set!(Set2 = ("toml", format::toml::Toml); prev = Set1);
+/// Every built-in format whose feature is enabled: toml, then yaml (today's `Dynamic` order).
+pub type Enabled = Set2;
+
+/// A format set converted to a value: what plans and sources use at runtime.
+#[derive(Clone, Debug)]
+pub struct Formats { /* Arc<[AnyFormat]> */ }
+
+impl Formats {
+    /// The formats of `S`, in order. A later entry with an id already present is dropped.
+    pub fn of<S: FormatSet>() -> Self;
+    /// `Formats::of::<Enabled>()`.
+    pub fn enabled() -> Self;
+    /// The first format that claims `extension`.
+    pub fn for_extension(&self, extension: &str) -> Option<AnyFormat>;
+    /// `(extension, format)` pairs in search order, each extension once (its first claimant).
+    pub fn extensions(&self) -> impl Iterator<Item = (&'static str, AnyFormat)> + '_;
+}
+
+/// Write support, reserved: a later PR adds it as a separate trait so formats without a
+/// renderer have no method that only fails.
+pub trait Render: Format {
+    fn render(value: &ConfigValue) -> Result<String, RenderError>;
+}
+```
+
+- **Order and duplicates (my call).** The head of a set comes first, and an earlier entry wins an
+  extension or an id that a later entry also claims.
+  - `Cons<MyToml, Enabled>` therefore replaces the built-in TOML parser for `.toml` files.
+  - This takes the place of the previous draft's `Formats::with`.
+  - It matches fast-http, where earlier entries win `Accept` ties.
+- **Search order.** A `Files` search tries `<base>.<ext>` for each extension in `extensions()`
+  order. Every candidate that exists is merged, in that order, as `Dynamic` does today.
+- **Stateless formats, and the source that carries its own parser.** This is the conflict the
+  owner flagged, settled as my call:
+  - A source names its format explicitly (`File::new(path, Toml)`), and that format need not be
+    in any set.
+  - The set only supplies extension defaults and the search order. So a static set and a
+    per-source parser do not fight: the source's choice wins, and the set is never consulted.
+  - What the static model rules out is a parser with *runtime* options. Such a parser becomes a
+    newtype format with fixed options (`struct StrictToml`), or a custom `Source` that builds its
+    `ConfigValue` itself.
+- **Format values.** Functions take a format as a value (`File::new(path, Toml)`,
+  `ConfigManager::parse(Toml, text)`). The value only names the type, which keeps call sites
+  short. It works because formats are unit structs.
+- **`parse` takes `&str` (my call).** Every realistic config format is text. A binary format can
+  be a custom `Source`.
+- **Building trees.** Third-party formats build trees from the public `ConfigValue` variants and
+  `ConfigValue::parsed_str`. Both exist today.
+- **"Features only add API" holds:**
+  - `Enabled` is a type alias that grows when a format feature turns on. Code that names
+    `Enabled`, or is generic over `S: FormatSet`, compiles unchanged.
+  - `Cons<MyFormat, Enabled>` compiles under every combination of features. With none, `Enabled`
+    is `Nil`, and the set is `Cons<MyFormat, Nil>`. Even `Cons<Toml, Enabled>` with `toml` on
+    compiles: duplicates are dropped at conversion, not rejected by the type system.
+  - An integration test (`tests/format_set.rs`) defines `type Mine = Cons<TestFormat, Enabled>`
+    and loads through it. `just features` builds it with no features, with each feature alone,
+    and with all features.
+  - The one thing that grows with a feature is what a search through `Enabled` finds. With `yaml`
+    on, it also finds `.yaml` files, which is the feature's purpose and today's `Dynamic`
+    behaviour. Code that wants a fixed search names its set, such as `(Toml,)`.
+
+### Sources and origins (#3)
+
+```rust
+/// Where a layer came from. Used in errors, logs, `sources()` and reload reports; never holds
+/// a value.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Origin {
+    /// A file.
+    File(PathBuf),
+    /// An in-memory document; the label defaults to `<in-memory>`.
+    Memory(Cow<'static, str>),
+    /// Anything else. `kind` names the source type (`"consul"`); `name` identifies the item
+    /// and must not embed credentials.
+    Custom { kind: &'static str, name: String },
+}
+
+impl Origin {
+    pub fn path(&self) -> Option<&Path>;
+}
+
+impl fmt::Display for Origin { /* the path, `<label>`, or `kind:name` */ }
+
+/// Whether an absent source fails the load or is skipped.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Presence {
+    #[default]
+    Required,
+    Optional,
+}
+
+/// What a watcher should observe so that a change to this source triggers a reload. A hint
+/// may name something that does not exist yet.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum WatchHint {
+    /// A file; a watcher observes its directory, since editors replace files. (From #7.)
+    File(PathBuf),
+    /// A directory whose listing matters; a watcher observes it, or its nearest existing
+    /// ancestor while it is absent. (Added here, in PR 6.)
+    Dir(PathBuf),
+}
+
+/// One readable piece of configuration that carries its own parser.
+pub trait Source: Send + Sync + 'static {
+    /// Where it comes from.
+    fn origin(&self) -> &Origin;
+
+    /// Reads and parses it. `Ok(None)` means the item is absent (a file that does not exist);
+    /// the engine then applies `presence`. Any other failure is an error.
+    fn read(&self) -> Result<Option<ConfigValue>, ConfigError>;
+
+    /// Whether absence fails the load. Defaults to `Required`.
+    fn presence(&self) -> Presence {
+        Presence::Required
+    }
+
+    /// What to watch for changes. Defaults to nothing.
+    fn watch(&self) -> Option<WatchHint> {
+        None
+    }
+}
+
+/// A file read with one format.
+#[derive(Clone)]
+pub struct File { /* origin, format: AnyFormat, presence */ }
+
+impl File {
+    /// A required file parsed with `format`, which need not be in any set.
+    pub fn new(path: impl Into<PathBuf>, format: impl Format) -> Self;
+    /// A required file whose format `formats` picks by extension; fails with
+    /// `ConfigError::UnsupportedFormat` when there is no extension or no format claims it.
+    pub fn by_extension(path: impl Into<PathBuf>, formats: &Formats) -> Result<Self, ConfigError>;
+    /// This file, skipped when absent.
+    pub fn optional(self) -> Self;
+}
+
+/// An in-memory document, parsed at each read (so a reload keeps it).
+#[derive(Clone)]
+pub struct Memory { /* label, format: AnyFormat, text: Arc<str> */ }
+
+impl Memory {
+    pub fn new(format: impl Format, text: impl Into<Arc<str>>) -> Self;
+    pub fn labelled(self, label: impl Into<Cow<'static, str>>) -> Self;
+    /// An already built tree, for embedded defaults and tests.
+    pub fn tree(value: ConfigValue) -> Self;
+}
+```
+
+- **The engine owns the required-or-optional policy.** The source only reports which one it is.
+  - This applies the policy the same way at load and at reload, which is the rationale of #18.
+  - `File::read` reads directly, and `NotFound` becomes `Ok(None)`. There is no exists-check
+    first, as with `Discovery` today, so a file that disappears between a check and the read is
+    skipped too.
+- **An absent required source** fails with `ConfigError::MissingSource { origin }`.
+- **`File::watch` returns `WatchHint::File(path)` even when the file is absent.** A watcher
+  therefore sees an optional profile file that is created later.
+- **`WatchHint::File` comes from #7. PR 6 adds `WatchHint::Dir`.**
+  - `Dir` is for plans that list a directory, such as a third-party `conf.d`-style plan, through
+    `Requests::watch`.
+  - Built-in plans emit only `File` hints: includes are listed by name, never by directory
+    listing.
+  - The enum is `#[non_exhaustive]`, so adding `Dir` is additive for #7's watcher. The watcher
+    gains a `Dir` arm as #32 describes.
+- **`origin` returns `&Origin` (my call).** It borrows, and every source stores its origin
+  anyway.
+
+### Plans and rounds (#3)
+
+```rust
+/// Whether a plan runs for the initial load or for a reload.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    Load,
+    Reload,
+}
+
+/// Whether a plan wants another round after the sources it just requested.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Flow {
+    Continue,
+    Done,
+}
+
+/// Decides which sources to read, in rounds.
+///
+/// Each run starts from a clone of the plan. At round 0 a plan resets its per-run progress;
+/// whatever it keeps across round 0 is what it freezes for reloads (see "Reload").
+pub trait Plan: Clone + Send + Sync + 'static {
+    /// Requests this round's sources into `requests` and says whether to continue.
+    fn round(&mut self, round: &Round<'_>, requests: &mut Requests) -> Result<Flow, ConfigError>;
+}
+
+/// What a plan sees in one round.
+pub struct Round<'run> { /* private */ }
+
+impl Round<'_> {
+    /// This plan's round number, from 0 (local to the plan inside a chain).
+    pub fn index(&self) -> usize;
+    /// Load or reload.
+    pub fn phase(&self) -> Phase;
+    /// The manager's formats (the builder's set, converted once).
+    pub fn formats(&self) -> &Formats;
+    /// Everything merged so far, by every plan, placeholders unresolved.
+    pub fn merged(&self) -> &ConfigValue;
+    /// The sources this plan requested in its previous round, in request order, as read.
+    pub fn previous(&self) -> &[Read];
+    /// Looks `key` up in the manager's resolver chain. A resolver failure is
+    /// `ConfigError::Provider { key }` (fail closed), as `UPWELL_PROFILES` is today.
+    pub fn resolve(&self, key: &str) -> Result<Option<Cow<'_, str>>, ConfigError>;
+    /// Deserializes `path` of `tree`, resolving placeholders against `tree` and the chain.
+    /// `Ok(None)` when the path is absent.
+    pub fn get<T: DeserializeOwned>(&self, tree: &ConfigValue, path: &str)
+        -> Result<Option<T>, ConfigError>;
+}
+
+/// One source as the engine read it.
+pub struct Read { /* origin, value: Option<ConfigValue>, probe: Option<Probe> */ }
+
+impl Read {
+    pub fn origin(&self) -> &Origin;
+    /// The source's own tree; `None` when it was optional and absent.
+    pub fn value(&self) -> Option<&ConfigValue>;
+    /// The probe handle, when this read was a probe.
+    pub fn probe(&self) -> Option<Probe>;
+}
+
+/// A source read by a probe in this run, which a later round may layer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Probe { /* run id, index */ }
+
+/// The sink a round requests sources into.
+pub struct Requests { /* … */ }
+
+impl Requests {
+    /// Reads `source` after the round and merges it above everything before it.
+    pub fn push(&mut self, source: impl Source);
+    /// Reads `source` after the round and shows it to the next round, without merging it.
+    pub fn probe(&mut self, source: impl Source) -> Probe;
+    /// Merges the value `probe` read, without reading it again. A probe may be layered more
+    /// than once; each time is one layer.
+    pub fn layer(&mut self, probe: Probe);
+    /// `layer`, with the top-level `key` removed from the merged copy.
+    pub fn layer_without(&mut self, probe: Probe, key: &str);
+    /// Watches something the plan itself looked at.
+    pub fn watch(&mut self, hint: WatchHint);
+}
+```
+
+The engine, which is crate-private, runs a plan as follows:
+
+1. It starts with an empty table and clones the stored plan.
+2. For each round up to `MAX_ROUNDS`, it calls `round`, then handles every request in order:
+   - It reads a pushed or probed source. Each request's watch hint is recorded, present or not.
+   - An absent optional source is skipped and logged with `trace`.
+   - An absent required source is `MissingSource`.
+   - A present pushed source, or a layered probe, is merged with the existing `merge_into` and
+     recorded as a source.
+   - A probe is kept for the rest of the run.
+3. When a round returns `Done`, the requests of that round are still handled, then the run ends.
+4. A plan still at `Continue` after `MAX_ROUNDS` fails with `ConfigError::RoundLimit { limit }`.
+   Layering a probe from another run fails with `ConfigError::UnknownProbe`.
+
+The run returns:
+
+- the tree;
+- the origins of the merged layers, in merge order;
+- the deduplicated watch hints;
+- the plan's final state.
+
+Notes:
+
+- **`MAX_ROUNDS = 64` (my call).** It is a constant, like `MAX_RESOLUTION_DEPTH`.
+  - `ProfilePlan` uses at most 3 + the include depth rounds: 11 at the default depth of 8.
+  - The cap exists so that a buggy third-party plan fails instead of spinning.
+- **Cycle detection lives where a plan can loop on data: the include graph** (see
+  [Includes](#includes-a-dependency-graph)). The engine's own guarantee is termination through
+  `MAX_ROUNDS`. A general "same origin requested twice" check would be wrong. The baseline pins
+  that a repeated profile (`dev, eu, dev`) merges `application-dev` again at its later position.
+- **`Round::get`** uses serde today. Its bound becomes `FromConfig` with #5.
+
+Composition and fallbacks:
+
+```rust
+/// No rounds. The start of every builder chain, and what `ConfigManager::empty` runs.
+#[derive(Clone, Copy, Default)]
+pub struct Nothing;
+
+/// Runs `A` to completion, then `B`. `B` sees everything `A` merged; its `previous` starts empty.
+#[derive(Clone)]
+pub struct Chain<A, B> { /* … */ }
+
+/// One source as a one-round plan.
+#[derive(Clone)]
+pub struct Single<S>(pub S);
+
+/// Sources chosen at runtime, all requested in one round (the `Vec<Box<dyn Source>>` fallback).
+#[derive(Clone, Default)]
+pub struct Sources(pub Vec<Arc<dyn Source>>);
+
+/// A type-erased plan. What `ConfigManager` stores; also lets runtime code build lists.
+#[derive(Clone)]
+pub struct BoxedPlan { /* Box<dyn ErasedPlan> */ }
+
+impl BoxedPlan {
+    pub fn new(plan: impl Plan) -> Self;
+}
+
+/// Plans chosen at runtime, run in order.
+#[derive(Clone, Default)]
+pub struct Plans(pub Vec<BoxedPlan>);
+
+// all implement `Plan`
+```
+
+`ErasedPlan` is crate-private, with `round` and `clone_box` and a blanket impl for every
+`P: Plan`. It is the only `dyn` at the plan level.
+
+### Layers and precedence
+
+A **layer** is one source that was read and merged. The order of layers is the precedence order.
+A later layer deep-merges over every earlier one: tables merge key by key, and a scalar or array
+replaces whatever is below it. This is the existing `merge_into`, and its behaviour does not
+change. Layers are ordered as follows:
+
+1. Chained plans run in builder order (`.plan(a).plan(b)`: `b` wins).
+2. Within a plan, rounds run in order.
+3. Within a round, sources and layered probes are merged in request order.
+4. A probe is a layer only when layered.
+
+Two more inputs sit outside the plan, as they do today:
+
+- A staged `ConfigOverlay` merges above every layer.
+- Bound defaults (`with_config`) fill only the leaves still missing, below every layer.
+
+`ProfilePlan` adds its own order (owner's rule):
+
+- First the root group, then one group per profile, in profile order.
+- Each group is that file's whole include closure, with its dependencies below the file.
+- A file included again by a later profile merges again in that profile's group. So each
+  profile, with everything it includes, overrides everything before it.
+
+See [Includes](#includes-a-dependency-graph). This list goes into the `ConfigManager` docs and
+the README in PR 5.
+
+### The manager boundary
+
+```rust
+/// The merged configuration tree. No type parameter: plan and formats are erased at `load`.
+pub struct ConfigManager {
+    root: ConfigValue,
+    resolvers: ResolverChain,
+    formats: Formats,           // the builder's set, converted once; reloads reuse it
+    plan: BoxedPlan,            // the load run's final state: what a reload runs again
+    sources: Vec<Origin>,       // merged layers, in merge order
+    watch: Vec<WatchHint>,
+    bindings: Vec<ConfigBinding>,
+}
+
+impl ConfigManager {
+    pub fn builder() -> ConfigManagerBuilder<Nothing>;
+    /// `builder().plan(plan).load()`: formats `Enabled`, the default (environment) resolvers.
+    pub fn load(plan: impl Plan) -> Result<Self, ConfigError>;
+    /// One in-memory document (today's `ConfigManager::<Toml>::from_str`).
+    pub fn parse(format: impl Format, text: &str) -> Result<Self, ConfigError>;
+    /// No layers; environment placeholder resolution only.
+    pub fn empty() -> Self;
+
+    pub fn sources(&self) -> &[Origin];
+    pub fn watch_hints(&self) -> &[WatchHint];
+    // get, get_config, get_declared, resolve_raw, contains, with_resolvers, with_resolver,
+    // with_config, with_declared, register_binding, bindings, with_directories (dirs):
+    // unchanged apart from losing `<F>`. The trigger settings leave with #7 (#32).
+}
+
+/// Builds a manager from plans composed in precedence order, over a static format set.
+pub struct ConfigManagerBuilder<P, S = Enabled> { /* plan: P, resolvers, PhantomData<fn() -> S> */ }
+
+impl<P: Plan, S: FormatSet> ConfigManagerBuilder<P, S> {
+    pub fn plan<Q: Plan>(self, plan: Q) -> ConfigManagerBuilder<Chain<P, Q>, S>;
+    pub fn source<T: Source + Clone>(self, source: T) -> ConfigManagerBuilder<Chain<P, Single<T>>, S>;
+    /// The formats plans search with, e.g. `.formats::<Cons<Json5, Enabled>>()`.
+    pub fn formats<T: FormatSet>(self) -> ConfigManagerBuilder<P, T>;
+    /// The chain used while loading (profile variables) and afterwards (placeholders).
+    pub fn resolvers(self, resolvers: ResolverChain) -> Self;
+    pub fn resolver(self, resolver: Box<dyn Resolver>) -> Self;
+    #[cfg(feature = "dirs")]
+    pub fn directories<L: Layout>(self, directories: &Directories<L>) -> Self;
+    /// Converts `S` into `Formats`, runs the plan (phase `Load`) and erases it into the manager.
+    pub fn load(self) -> Result<ConfigManager, ConfigError>;
+}
+```
+
+- **`parse` replaces `from_str` (my call).** The format is now an argument, and a two-argument
+  `from_str` would read like the `FromStr` method it is not.
+- **Removed:** `Dynamic`, `into_dynamic`, `format()` and the old `Format::{ID, parsers}`.
+  `Reloader::new` takes a `ConfigManager`.
+- **The format set is chosen once per manager (my call),** on the builder, so every plan
+  searches the same extensions. A single `Files` can still narrow it (`Files::formats`).
+
+### Loading primitives: `Files` and `FilePattern` (#4, owner Q1)
+
+```rust
+/// Config files under a directory by base name, or one exact file. A one-round plan.
+#[derive(Clone)]
+pub struct Files { /* Search { dir, base } | Exact { path, format: Option<AnyFormat> }, formats: Option<Formats> */ }
+
+impl Files {
+    /// Every `<dir>/<base>.<ext>` for each extension of the formats, in search order, each
+    /// optional. The formats are the manager's unless `formats` narrows them.
+    pub fn new(dir: impl Into<PathBuf>, base: impl Into<Cow<'static, str>>) -> Self;
+    /// Every candidate of `pattern`'s file for `name`, beside `<dir>/<base>`, each optional.
+    pub fn named(dir: impl Into<PathBuf>, base: impl Into<Cow<'static, str>>,
+                 pattern: &FilePattern, name: &str) -> Result<Self, InvalidName>;
+    /// Exactly `path`, required, with its format picked by extension.
+    pub fn exact(path: impl Into<PathBuf>) -> Self;
+    /// Searches with the formats of `S` instead of the manager's.
+    pub fn formats<S: FormatSet>(self) -> Self;
+    /// For `exact`: parse with `format` whatever the extension.
+    pub fn format(self, format: impl Format) -> Self;
+    /// The directory and base name a pattern resolves against. For `exact`, the file's parent
+    /// and stem.
+    pub fn base(&self) -> (&Path, &str);
+}
+
+impl Plan for Files { /* … */ }
+
+/// How a name becomes a file next to a base: a template over `{base}` and `{name}`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FilePattern { /* parsed segments */ }
+
+impl FilePattern {
+    /// Parses `template`.
+    pub fn new(template: &str) -> Result<Self, PatternError>;
+    /// The file stem for `name`, relative to the base's directory and without an extension.
+    pub fn stem(&self, base: &str, name: &str) -> Result<PathBuf, InvalidName>;
+}
+```
+
+**The pattern (my call on its shape):**
+
+- **Placeholders.** `{name}` must appear exactly once. `{base}` may appear any number of times.
+  `{{` and `}}` are literal braces. Any other placeholder is an error.
+  - `"{base}-{name}"` gives `application-dev` (today's upwell profiles).
+  - `"{base}.{name}"` gives `dev.redis` (the owner's include example).
+  - `"{base}/{name}"` gives `dev/redis`, a subdirectory of explicitly listed files.
+- **Path rules.** `/` separates directories. An absolute template, `.` or `..` segments, an empty
+  segment and a trailing `.` are rejected at construction with `PatternError`.
+  - Names are validated separately (see [Names](#names)), so no name can escape the directory.
+  - `PatternError` is its own error type, since a pattern is built before any load.
+- **Extensions come from the formats, never from the pattern.** There is no `{ext}`
+  placeholder.
+  - The candidates for a stem are `<dir>/<stem>.<ext>` for each extension the formats claim, in
+    search order. Every candidate that exists is read, in that order.
+  - This keeps "the extension picks the parser" true everywhere. It also means turning on `yaml`
+    makes every pattern find `.yaml` too, with no change to the pattern.
+  - **An exact root narrows the candidates to its own extension and format.** With
+    `Files::exact("conf/app.toml")`, profile `dev` resolves only to `conf/app-dev.toml`, parsed
+    with the root's format (also when `.format(f)` overrides it). This is exactly today's
+    `load_file`, which reads `<stem>-<profile>.<ext>` with the base file's parser.
+- **No default pattern.** A default would be a convention in the core. Upwell's adapter passes
+  `"{base}-{name}"`.
+
+**Primitives and the old loaders.**
+
+| Old loader | Equivalent primitive |
+| --- | --- |
+| `ConfigManager::<Dynamic>` directory search | `Files::new(dir, "application")` with `Enabled` |
+| `ConfigManager::<Toml>` | `.formats::<(Toml,)>()` |
+| `load_file`'s base | `Files::exact` |
+
+- `Files::exact` with an unknown extension, or none, fails with `UnsupportedFormat { path }`,
+  and the baseline pins both cases. The extension is only a default: `.format(f)` overrides it,
+  as #2 asks.
+- `Files::named` is the primitive for "one named file beside a base" without profiles, for
+  example when an application picks a name itself.
+
+**#12's front door builds on these primitives.** `Config::builder()` would map its methods as
+follows:
+
+- `.file("app.toml")` is `.plan(Files::exact(p))`;
+- `.dir("config", "app")` is `.plan(Files::new(…))`;
+- `.profiles(pattern, select)` (feature `profiles`) is `.plan(ProfilePlan::new(…))`.
+
+Nothing here has to change for #12.
+
+### ProfilePlan (#4, feature `profiles`)
+
+`ProfilePlan` has three concepts (owner, Q4):
+
+- **The root file**, given as a `Files`, such as `dev.toml` or `application.toml`. It is always
+  loaded, and nothing may include it. An optional **environment** selector chooses the root's
+  base name at load (`APP_ENV=dev` makes the root `dev.toml`), which is #4's "exactly one active
+  environment".
+- **Profiles**: names enabled from outside (a CLI flag, an environment variable, the
+  application's settings). They are ordered, and each one overrides everything before it.
+- **Includes**: names a file declares as its dependencies. A dependency merges below the file
+  that includes it.
+
+One `FilePattern` resolves both profile names and include names against the root's directory
+and base name. In a `dev` root with `"{base}.{name}"`:
+
+- profile `eu` is `dev.eu.toml`;
+- include `redis` is `dev.redis.toml`.
+
+```rust
+/// Where a selection comes from.
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub enum Selector {
+    /// Names given by the caller (a CLI flag).
+    Given(Vec<String>),
+    /// A key looked up through the manager's resolver chain (the environment by default),
+    /// comma-separated, trimmed, empty entries dropped.
+    Env(Cow<'static, str>),
+    /// A property path read from the root file only: a string (comma-separated) or an array
+    /// of strings, placeholders resolved against the root file and the resolver chain.
+    BaseKey(Cow<'static, str>),
+}
+
+/// How selectors combine. Selectors are listed highest priority first.
+#[derive(Clone, Debug)]
+pub struct Select { /* selectors, mode */ }
+
+impl Select {
+    /// The first selector that yields a non-empty list wins (#4: CLI, then env, then base key).
+    pub fn first(selectors: impl IntoIterator<Item = Selector>) -> Self;
+    /// Every selector contributes; lower-priority names come first, so a higher-priority
+    /// selector wins a clash (today's `load_in`: `UPWELL_PROFILES`, then explicit).
+    pub fn all(selectors: impl IntoIterator<Item = Selector>) -> Self;
+    /// `first([Selector::Given(names)])`.
+    pub fn given(names: impl IntoIterator<Item = impl Into<String>>) -> Self;
+}
+
+#[derive(Clone)]
+pub struct ProfilePlan { /* root, pattern, profiles, include key and depth, reselect, frozen selection */ }
+
+impl ProfilePlan {
+    /// The root alone; `pattern` maps profile and include names to files beside it. With
+    /// nothing else configured it behaves exactly like `root`.
+    pub fn new(root: Files, pattern: FilePattern) -> Self;
+    /// Chooses the root's base name: the first selector that yields a name wins, and it must
+    /// yield exactly one. Without a selection, the root's own base is used.
+    pub fn environment(self, selectors: impl IntoIterator<Item = Selector>) -> Self;
+    /// The profiles, in override order (later wins).
+    pub fn profiles(self, select: Select) -> Self;
+    /// Honour `key` in every loaded file: a name or an array of names, each a dependency.
+    pub fn includes(self, key: impl Into<Cow<'static, str>>) -> Self;
+    /// How many levels of includes may sit below the root or a profile (default 8).
+    pub fn include_depth(self, depth: usize) -> Self;
+    /// Select again at every reload instead of keeping the load's selection.
+    pub fn reselect_on_reload(self) -> Self;
+}
+
+impl Plan for ProfilePlan { /* … */ }
+```
+
+The previous draft's `Naming` is replaced by `FilePattern`.
+
+**Environments (my call).** #4 asks for an environment that selects `dev.toml` "plus its extras".
+In the owner's model, that environment is simply the root, and its extras are the root's
+includes.
+
+- `environment([Given(cli), Env("APP_ENV")])` replaces the root's base name with the selected
+  name, in the root's directory, with the root's formats.
+- A selected environment must have a file. When no candidate exists, the load fails with
+  `InvalidSelection { key, reason: NoFile }`, since a misspelt `APP_ENV=prdo` must not silently
+  load nothing. With no selection, the root behaves exactly like its `Files`.
+- `BaseKey` cannot select the environment, since nothing is loaded yet. It is rejected with
+  `InvalidSelection { key, reason: BaseKeyForEnvironment }`.
+- More than one name is `InvalidSelection { key, reason: MultipleEnvironments }`.
+- The selection is frozen with the profiles.
+- **Extras are includes, not a directory listing.** `dev.toml` lists `include = ["db",
+  "cache"]`, and a pattern such as `"{base}/{name}"` maps them into a `dev/` directory. That
+  keeps the order explicit and drops the previous draft's `read_dir`.
+- **A base shared by every environment** is either an include with a pattern that ignores the
+  base (`"{name}"` maps `common` to `common.toml`), or a chained plan:
+  `.plan(Files::new(dir, "application")).plan(ProfilePlan::new(Files::new(dir, "application"),
+  pattern).environment(…))`.
+
+**Rounds.** Every file is read exactly once per run.
+
+1. **Round 0** selects the environment (or reuses the frozen one) and handles the root's
+   candidates.
+   - With no profiles and no includes configured, it *pushes* them and returns `Done`. That costs
+     exactly what `Files` alone costs.
+   - Otherwise it *probes* them.
+2. **Round 1** selects, during a load or when `reselect_on_reload` is set. Otherwise it reuses the
+   frozen selection.
+   - It probes every candidate of each distinct profile name. Profile files are optional, as
+     they are today.
+   - It probes the root's includes. Include files are required.
+3. **Rounds 2 and up** probe the includes that the previous round's probes listed and that are
+   not yet probed. Each round goes one level deeper (breadth-first discovery).
+4. **The final round** builds the graph, rejects cycles, orders the layers (see below), and
+   layers every probe in that order with `layer_without(probe, include_key)`. It returns `Done`.
+
+**Selection rules:**
+
+- The precedence that #4 asks for is `Select::first([Given(cli), Env(var), BaseKey(key)])`.
+  `Select::all` exists for today's additive `load_in` semantics.
+- `BaseKey` reads **only the root file's own tree**, not its includes and not the profiles. The
+  key stays in the tree (my call), since it is ordinary data the application may read.
+- A resolver failure on an `Env` selector is `ConfigError::Provider { key }`, exactly as today.
+- A profile whose file is the root (possible with a pattern such as `"{name}"`) is rejected with
+  `InvalidSelection { key, reason: RootFile { position } }`. Re-merging the root as a profile
+  would contradict "the root is always loaded first".
+
+#### Names
+
+Profile and include names must match `[A-Za-z0-9_-][A-Za-z0-9_.-]*`. `FilePattern::stem`
+enforces this, so it holds for every caller.
+
+- An invalid profile name fails with `InvalidSelection { key, reason: InvalidName { position }
+  }`. The message names the selector key and the position, never the name (my call), as profile
+  names come from the environment.
+- An invalid include name fails with `Include { origin, reason: InvalidName { position } }`.
+- Today a profile name such as `../x` builds the path `application-../x.toml`. Rejecting it is
+  the one intended difference from today's behaviour that the upwell adapter inherits. It affects
+  only a name that contains a path separator, starts with `.`, or is empty.
+
+#### Includes: a dependency graph
+
+Includes are designed as a directed graph in which a cycle is an error (owner, Q4).
+
+**Nodes and edges:**
+
+- A node is a file stem: the root, each enabled profile, and each included name.
+  - Node identity is the resolved stem path, so a name reached from several files is one node.
+  - An include that resolves to the root's stem *is* the root, and therefore a cycle.
+- A node may have several candidates, such as `dev.redis.toml` and `dev.redis.yaml`. They are
+  layered together, in search order. The node's include list is theirs concatenated in that
+  order (my call).
+- Every loaded file is an includer: the root, the profiles, and the included files.
+- An edge runs from a file to each name in its `include` key, in declaration order. The key holds
+  a string or an array of strings, and placeholders resolve against that file and the resolver
+  chain.
+- Includes are required (my call). A name whose stem has no existing candidate fails with
+  `Include { origin, reason: Missing { name, searched } }`, because a listed file that is
+  missing is a mistake, not an option. `searched` lists the extensions tried, so a
+  `dev.redis.json` with the `json` format not enabled explains itself.
+
+**Cycles.**
+
+- A depth-first walk with an on-stack set rejects any cycle, including any path back to the root.
+- It fails with `Include { origin, reason: Cycle { chain } }`. `chain` lists the origins along the
+  cycle and repeats the first, for example `dev.redis.toml → dev.caching.toml → dev.redis.toml`.
+- Origins only. Never a value.
+
+**Groups and order.** The layers are the **root group**, followed by one **group per profile**,
+in profile order.
+
+- A group is the include closure of its file, in **post-order of a depth-first walk**:
+  - includes are visited in declaration order;
+  - a node is emitted after all of its own includes;
+  - a node already emitted in the group is skipped.
+- So every dependency sits below every file in the group that includes it, and the including file
+  overrides its includes.
+- **Diamonds.** A file shared by several includers in one group is loaded once, at the point
+  where the walk first finishes it. That point is below all of its includers.
+  - Example: the root includes `[a, b]`, `a` includes `[c]`, and `b` includes `[d, c]`.
+  - The group is `c, a, d, b, root`.
+- **Across groups: a shared include merges again (owner's rule).** When a later profile includes a
+  file that the root or an earlier profile already loaded, the file merges again in the later
+  profile's group.
+  - Each profile brings its whole include closure, merged above everything before it.
+  - "Profiles always override in the order given" therefore holds for a profile and its
+    dependencies alike, and no later dependency sits below an earlier profile.
+  - The "already emitted" set is per group, not per run.
+  - **Documented consequence.** Suppose `debug` sets `level = "debug"` over its include `logging`
+    (`level = "info"`), and `eu` also includes `logging`. Then `debug, eu` ends with `level =
+    "info"`. `eu`'s closure re-applies `logging` above `debug`, so `eu` overrides `debug` with
+    everything it brings. An application that wants `debug` to win lists it last.
+- **Repeated profiles.** A repeated profile (`dev, eu, dev`) gets a group at each position, as
+  the baseline pins.
+
+Worked example, with root `dev.toml`, pattern `"{base}.{name}"`, profiles `[eu]` and key
+`include`:
+
+| File | `include` |
+| --- | --- |
+| `dev.toml` | `["redis"]` |
+| `dev.redis.toml` | `["caching"]` |
+| `dev.caching.toml` | `[]` |
+| `dev.eu.toml` | `["caching"]` |
+
+Layers, lowest first: `dev.caching`, `dev.redis`, `dev` | `dev.caching`, `dev.eu`.
+
+If `dev.caching.toml` listed `redis`, the load would fail with the chain `dev.redis.toml →
+dev.caching.toml → dev.redis.toml`.
+
+**Caps:**
+
+- **Depth.** A node first reached more than `include_depth` levels below the root or a profile
+  fails with `Include { origin, reason: TooDeep { limit } }`. The default depth is 8 (my call);
+  the previous draft's 4 was tight for redis → caching → … chains.
+- **Count.** More than `MAX_INCLUDES = 256` distinct included files in one run fails with
+  `TooMany { limit }` (my call). This bounds a wide, shallow graph that the depth cap does not.
+
+**The `include` key** is removed from every file's merged copy (`layer_without`) (my call).
+
+- It is plan metadata, not configuration.
+- Merged, the arrays would replace one another and leave a meaningless value in the tree.
+- `Round::previous` still shows each file as read.
+
+**Watching.** Every candidate of every node gets a `WatchHint::File`, present or not. A
+`dev.redis.yaml` created later is therefore picked up on the next reload.
+
+### Edge cases
+
+| Case | Behaviour |
+| --- | --- |
+| A profile name with no file | Skipped: profile files are optional, as today and in Spring. A `require_profiles` switch is additive and deferred until someone needs it (#12: only ship concepts with real users). |
+| The same profile listed twice (`dev, eu, dev`) | Merged again at each position, with its include group (a baseline row). |
+| An environment name with no file | `InvalidSelection { reason: NoFile }` (see Environments). |
+| An include whose only file has a format that is not enabled | Invisible to the search, so `Include { reason: Missing { name, searched } }`. Its message lists the extensions tried. |
+| Two enabled formats match one name (`dev.redis.toml` and `dev.redis.yaml`) | Both are read and layered in search order, so the later format wins a clash. Their include lists are concatenated. This is today's rule for `application.toml` and `application.yaml`, now applied to every node. |
+| A file extension in another case (`APP.TOML`) | Not a candidate: extensions match exactly, as today. |
+| Names that differ only in case on a case-insensitive file system | Two nodes, because identity is the resolved stem string (no canonicalization, my call). The file may be layered twice, or form a cycle through two spellings. The depth and count caps still guarantee termination, and a cycle through two spellings is still reported. |
+| Symlinks | Followed when reading, as today. Identity is not canonicalized, so two names linked to one file are two nodes. A watcher observes the link's directory: Kubernetes ConfigMap mounts, which swap a `..data` link in the same directory, are seen; edits to a target in another directory are not. |
+| An include path that escapes the directory | Impossible by construction. A name may not contain `/` or start with `.`, and a pattern may not be absolute or contain `..`, so every stem stays under the root's directory. A symlink inside the directory may point elsewhere; that is the operator's choice. An exact root may be anywhere, since the application chose it. |
+| An include list that changes | Every reload starts again from the root. It re-reads every include list and rebuilds the graph, so an added include is read and a removed one is no longer merged. The committed watch hints follow, and #7's driver re-arms when they change. |
+| An include added but its file not created yet | That reload fails with `Missing` and keeps the live value. Its hints are still watched (see [Reload](#reload)), so creating the file triggers the next reload. |
+| Placeholders in an `include` value | Resolved against that file and the resolver chain, like `BaseKey`. A provider failure is `Provider { key }`. An async-only provider (#8) fails a synchronous load with its typed error. |
+| The root's directory does not exist | `Files::new` finds nothing and loads an empty tree, as today. An exact root that is missing is `MissingSource`. |
+
+### Reload
+
+- **The load's final plan state is stored.** At load, the engine runs the plan in `Phase::Load`,
+  and the run's final state becomes the stored plan. For `ProfilePlan` that state holds the frozen
+  selection, so the selection is fixed by data, not by a flag on the manager.
+- **A reload runs the stored plan again.** `ConfigManager::reread`, called by
+  `StagedReload::prepare`, clones the stored plan. It runs the clone in `Phase::Reload` with the
+  manager's resolver chain and formats.
+  - `ProfilePlan` keeps its selection unless `reselect_on_reload` is set.
+  - Includes are always re-read, since they are data in files.
+- **Every source is requested again.** So a profile file created after the load is read, and an
+  optional file deleted since is skipped.
+  - This is exactly the #17/#18 behaviour, now general to every plan.
+  - An exact root stays `Required`, so deleting it fails every reload and keeps the live value
+    (a baseline row).
+- **A reload never adopts its run's final plan state (my call).** The stored plan stays the
+  load's plan, so a reload with `reselect_on_reload` does not change what the next reload starts
+  from.
+- **Concurrent stages each clone the plan,** so `Shared.manager` stays immutable. The reloader's
+  lock-free model is unchanged.
+
+The reloader's committed state changes from file paths to origins, and gains the watch hints:
+
+```rust
+pub(crate) struct State {
+    pub(crate) root: Arc<ConfigValue>,
+    pub(crate) sources: Arc<[Origin]>,       // was Arc<[PathBuf]>
+    pub(crate) watch: Arc<[WatchHint]>,      // new: every requested source's hint, deduplicated
+    pub(crate) generation: u64,
+    pub(crate) bindings: Vec<Bound>,
+}
+
+impl Reloader {
+    pub fn sources(&self) -> Vec<Origin>;        // was Vec<PathBuf>
+    pub fn watch_hints(&self) -> Vec<WatchHint>; // returns `State.watch`
+}
+```
+
+- **`StagedReload::is_empty`** still compares the root and the sources. A new file that changes
+  no value still commits as a source change (a baseline row).
+- **An in-memory manager** now reports `[Origin::Memory("<in-memory>")]` from `sources()`
+  instead of `[]`. It has no watch hint, so a watcher ignores it.
+- **#7 coordination.** #7 defines `ReloadTarget::watch_hints()`, `WatchHint::File`, and the
+  re-arming of watchers after every reload whose hints changed. Its `Reloader::watch_hints()`
+  maps the committed sources to `File` hints. PR 6 changes that to return `State.watch`, the
+  hints of every requested candidate, absent ones included, and adds `WatchHint::Dir`. No #7
+  signature changes.
+- **Hints of a failed reload are watched (owner's rule).** The engine collects hints up to the
+  point where a run fails, and a failed run reports them.
+  - The reloader keeps the last failed run's hints beside the committed `State.watch`, and
+    `Reloader::watch_hints()` returns the union, deduplicated.
+  - The next successful reload clears them.
+  - So when a reload fails because an added include has no file yet, the missing file is still
+    watched, and creating it triggers the next reload.
+  - Failed hints live beside `State`, in their own `ArcSwap`, not in the committed state. They
+    are never part of `StagedReload::is_empty` or of a commit.
+- **#7's side is not redesigned here.** These parts belong to #7:
+  - both drivers re-arm after every reload attempt (`Ok`, `Err` or a caught panic) when the hints
+    changed;
+  - a follow-up reload is queued after a success only, so a broken config cannot loop;
+  - `ReloadRequests::rearm()`, which `NotifyWatcher` calls when a watched ancestor directory
+    changes, so a directory created later is picked up even when the hints do not change.
+
+  This design only supplies the hints those parts consume.
+
+## Errors
+
+`ConfigError` keeps its owner (`managed`) and its rules: typed sources, no resolved values, no
+upwell names. The changes:
+
+| Variant | Change | Message |
+| --- | --- | --- |
+| `Io { path, source }` | unchanged: a file exists but cannot be read | unchanged |
+| `Parse { origin, source }` | `path: PathBuf` → `origin: Origin` (an in-memory document reports `<in-memory>`, as today) | `failed to parse config source '{origin}': {source}` |
+| `UnsupportedFormat { path }` | unchanged: an exact file whose extension no format claims | unchanged |
+| `MissingSource { origin }` | **new**: a required source is absent | `required config source '{origin}' is absent` |
+| `Source { origin, source }` | **new**: a custom source failed; the boxed cause follows the `ProviderError` rule (no values) | `failed to read config source '{origin}': {source}` |
+| `RoundLimit { limit }` | **new** | `config plan did not finish within {limit} rounds` |
+| `UnknownProbe` | **new**: a plan layered a probe from another run | `config plan layered a probe it did not read in this run` |
+| `InvalidSelection { key, reason }` | **new**: `reason: SelectionError` (`InvalidName { position }`, `NotAList`, `RootFile { position }`, `MultipleEnvironments`, `NoFile`, `BaseKeyForEnvironment`), `Copy`, `#[non_exhaustive]` | `invalid selection from '{key}': {reason}` |
+| `Include { origin, reason }` | **new**: `origin` is the including file; `reason: IncludeError` (`Missing { name, searched }`, `InvalidName { position }`, `NotAList`, `Cycle { chain: Vec<Origin> }`, `TooDeep { limit }`, `TooMany { limit }`), `#[non_exhaustive]` | e.g. `include cycle: a → b → a`; `'{origin}' includes '{name}', which matches no file` |
+| `Provider { key, source }` | unchanged; its doc says "a load-time key, such as a profile selector" instead of naming `UPWELL_PROFILES` | unchanged |
+
+- **`PatternError`** (from `FilePattern::new`) and **`InvalidName`** (from `FilePattern::stem`
+  and `Files::named`) are small standalone error types. They are raised before any load, owned by
+  the pattern module, and never nested in `ConfigError`.
+- **The selection and include variants are unconditional (my call),** even though only the
+  `profiles` feature produces them. Gating enum variants on a feature makes downstream matches
+  feature-dependent for no benefit.
+- **A required file that is absent becomes `MissingSource`, not `Io { NotFound }`.** One rule for
+  every kind of source is worth more than keeping that one `Io` case.
+- **Include names appear in messages, profile names do not.** Include names come from files and
+  name files, and the owner allows them. Profile names can come from the environment, so they
+  stay out, as before.
+- **`ReloadError::Load` nests every one of these unchanged.** The nesting diagram in the
+  error-ownership design gains `ConfigError ──Source──▶ cause`.
+
+## Features
+
+| Feature | Default | Adds |
+| --- | --- | --- |
+| `toml` | on | `format::toml`, `Toml`, and `Toml` in `Enabled` |
+| `yaml` | off | `format::yaml`, `Yaml`, and `Yaml` in `Enabled` |
+| `profiles` | off | `ProfilePlan`, `Select`, `Selector` |
+| `dirs`, `derive` | unchanged | unchanged |
+
+The `watch` and `tokio` features come from #7 (#32).
+
+`just features` builds no features, then each feature alone. #11 also asks for the powerset of
+the small features. That matters here, because `Enabled` changes with `toml` and `yaml`, so PR 1
+adds the powerset of `toml`, `yaml` and `profiles` (8 builds) to the recipe. `cargo-hack` is the
+tool #11 names; a shell loop does the same without a new tool.
+
+`FilePattern`, `Files`, the format-set machinery and the error variants are not gated. They are
+the primitives every application uses, and none of them has a dependency.
+
+## Migration
+
+| Today | After | In aquifer? |
+| --- | --- | --- |
+| `ConfigManager<F>`, `Dynamic`, `into_dynamic()`, `format()`, the `FormatId` enum, `Format::{ID, parsers}` | `ConfigManager`; static `Format`, `FormatSet`, `Cons`/`Nil`, `Enabled`, `Formats`; `FormatId(&'static str)` | removed / replaced |
+| `ConfigManager::<Toml>::from_str(text)` | `ConfigManager::parse(Toml, text)` | renamed |
+| `ConfigManager::empty()` | unchanged | kept |
+| `load_in(dir, profiles)` | `ProfilePlan::new(Files::new(dir, "application"), FilePattern::new("{base}-{name}")?).profiles(Select::all([Given(profiles), Env("UPWELL_PROFILES")]))` | **removed**; upwell's adapter configures the primitives |
+| `load_in_with_resolvers(dir, profiles, chain)` | the same plan with `builder().resolvers(chain)` | removed (adapter) |
+| `load_in_explicit(dir, profiles)` | the same plan with `Select::given(profiles)` | removed (adapter) |
+| `load_file(path, profiles)` | `ProfilePlan::new(Files::exact(path), pattern).profiles(Select::given(profiles))` | removed (adapter) |
+| `load_from(&dirs, profiles)`, `load_from_with_resolvers` | `builder().directories(&dirs).plan(…Files::new(dirs.config_dir(), …)…)` | removed (they consulted `UPWELL_PROFILES`) |
+| `with_resolvers`, `with_resolver`, `with_config`, `with_declared`, `register_binding`, `with_directories`, `get*`, `contains` | unchanged apart from `<F>` | kept |
+| `sources() -> &[PathBuf]`, `Reloader::sources() -> Vec<PathBuf>` | `-> &[Origin]` / `Vec<Origin>`; plus `watch_hints()` | changed |
+| `format::toml::{from_str, from_toml}`, `format::yaml::{from_str, from_yaml}` | `Toml::parse(text)`, `Yaml::parse(text)`; the `from_*` normalizers become crate-private | changed |
+
+The README example becomes:
+
+```rust
+let manager = ConfigManager::load(Files::new("config", "app"))?;
+```
+
+## The Upwell adapter (aquifer#14)
+
+Upwell loads config on two paths today:
+
+- **The CLI bootstrap.**
+  - Upwell picks the path from `--config`, then `UPWELL_CONFIG`, then the default, then
+    `Dir<Config>`.
+  - It computes the profiles itself: from the CLI if given, else from `UPWELL_PROFILES` in the
+    process environment, else the defaults.
+  - It then calls `ConfigManager::<Dynamic>::load_in_explicit(dir, profiles)` for a directory, or
+    `load_file(path, profiles)` for a file.
+- **`finalize_config`.** When no source was supplied, upwell calls `ConfigManager::load_in(dir,
+  &[])`: `Dynamic`, with `UPWELL_PROFILES` resolved through the default environment chain.
+
+The adapter enables `toml`, `yaml` and `profiles`, and keeps every one of those names over the
+public primitives:
+
+```rust
+// upwell-config (the adapter), not aquifer.
+use aquifer::{ConfigError, ConfigManager, FilePattern, Files, ProfilePlan, ResolverChain, Select, Selector};
+
+const BASE: &str = "application";
+const PROFILES: &str = "UPWELL_PROFILES";
+
+fn profiles_beside(root: Files) -> ProfilePlan {
+    let pattern = FilePattern::new("{base}-{name}").expect("a valid pattern");
+
+    ProfilePlan::new(root, pattern)
+}
+
+/// Today's `load_in`: `UPWELL_PROFILES` (through the chain) first, then `explicit`.
+pub fn load_in_with_resolvers(
+    dir: &Path,
+    explicit: &[String],
+    resolvers: ResolverChain,
+) -> Result<ConfigManager, ConfigError> {
+    let select = Select::all([Selector::Given(explicit.to_vec()), Selector::Env(PROFILES.into())]);
+
+    ConfigManager::builder()
+        .resolvers(resolvers)
+        .plan(profiles_beside(Files::new(dir, BASE)).profiles(select))
+        .load()
+}
+
+/// Today's `load_in_explicit`: the CLI already settled the profiles.
+pub fn load_in_explicit(dir: &Path, profiles: &[String]) -> Result<ConfigManager, ConfigError> {
+    ConfigManager::load(profiles_beside(Files::new(dir, BASE)).profiles(Select::given(profiles)))
+}
+
+/// Today's `load_file` (`--config <file>`): a required root and its `<base>-<profile>` siblings.
+pub fn load_file(path: &Path, profiles: &[String]) -> Result<ConfigManager, ConfigError> {
+    ConfigManager::load(profiles_beside(Files::exact(path)).profiles(Select::given(profiles)))
+}
+```
+
+Why this reproduces today's behaviour:
+
+- **Formats.** The builder's default set is `Enabled`, which is today's `Dynamic`, in the same
+  parser order.
+- **Patterns.** `"{base}-{name}"` against `application`, or against an exact file's stem, gives
+  today's sibling names. Upwell configures no environment and no includes, so nothing new is
+  read.
+- **File names and formats.**
+  - In a directory, each stem is searched over every enabled extension, in parser order, all
+    optional, so a directory with no files (or no directory at all) loads an empty tree.
+  - With `--config <file>`, the file is required and checked for a supported extension before
+    it is read (`UnsupportedFormat`). Its siblings use only its own extension and parser, because
+    an exact root narrows the candidates.
+- **Profile names.** `Given` names are used verbatim, as today's explicit list is (no trimming).
+  `Env` entries are split on `,`, trimmed and filtered for empties, as `resolve_profiles` does.
+- **Profile order.** `Select::all` puts the `UPWELL_PROFILES` names before the explicit ones, so
+  an explicit profile wins a clash. Entries are trimmed and empty ones dropped.
+- **Resolver failures.** A resolver failure is `ConfigError::Provider { key: "UPWELL_PROFILES" }`,
+  as today.
+- **Reloads.** The selection is frozen at load, and a reload repeats the file search.
+- **What stays in upwell.** These stay in upwell, unchanged:
+  - its CLI precedence (`effective_profiles`: CLI, then `UPWELL_PROFILES`, then defaults);
+  - its `--config` and `UPWELL_CONFIG` handling;
+  - the choice between a directory and a file (`is_dir`, `is_file`, `MissingConfigPath`);
+  - `with_directories`.
+- **What a reload freezes.** As today, a reload freezes the profile list (`UPWELL_PROFILES` is
+  not consulted again), the format set and the resolver chain. It repeats the file search.
+- **Upwell's test sites change mechanically:**
+  - `ConfigManager::<Toml>::from_str(t)` becomes `ConfigManager::parse(Toml, t)`;
+  - `ConfigManager::<Toml>::empty()` becomes `ConfigManager::empty()`;
+  - `config_source<F>(ConfigManager<F>)` becomes `config_source(ConfigManager)`, and
+    `into_dynamic()` goes away.
+- **The only behaviour difference** is [name validation](#names).
+
+## The baseline
+
+The baseline keeps every table row. Only `tests/baseline/harness.rs` changes, as its design
+intended:
+
+- **`load_dir`** builds the adapter's plan above, with the existing `MapResolver` chain.
+  - The harness's `Formats::Toml` maps to `.formats::<(Toml,)>()`.
+  - The harness's `Formats::Dynamic` maps to the default `Enabled`.
+  - The harness enum is renamed `Searched` to avoid the name clash.
+- **`load_exact` and `Reload::open_exact`** use `ProfilePlan::new(Files::exact(path), pattern)`
+  with `Select::given`. `Reload::in_memory` uses `ConfigManager::parse(Toml, text)`.
+- **`Reload::sources`** maps `Origin::path()` to file names.
+- **`failure`** maps `ConfigError::MissingSource` to `Failure::Io`. The two rows that require an
+  exact root keep their expected `Failure::Io`: the file is not there, and only the variant
+  moved.
+- **The unit test `from_str_without_a_parser_is_an_unsupported_format`** is replaced by "an exact
+  file searched with `Nil` is `UnsupportedFormat`", since `parse` always has a format.
+- **The harness needs the `profiles` feature.** Its target is gated on it, and `just test` runs
+  with all features.
+
+New tests come with the PRs that add the behaviour:
+
+- **Engine.**
+  - The round cap.
+  - Deferred reads and request order.
+  - `previous` scoped per plan in a `Chain`.
+  - `Phase`.
+  - Absent required versus optional sources.
+  - Watch hints for absent files, and deduplicated hints.
+  - Probe and layer: a layered probe is not read again (a counting source), it can be layered
+    twice, and a stale probe fails with `UnknownProbe`.
+- **Plans.** Dynamic `Sources` and `Plans`.
+- **Formats.**
+  - A third-party format, defined in the test, read through `Files` and through `File::new`.
+  - `Cons<MyToml, Enabled>` replaces `.toml` parsing.
+  - Duplicate ids are dropped.
+  - `tests/format_set.rs` compiles and loads under every entry of `just features`.
+- **`FilePattern`.**
+  - Placeholders, escapes, and `/` segments.
+  - Rejected templates: missing or repeated `{name}`, an unknown placeholder, `..`, an absolute
+    template.
+  - Name validation.
+  - Candidates follow the formats' extensions.
+- **`ProfilePlan`.**
+  - Selection: `first` versus `all`; `BaseKey` read only from the root; a profile resolving to
+    the root; `Given` verbatim and `Env` trimmed.
+  - Environment: it selects the root; a missing environment file, several names, and `BaseKey`
+    are rejected; it is frozen on reload.
+  - Exact root: profile siblings use only the root's extension and format.
+  - Each row of [Edge cases](#edge-cases) that is not covered above, including symlinked files
+    and an include list edited between reloads.
+  - Reload: the frozen selection, and `reselect_on_reload`.
+  - Failed-reload hints (PR 6):
+    - a failed reload's hints appear in `Reloader::watch_hints()` beside the committed ones;
+    - the next success clears them;
+    - they never change `is_empty` or a commit.
+  - Includes:
+    - the worked example's order;
+    - the diamond `c, a, d, b, root`;
+    - cross-group re-merge: `debug, eu`, both including `logging`, ends with `level = "info"`;
+    - a cycle through the root, and a cycle between includes, each with its chain;
+    - a missing include, the depth cap and the count cap;
+    - the `include` key stripped from the tree;
+    - each file read once (a counting format);
+    - watch hints for absent candidates.
+
+## Compatibility with related issues
+
+- **#5.** `Round::get` is the only serde-bound call that plans use, and it switches to
+  `FromConfig`.
+- **#7.**
+  - `ReloadTarget::watch_hints()` and `WatchHint::File` come from #7, and the trigger settings
+    on the manager are removed there.
+  - PR 6 changes what `Reloader::watch_hints()` returns and adds `WatchHint::Dir`, both additive.
+  - The union with a failed run's hints feeds #7's re-arm after every attempt, and its
+    `ReloadRequests::rearm()` covers ancestor directories. Both are #7's.
+- **#8.**
+  - Requests are read between rounds, so `load_async` can fetch one round's requests (pushes and
+    probes) concurrently while `Plan` stays synchronous.
+  - Layering a probe needs no I/O.
+  - An `AsyncSource` is pushed through a feature-gated `Requests::push_async`. A synchronous
+    `load` of a plan that pushed one fails with a typed error, never by blocking.
+- **#9.** No origin, hint, selection error or log carries a value. Profile names are logged only
+  at `debug`, as today.
+- **#11.** No companion crate is needed: formats and profiles are features (owner, Q2 and Q3).
+  The feature powerset is covered under [Features](#features).
+  The `AGENTS.md` line "Heavy dependencies go to companion crates" and its examples
+  (`aquifer-toml`, `aquifer-yaml`, `aquifer-profiles`) are updated in PR 1 to say that formats
+  and profiles are features.
+- **#12.** See [Loading primitives](#loading-primitives-files-and-filepattern-4-owner-q1). Every
+  builder method here is additive. "Only ship concepts with real users" is why `require_profiles`,
+  `optional:` includes and in-file profile sections are deferred.
+- **#14.** See [The Upwell adapter](#the-upwell-adapter-aquifer14).
+- **#15.** The design note can summarize this doc. Nothing here depends on the 1.0 decision.
+
+## Implementation PRs
+
+The work is a linear stack of GitHub stacked PRs. Each PR is based on the one below it and
+targets `release/stable-api` once its base merges.
+
+- The owner's guideline is about 500–1000 changed production lines per PR, not counting tests
+  and docs. The estimates below are production lines only.
+- Every PR builds and passes `just check` on its own, and the baseline stays green throughout.
+  The "Compiles because" line says what keeps it so.
+
+| # | PR | Est. lines |
+| --- | --- | --- |
+| 1 | `feat(format): static format sets and an open FormatId` (#2) | ~550 |
+| 2 | `refactor(sources): a private plan engine` (#3) | ~600 |
+| 3 | `refactor(sources): Files, FilePattern and a private profile plan` (#3, #4) | ~450 |
+| 4 | `refactor(manager)!: drop the format type parameter` (#3) | ~500 |
+| 5 | `feat(sources): public sources, plans and the manager builder` (#3, #4) | ~650 |
+| 6 | `feat(reload): origins and watch hints from plans` (#3, #7) | ~350 |
+| 7 | `feat(profiles): ProfilePlan behind the profiles feature` (#4) | ~700 |
+| 8 | `feat(profiles): includes as a dependency graph` (#4) | ~650 |
+| later | `feat(format): Render` (#2) | ~300 |
+
+The previous draft's PR 1 (engine plus `Files`) is split into 2 and 3, and its PR 3 (public
+API, `F` removal and reload) into 4, 5 and 6. Each of those would have been about 1000–1600
+lines.
+
+1. **Format sets.**
+   - Adds `Format`, `FormatId`, `AnyFormat`, `FormatSet`, `Cons`, `Nil`, the tuple sets,
+     `impl_set!`, `Enabled` and `Formats`.
+   - `format::toml` and `format::yaml` become the feature-gated homes of `Toml` and `Yaml`.
+   - `format()` and the `FormatId` enum go.
+   - Also updates `AGENTS.md`, `tests/format_set.rs` and the `just features` powerset.
+   - *Compiles because:* `ConfigManager<F>` keeps its parameter, temporarily bound by
+     `FormatSet`. `Toml` and `Yaml` get concrete `FormatSet` impls, and `Dynamic` becomes an
+     alias of `Enabled`, so `ConfigManager::<Toml>` and `ConfigManager::<Dynamic>` still compile.
+     PR 4 removes these.
+2. **Private plan engine.**
+   - Adds the crate-private `Source`, `File`, `Memory`, `Origin`, `Presence`, `Plan`, `Round`,
+     `Read`, `Probe`, `Requests`, `Flow`, `Phase`, `Nothing`, `Chain` and `Single`.
+   - Adds the run loop with `MAX_ROUNDS` and probe-then-layer.
+   - *Compiles because:* today's `Discovery` becomes one private plan that pushes the same files
+     in the same order, so the engine is live code from the start (no `dead_code`) and the
+     public API is unchanged.
+3. **`Files`, `FilePattern` and a private profile plan.**
+   - Adds `Files` (`new`, `named`, `exact`, with the exact-root narrowing) and `FilePattern`
+     with `PatternError` and `InvalidName`.
+   - Adds a private profile plan (`Given` and `Env` over `"{base}-{name}"`), which replaces
+     `Discovery`.
+   - *Compiles because:* everything is still crate-private behind the existing loaders.
+4. **Drop `F`.**
+   - Removes `F`, `Dynamic`, `into_dynamic` and the temporary impls from PR 1.
+   - The manager stores `Formats`, and `parse` replaces `from_str`.
+   - The call-site changes across about 14 files are mechanical.
+   - *Compiles because:* the legacy loaders keep their names and behaviour, now over
+     `Formats::enabled()`.
+5. **Public sources, plans and the builder.**
+   - Publishes the types from PRs 2 and 3, plus `Sources`, `Plans`, `BoxedPlan`,
+     `ConfigManagerBuilder<P, S = Enabled>` and `ConfigManager::load`.
+   - Adds the error variants of this design, except the selection and include ones.
+   - Adds the precedence docs and the README example.
+   - *Compiles because:* `load_in*`, `load_file` and `load_from*` stay as `#[doc(hidden)]`
+     wrappers over the private profile plan, so upwell and the baseline keep compiling.
+6. **Reload origins and hints.**
+   - `State` gains origins and `watch`, and `Reloader::sources` returns `Vec<Origin>`.
+   - `Reloader::watch_hints()` returns `State.watch` unioned with the last failed run's hints,
+     which the next success clears.
+   - Adds `WatchHint::Dir`.
+   - *Compiles because:* #7's `ReloadTarget::watch_hints()` signature is unchanged. Only
+     `Reloader`'s implementation and the `sources()` callers change, in this PR.
+7. **`ProfilePlan`.**
+   - Adds the `profiles` feature, off by default.
+   - Adds a public `ProfilePlan` (root, `environment`, profiles, `reselect_on_reload`), `Select`
+     and `Selector`.
+   - Adds name validation and `InvalidSelection`.
+   - Deletes the hidden legacy loaders, and moves the baseline harness to `ProfilePlan`.
+   - *Compiles because:* the harness and the doc examples move in this PR, and the harness
+     target requires `profiles`.
+   - After this PR, upwell#14 has every piece it uses.
+8. **Includes.**
+   - Adds `includes` and `include_depth`.
+   - Adds graph discovery, cycle rejection, group ordering with per-group re-merge, the caps,
+     and key stripping.
+   - Adds `ConfigError::Include` and `IncludeError`.
+   - *Compiles because:* it is purely additive on top of PR 7.
+
+Environments need no PR of their own: selecting the root is a few lines in PR 7, and extras are
+includes (PR 8).
+
+## Issue coverage
+
+Each bullet of #2, #3 and #4, and where this design answers it.
+
+| Issue | Bullet | Status |
+| --- | --- | --- |
+| #2 | Open the format identifier (string or `&'static str`) | Covered: `FormatId(&'static str)` |
+| #2 | A source carries its parser; the extension is only a default | Covered: `File::new(path, format)`, `Files::exact(…).format(f)` |
+| #2 | TOML and YAML behind features or companion crates | Covered: feature-gated modules (owner, Q2) |
+| #2 | Optional `Format::render` | Deferred: reserved as a separate `Render` trait, a later PR, since it needs `ConfigStr` re-rendering |
+| #3 | `Source`: a `ConfigValue`, its parser, an origin (file, memory, custom), watch hints, required or optional | Covered: `Source`, `Origin`, `WatchHint`, `Presence` |
+| #3 | Layer order is precedence, and documented | Covered: [Layers and precedence](#layers-and-precedence) |
+| #3 | `Plan` runs in rounds, sees the merged tree, returns more sources or stops | Covered: `Round::merged`, `Requests`, `Flow`. Sources go into a sink rather than a return value, so #8 can fetch a round concurrently. |
+| #3 | Capped round count | Covered: `MAX_ROUNDS` |
+| #3 | Cycle detection | Covered in the include graph. Deliberately not engine-wide, because repeated sources are legitimate. |
+| #3 | Knows initial load versus reload | Covered: `Phase` |
+| #3 | Static dispatch where cheap; `Vec<Box<dyn Source>>` fallback | Covered: typestate builder; `Sources`, `Plans` |
+| #3 | Erase the plan once at the manager boundary | Covered: `BoxedPlan`; formats likewise, through `Formats` |
+| #3 | Replace `F: Format` on the manager | Covered |
+| #4 | `Files`: directory plus stem, configurable | Covered: `Files::new`, `named`, `exact`, `FilePattern` (owner, Q1) |
+| #4 | `ProfilePlan`: configurable naming and variable name | Covered: `FilePattern`, `Selector::Env(key)` |
+| #4 | Environment (exactly one, `dev.toml` plus extras) distinct from additive profiles | Covered: `environment` selects the root; extras are its includes, listed by name rather than by directory |
+| #4 | Precedence: CLI, then environment, then a reserved base-layer key | Covered: `Select::first([Given, Env, BaseKey])` |
+| #4 | Honour the active selection only from the base layer | Covered: `BaseKey` reads the root file only |
+| #4 | `include` from selected files with a depth cap | Covered and widened: every loaded file may include (owner, Q4); depth and count caps |
+| #4 | The `dev-*.toml` hazard | Covered: no globbing; a pattern substitutes listed names only |
+| #4 | Selection frozen on reload unless opted in | Covered: `reselect_on_reload` |
+| #4 | Apps without profiles pay nothing | Covered: the `profiles` feature is off by default; a `ProfilePlan` with no selection costs what `Files` costs |
+
+## Open questions for the owner
+
+None.
