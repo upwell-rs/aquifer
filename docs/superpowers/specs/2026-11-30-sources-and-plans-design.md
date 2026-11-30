@@ -329,7 +329,7 @@ pub enum WatchHint {
     /// A file; a watcher observes its directory, since editors replace files. (From #7.)
     File(PathBuf),
     /// A directory whose listing matters; a watcher observes it, or its nearest existing
-    /// ancestor while it is absent. (Added here, in PR 3.)
+    /// ancestor while it is absent. (Added here, in PR 6.)
     Dir(PathBuf),
 }
 
@@ -387,7 +387,7 @@ impl Memory {
 - **An absent required source** fails with `ConfigError::MissingSource { origin }`.
 - **`File::watch` returns `WatchHint::File(path)` even when the file is absent.** A watcher
   therefore sees an optional profile file that is created later.
-- **`WatchHint::File` comes from #7. PR 3 adds `WatchHint::Dir`.**
+- **`WatchHint::File` comes from #7. PR 6 adds `WatchHint::Dir`.**
   - `Dir` is for plans that list a directory, such as a third-party `conf.d`-style plan, through
     `Requests::watch`.
   - Built-in plans emit only `File` hints: includes are listed by name, never by directory
@@ -573,7 +573,7 @@ Two more inputs sit outside the plan, as they do today:
   profile, with everything it includes, overrides everything before it.
 
 See [Includes](#includes-a-dependency-graph). This list goes into the `ConfigManager` docs and
-the README in PR 3.
+the README in PR 5.
 
 ### The manager boundary
 
@@ -1000,7 +1000,7 @@ impl Reloader {
   instead of `[]`. It has no watch hint, so a watcher ignores it.
 - **#7 coordination.** #7 defines `ReloadTarget::watch_hints()`, `WatchHint::File`, and the
   re-arming of watchers after every reload whose hints changed. Its `Reloader::watch_hints()`
-  maps the committed sources to `File` hints. PR 3 changes that to return `State.watch`, the
+  maps the committed sources to `File` hints. PR 6 changes that to return `State.watch`, the
   hints of every requested candidate, absent ones included, and adds `WatchHint::Dir`. No #7
   signature changes.
 - **Hints of a failed reload are watched (owner's rule).** The engine collects hints up to the
@@ -1065,7 +1065,7 @@ upwell names. The changes:
 The `watch` and `tokio` features come from #7 (#32).
 
 `just features` builds no features, then each feature alone. #11 also asks for the powerset of
-the small features. That matters here, because `Enabled` changes with `toml` and `yaml`, so PR 2
+the small features. That matters here, because `Enabled` changes with `toml` and `yaml`, so PR 1
 adds the powerset of `toml`, `yaml` and `profiles` (8 builds) to the recipe. `cargo-hack` is the
 tool #11 names; a shell loop does the same without a new tool.
 
@@ -1235,7 +1235,7 @@ New tests come with the PRs that add the behaviour:
   - Each row of [Edge cases](#edge-cases) that is not covered above, including symlinked files
     and an include list edited between reloads.
   - Reload: the frozen selection, and `reselect_on_reload`.
-  - Failed-reload hints (PR 3):
+  - Failed-reload hints (PR 6):
     - a failed reload's hints appear in `Reloader::watch_hints()` beside the committed ones;
     - the next success clears them;
     - they never change `is_empty` or a commit.
@@ -1256,7 +1256,7 @@ New tests come with the PRs that add the behaviour:
 - **#7.**
   - `ReloadTarget::watch_hints()` and `WatchHint::File` come from #7, and the trigger settings
     on the manager are removed there.
-  - PR 3 changes what `Reloader::watch_hints()` returns and adds `WatchHint::Dir`, both additive.
+  - PR 6 changes what `Reloader::watch_hints()` returns and adds `WatchHint::Dir`, both additive.
   - The union with a failed run's hints feeds #7's re-arm after every attempt, and its
     `ReloadRequests::rearm()` covers ancestor directories. Both are #7's.
 - **#8.**
@@ -1270,7 +1270,7 @@ New tests come with the PRs that add the behaviour:
 - **#11.** No companion crate is needed: formats and profiles are features (owner, Q2 and Q3).
   The feature powerset is covered under [Features](#features).
   The `AGENTS.md` line "Heavy dependencies go to companion crates" and its examples
-  (`aquifer-toml`, `aquifer-yaml`, `aquifer-profiles`) are updated in PR 2 to say that formats
+  (`aquifer-toml`, `aquifer-yaml`, `aquifer-profiles`) are updated in PR 1 to say that formats
   and profiles are features.
 - **#12.** See [Loading primitives](#loading-primitives-files-and-filepattern-4-owner-q1). Every
   builder method here is additive. "Only ship concepts with real users" is why `require_profiles`,
@@ -1280,58 +1280,91 @@ New tests come with the PRs that add the behaviour:
 
 ## Implementation PRs
 
-These are in dependency order. Each one passes `just check`, and from PR 1 on the baseline is
-green.
+The work is a linear stack of GitHub stacked PRs. Each PR is based on the one below it and
+targets `release/stable-api` once its base merges.
 
-1. **`refactor(sources): run loads through a private plan engine`** (#3 groundwork).
-   - Adds the crate-private `Source`, `File`, `Memory`, `Plan`, `Round`, and `Requests` with
-     probe and layer.
-   - Adds `Chain`, `Files`, `FilePattern`, the engine with `MAX_ROUNDS`, and a private profile
-     plan with `Given`/`Env` selection over `"{base}-{name}"`. Together they replace `Discovery`.
-   - Parsers are still today's `fn` pointers.
-   - There is no public change, and the baseline and its harness are untouched.
-2. **`feat(format): static format sets and an open FormatId`** (#2).
-   - Adds the public `Format`, `FormatId`, `AnyFormat`, `FormatSet`, `Cons`, `Nil`, the tuple
-     sets, `Enabled` and `Formats`.
+- The owner's guideline is about 500–1000 changed production lines per PR, not counting tests
+  and docs. The estimates below are production lines only.
+- Every PR builds and passes `just check` on its own, and the baseline stays green throughout.
+  The "Compiles because" line says what keeps it so.
+
+| # | PR | Est. lines |
+| --- | --- | --- |
+| 1 | `feat(format): static format sets and an open FormatId` (#2) | ~550 |
+| 2 | `refactor(sources): a private plan engine` (#3) | ~600 |
+| 3 | `refactor(sources): Files, FilePattern and a private profile plan` (#3, #4) | ~450 |
+| 4 | `refactor(manager)!: drop the format type parameter` (#3) | ~500 |
+| 5 | `feat(sources): public sources, plans and the manager builder` (#3, #4) | ~650 |
+| 6 | `feat(reload): origins and watch hints from plans` (#3, #7) | ~350 |
+| 7 | `feat(profiles): ProfilePlan behind the profiles feature` (#4) | ~700 |
+| 8 | `feat(profiles): includes as a dependency graph` (#4) | ~650 |
+| later | `feat(format): Render` (#2) | ~300 |
+
+The previous draft's PR 1 (engine plus `Files`) is split into 2 and 3, and its PR 3 (public
+API, `F` removal and reload) into 4, 5 and 6. Each of those would have been about 1000–1600
+lines.
+
+1. **Format sets.**
+   - Adds `Format`, `FormatId`, `AnyFormat`, `FormatSet`, `Cons`, `Nil`, the tuple sets,
+     `impl_set!`, `Enabled` and `Formats`.
    - `format::toml` and `format::yaml` become the feature-gated homes of `Toml` and `Yaml`.
-   - For this one PR, `ConfigManager<F>` stays, with `F: FormatSet` and `Dynamic` as an alias of
-     `Enabled`, so call sites keep compiling.
-   - `format()` and the `FormatId` enum go. `AGENTS.md` is updated, and so is
-     `tests/format_set.rs`.
-   - If the owner prefers fewer PRs, 2 and 3 merge into one.
-3. **`feat(sources): public sources, plans, patterns and the erased manager`** (#3, #4
-   primitives).
-   - Removes `F` and `Dynamic`, and adds `ConfigManagerBuilder<P, S = Enabled>`.
-   - Publishes:
-     - `Source`, `Origin`, `Presence`, `WatchHint`, `File`, `Memory`;
-     - `Plan`, `Round`, `Read`, `Probe`, `Requests`, `Flow`, `Phase`;
-     - `Nothing`, `Chain`, `Single`, `Sources`, `Plans`, `BoxedPlan`;
-     - `Files` (with `named`), `FilePattern`, `PatternError`, `InvalidName`;
-     - `load` and `parse`.
-   - The error variants of this design land here, except the selection and include ones.
-   - `State`, `Reloader::sources` and `Reloader::watch_hints` change to origins and hints, and
-     `WatchHint::Dir` is added.
-   - The reloader keeps a failed run's hints and returns them in the union until the next
-     success. #7's drivers already re-arm on every attempt, so nothing changes on #7's side.
-   - Precedence docs go into the API docs and the README.
-   - `load_in*`, `load_file` and `load_from*` survive as `#[doc(hidden)]` wrappers over the
-     private profile plan.
-4. **`feat(profiles): ProfilePlan behind the profiles feature`** (#4, part 1).
+   - `format()` and the `FormatId` enum go.
+   - Also updates `AGENTS.md`, `tests/format_set.rs` and the `just features` powerset.
+   - *Compiles because:* `ConfigManager<F>` keeps its parameter, temporarily bound by
+     `FormatSet`. `Toml` and `Yaml` get concrete `FormatSet` impls, and `Dynamic` becomes an
+     alias of `Enabled`, so `ConfigManager::<Toml>` and `ConfigManager::<Dynamic>` still compile.
+     PR 4 removes these.
+2. **Private plan engine.**
+   - Adds the crate-private `Source`, `File`, `Memory`, `Origin`, `Presence`, `Plan`, `Round`,
+     `Read`, `Probe`, `Requests`, `Flow`, `Phase`, `Nothing`, `Chain` and `Single`.
+   - Adds the run loop with `MAX_ROUNDS` and probe-then-layer.
+   - *Compiles because:* today's `Discovery` becomes one private plan that pushes the same files
+     in the same order, so the engine is live code from the start (no `dead_code`) and the
+     public API is unchanged.
+3. **`Files`, `FilePattern` and a private profile plan.**
+   - Adds `Files` (`new`, `named`, `exact`, with the exact-root narrowing) and `FilePattern`
+     with `PatternError` and `InvalidName`.
+   - Adds a private profile plan (`Given` and `Env` over `"{base}-{name}"`), which replaces
+     `Discovery`.
+   - *Compiles because:* everything is still crate-private behind the existing loaders.
+4. **Drop `F`.**
+   - Removes `F`, `Dynamic`, `into_dynamic` and the temporary impls from PR 1.
+   - The manager stores `Formats`, and `parse` replaces `from_str`.
+   - The call-site changes across about 14 files are mechanical.
+   - *Compiles because:* the legacy loaders keep their names and behaviour, now over
+     `Formats::enabled()`.
+5. **Public sources, plans and the builder.**
+   - Publishes the types from PRs 2 and 3, plus `Sources`, `Plans`, `BoxedPlan`,
+     `ConfigManagerBuilder<P, S = Enabled>` and `ConfigManager::load`.
+   - Adds the error variants of this design, except the selection and include ones.
+   - Adds the precedence docs and the README example.
+   - *Compiles because:* `load_in*`, `load_file` and `load_from*` stay as `#[doc(hidden)]`
+     wrappers over the private profile plan, so upwell and the baseline keep compiling.
+6. **Reload origins and hints.**
+   - `State` gains origins and `watch`, and `Reloader::sources` returns `Vec<Origin>`.
+   - `Reloader::watch_hints()` returns `State.watch` unioned with the last failed run's hints,
+     which the next success clears.
+   - Adds `WatchHint::Dir`.
+   - *Compiles because:* #7's `ReloadTarget::watch_hints()` signature is unchanged. Only
+     `Reloader`'s implementation and the `sources()` callers change, in this PR.
+7. **`ProfilePlan`.**
    - Adds the `profiles` feature, off by default.
-   - Adds a public `ProfilePlan` (root, environment and profiles), `Select` and `Selector`.
-   - Frozen selection with `reselect_on_reload`, `BaseKey`, name validation, and
-     `InvalidSelection`.
-   - The legacy loaders are deleted, and the harness moves to `ProfilePlan`.
+   - Adds a public `ProfilePlan` (root, `environment`, profiles, `reselect_on_reload`), `Select`
+     and `Selector`.
+   - Adds name validation and `InvalidSelection`.
+   - Deletes the hidden legacy loaders, and moves the baseline harness to `ProfilePlan`.
+   - *Compiles because:* the harness and the doc examples move in this PR, and the harness
+     target requires `profiles`.
    - After this PR, upwell#14 has every piece it uses.
-5. **`feat(profiles): includes as a dependency graph`** (#4, part 2).
+8. **Includes.**
    - Adds `includes` and `include_depth`.
    - Adds graph discovery, cycle rejection, group ordering with per-group re-merge, the caps,
      and key stripping.
    - Adds `ConfigError::Include` and `IncludeError`.
-6. **Later:** `feat(format): Render` (#2 write support).
+   - *Compiles because:* it is purely additive on top of PR 7.
 
-The previous draft's environments PR is gone. Selecting the root is a few lines in PR 4, and
-extras are includes (PR 5).
+Environments need no PR of their own: selecting the root is a few lines in PR 7, and extras are
+includes (PR 8).
 
 ## Issue coverage
 
