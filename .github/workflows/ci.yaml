@@ -97,6 +97,21 @@ jobs:
         env:
           FEATURES: ${{ matrix.feature }}
 
+  docs:
+    # A doc link to a feature-gated item breaks the build that lacks the feature, so rustdoc
+    # runs without features and with every feature. Mirrors `just doc`.
+    name: Docs
+    runs-on: ubuntu-latest
+    env:
+      RUSTDOCFLAGS: -D warnings
+    steps:
+      - *checkout
+      - *cache
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - run: cargo doc --workspace --no-deps --locked --no-default-features
+      - run: cargo doc --workspace --no-deps --locked --all-features
+
   deny:
     name: cargo-deny
     runs-on: ubuntu-latest
