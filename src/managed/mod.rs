@@ -9,7 +9,6 @@ mod dirs;
 mod discovery;
 mod overlay;
 mod source;
-mod trigger;
 
 use std::any::TypeId;
 use std::path::PathBuf;
@@ -21,9 +20,6 @@ pub use dirs::DirectoriesResolver;
 pub(crate) use discovery::Discovered;
 pub use overlay::{ConfigOverlay, ConfigOverlayError};
 pub(crate) use source::ConfigSnapshot;
-pub use trigger::{
-    ReloadCause, ReloadSummary, ReloadTarget, spawn_reload_triggers, stop_reload_triggers,
-};
 
 use crate::DefaultSpec;
 
@@ -48,7 +44,7 @@ impl<T: ConfigProperties> ConfigDefaults for T {
 pub use source::Toml;
 #[cfg(feature = "yaml")]
 pub use source::Yaml;
-pub use source::{ConfigManager, Dynamic, Format, FormatId, ReloadTriggers};
+pub use source::{ConfigManager, Dynamic, Format, FormatId};
 
 /// Errors from loading, merging, and binding configuration.
 #[derive(Debug, thiserror::Error)]

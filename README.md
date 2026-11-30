@@ -41,7 +41,7 @@ println!("port {}", server.get().port);
 |---|---|
 | `/` (root) | `aquifer`, the configuration core. |
 | `crates/aquifer-macros` | `#[derive(Config)]`, re-exported as `aquifer::Config`. |
-| `crates/*` | Companion crates (`aquifer-toml`, `aquifer-tokio`, ...) as they are split out (aquifer#11). |
+| `crates/*` | Companion crates (`aquifer-toml`, `aquifer-yaml`, ...) as they are split out (aquifer#11). |
 
 The root crate holds two layers. The **parser** is the format-agnostic core: a normalized
 `ConfigValue` tree, the placeholder grammar, a `Resolver` chain and a `from_value`
@@ -61,9 +61,13 @@ also declares where the type lives, for `get_declared` and the other `*_declared
 |---|---|---|
 | `toml` | yes | TOML sources. |
 | `yaml` | no | YAML sources (`serde_yaml_ng`). |
-| `watch` | no | File watching and reload on change (`notify`). |
 | `dirs` | yes | Application directories with native or XDG layouts (`etcetera`). |
 | `derive` | yes | `#[derive(Config)]` with static schema and defaults (`aquifer-macros`). |
+
+Reloads can be requested by anything that implements `Trigger` or `Watcher`, and a
+`ReloadDriver` (std-only, on its own thread) runs them one at a time with
+bursts coalesced. Nothing is stored in `ConfigManager`: starting a driver returns a handle, and
+dropping it stops the triggers.
 
 ## Development
 

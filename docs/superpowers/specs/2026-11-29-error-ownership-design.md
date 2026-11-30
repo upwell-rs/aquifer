@@ -42,8 +42,8 @@ consulted and the placeholder default is not used.
    reload. Errors name keys, paths and failure kinds only. A `ProviderError` cause must follow
    the same rule.
 3. Aquifer's errors never name upwell. Upwell maps them in its own adapter (aquifer#14).
-4. `ReloadOutcome` in the trigger tasks keeps the typed `ReloadTarget::Error` and `JoinError`
-   and logs them with `%error`.
+4. The drivers keep the typed `ReloadTarget::Error` (and tokio's `JoinError`) and log them with
+   `%error`; `TriggerError` (#7) owns starting and re-arming and names causes, never values.
 
 `tests/baseline/harness.rs` maps `ConfigError` and `ReloadError` to a test-owned `Failure`
 kind, so a new variant needs at most a mapping edit there (today the wildcard arm maps

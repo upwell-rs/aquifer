@@ -7,6 +7,10 @@
 //! them and publishes changed values into typed [`Live`] handles. With the `dirs` feature,
 //! [`Directories`] locates the application's directories for `${@config}`, `${@runtime}`, ...
 //!
+//! Automatic reloads are pluggable: a [`Trigger`] or [`Watcher`] requests them and a
+//! [`ReloadDriver`] runs them one at a time, on its own thread with only `std`. Aquifer depends
+//! on no async runtime.
+//!
 //! The parser's substitution failure type is [`TemplateError`]; loading and reading report
 //! [`ConfigError`]; reloads report [`ReloadError`].
 //!
@@ -51,6 +55,7 @@ mod provider;
 pub mod reload;
 mod resolve;
 pub mod schema;
+mod trigger;
 mod value;
 
 #[cfg(feature = "derive")]
@@ -76,6 +81,9 @@ pub use managed::Toml;
 pub use managed::Yaml;
 pub use managed::{
     ConfigBinding, ConfigDefaults, ConfigError, ConfigManager, ConfigOverlay, ConfigOverlayError,
-    ConfigPath, ConfigProperties, DirectoriesResolver, Dynamic, Format, FormatId, ReloadCause,
-    ReloadSummary, ReloadTarget, ReloadTriggers, spawn_reload_triggers, stop_reload_triggers,
+    ConfigPath, ConfigProperties, DirectoriesResolver, Dynamic, Format, FormatId,
+};
+pub use trigger::{
+    AsyncReloadTarget, DriverHandle, ReloadCause, ReloadDriver, ReloadRequests, ReloadSummary,
+    ReloadTarget, Trigger, TriggerError, WatchHint, Watcher,
 };

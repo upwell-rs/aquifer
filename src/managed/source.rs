@@ -1,6 +1,5 @@
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use serde::de::DeserializeOwned;
 use tracing::{debug, info, instrument, trace};
@@ -17,29 +16,6 @@ pub(super) type Parser = fn(&str) -> Result<ConfigValue, crate::TemplateError>;
 
 /// The path reported for a document parsed by [`ConfigManager::from_str`].
 const IN_MEMORY: &str = "<in-memory>";
-
-/// Which automatic reload triggers a [`ConfigManager`] requests, beyond manual reloads. Pass
-/// them to [`spawn_reload_triggers`](crate::spawn_reload_triggers) to start the matching
-/// background tasks.
-#[derive(Clone, Copy, Debug)]
-pub struct ReloadTriggers {
-    /// Reload on `SIGHUP` (Unix only).
-    pub sighup: bool,
-    /// Watch the config source files and reload on change (requires the `watch` feature).
-    pub watch: bool,
-    /// How long to coalesce a burst of file-change events before reloading.
-    pub debounce: Duration,
-}
-
-impl Default for ReloadTriggers {
-    fn default() -> Self {
-        Self {
-            sighup: false,
-            watch: false,
-            debounce: Duration::from_millis(250),
-        }
-    }
-}
 
 /// Which source format(s) a [`ConfigManager`] reads. Retained as runtime data so a
 /// reload knows how to re-read even after the `Format` type is erased.
@@ -125,8 +101,6 @@ pub struct ConfigManager<F = Dynamic> {
     /// The config types registered at property paths, whose defaults are seeded into the
     /// tree so one path's default may reference another.
     bindings: Vec<ConfigBinding>,
-    /// Which automatic reload triggers this manager requests (manual reload is always on).
-    triggers: ReloadTriggers,
     _marker: PhantomData<F>,
 }
 
@@ -255,7 +229,6 @@ impl<F: Format> ConfigManager<F> {
             discovery,
             sources: discovered.sources,
             bindings: Vec::new(),
-            triggers: ReloadTriggers::default(),
             _marker: PhantomData,
         }
     }
@@ -456,37 +429,8 @@ impl<F> ConfigManager<F> {
             discovery: self.discovery,
             sources: self.sources,
             bindings: self.bindings,
-            triggers: self.triggers,
             _marker: PhantomData,
         }
-    }
-
-    /// Reload the configuration on `SIGHUP` (Unix). Opt-in; manual reload is always
-    /// available.
-    pub fn reload_on_sighup(mut self) -> Self {
-        self.triggers.sighup = true;
-
-        self
-    }
-
-    /// Watch the config source files and reload on change. Requires the `watch` feature;
-    /// without it the request is logged and ignored at startup.
-    pub fn watch_config(mut self) -> Self {
-        self.triggers.watch = true;
-
-        self
-    }
-
-    /// How long to coalesce a burst of file-change events before reloading (default 250ms).
-    pub fn config_reload_debounce(mut self, debounce: Duration) -> Self {
-        self.triggers.debounce = debounce;
-
-        self
-    }
-
-    /// The automatic reload triggers this manager requests.
-    pub fn triggers(&self) -> ReloadTriggers {
-        self.triggers
     }
 
     /// Binds config type `T` to `path` (the explicit, multi-path counterpart to

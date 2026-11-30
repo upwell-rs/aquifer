@@ -10,7 +10,7 @@ GitHub issues aquifer#1–#15.
 ## Crate boundaries
 
 - **The main crate lives at the repository root.** Companion crates live in `crates/<name>`
-  (`aquifer-toml`, `aquifer-yaml`, `aquifer-profiles`, `aquifer-tokio`, ...) and are created
+  (`aquifer-toml`, `aquifer-yaml`, `aquifer-profiles`, ...) and are created
   only when an issue needs one (aquifer#11). Add `"crates/*"` to `workspace.members` with the
   first one.
 - **No `upwell-*` dependencies, ever.** Aquifer never names upwell; upwell integrates aquifer
@@ -19,8 +19,9 @@ GitHub issues aquifer#1–#15.
 - **Heavy dependencies go to companion crates**, light concepts are additive features.
 - **Features only add API.** Enabling a feature never changes an existing signature or
   behaviour.
-- The core stays synchronous and runtime-agnostic: tokio and other runtimes belong in a
-  companion crate (aquifer#7).
+- The core stays synchronous and runtime-agnostic: runtime integrations such as tokio are
+  optional, feature-gated modules (aquifer#7). Without their feature the crate depends on no
+  runtime.
 
 ## Claude Code plugins
 
