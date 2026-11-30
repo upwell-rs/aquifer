@@ -1,0 +1,116 @@
+//! What a binding's committed value was deserialized from, so a reload can tell whether the
+//! value changed. These need only the resolver chain, not the manager, so a reload binding
+//! stages the same way whatever the manager's format set is.
+
+use tracing::trace;
+
+use super::source::ensure_path_mut;
+use super::{ConfigError, ConfigProperties};
+use crate::resolve::{ResolveCtx, ResolvedDependency};
+use crate::{ConfigValue, ResolverChain};
+
+/// The dependency-aware view of one config binding at its last successful commit.
+#[derive(Clone, Default, PartialEq)]
+pub(crate) struct ConfigSnapshot {
+    raw: Option<ConfigValue>,
+    resolved: Vec<ResolvedDependency>,
+}
+
+/// Deserializes a binding and captures the placeholder values observed by that
+/// exact pass. A second resolution pass could observe different values from a
+/// mutable resolver, so the value and its dependency fingerprint stay together.
+pub(crate) fn config_with_snapshot<T: ConfigProperties>(
+    resolvers: &ResolverChain,
+    base: &ConfigValue,
+    path: &str,
+) -> Result<(T, ConfigSnapshot), ConfigError> {
+    let (subtree, root) = filled_root::<T>(base, path)?;
+
+    let (value, resolved) = crate::de::from_value_in_with_dependencies(&root, &subtree, resolvers)
+        .map_err(|source| ConfigError::Substitution {
+            path: path.to_string(),
+            source,
+        })?;
+
+    trace!(target: "aquifer", "config subtree deserialized with defaults");
+
+    Ok((
+        value,
+        ConfigSnapshot {
+            raw: base.get_path(path).cloned(),
+            resolved,
+        },
+    ))
+}
+
+/// The subtree at `path` with `T`'s defaults filled in, and `base` with that subtree in
+/// place. Placeholders of a `T` resolve against this root, so a default referencing a
+/// sibling (`addr = "${app.server.port}"` where `port` is itself only a default) resolves
+/// without relying on the manager having seeded it. Cross-*type* references additionally
+/// require those types to be registered with
+/// [`with_config`](ConfigManager::with_config).
+fn filled_root<T: ConfigProperties>(
+    base: &ConfigValue,
+    path: &str,
+) -> Result<(ConfigValue, ConfigValue), ConfigError> {
+    let defaults = T::DEFAULTS;
+    let mut subtree = match base.get_path(path) {
+        Some(node) => node.clone(),
+
+        None => {
+            if defaults.is_none() {
+                return Err(ConfigError::MissingPath {
+                    path: path.to_string(),
+                });
+            }
+
+            ConfigValue::Table(Vec::new())
+        }
+    };
+
+    defaults
+        .fill_missing(&mut subtree)
+        .map_err(|source| ConfigError::Substitution {
+            path: path.to_string(),
+            source,
+        })?;
+
+    let mut root = base.clone();
+
+    if let Some(node) = ensure_path_mut(&mut root, path) {
+        *node = subtree.clone();
+    }
+
+    Ok((subtree, root))
+}
+
+/// Returns whether a candidate tree still matches the exact deserialization pass
+/// that produced a committed binding. With an unchanged raw subtree, only the
+/// placeholders actually consumed by serde are re-resolved.
+pub(crate) fn snapshot_matches<T: ConfigProperties>(
+    resolvers: &ResolverChain,
+    base: &ConfigValue,
+    path: &str,
+    committed: &ConfigSnapshot,
+) -> bool {
+    if base.get_path(path) != committed.raw.as_ref() {
+        return false;
+    }
+
+    // An identical raw subtree fills identically (`T::DEFAULTS` is a constant) and the
+    // committed snapshot exists only because that fill succeeded, so a binding that
+    // consumed no placeholder is unchanged without cloning the tree.
+    if committed.resolved.is_empty() {
+        return true;
+    }
+
+    let Ok((_, root)) = filled_root::<T>(base, path) else {
+        return false;
+    };
+    let mut ctx = ResolveCtx::new(&root, resolvers);
+
+    committed.resolved.iter().all(|dependency| {
+        ctx.resolve_placeholder(&dependency.placeholder)
+            .is_ok_and(|value| value == dependency.value)
+    })
+}

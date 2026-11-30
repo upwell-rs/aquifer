@@ -2,6 +2,14 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Reworked after the owner's review of #38 (2026-11-30).** The tasks below were executed as
+> written, then superseded: `AnyFormat`, `Formats`, `Dynamic`, `into_dynamic` and the indexed
+> `FormatSet::format` are gone. `FormatSet` now dispatches statically
+> (`claims`, `parse_by_extension`, `parse_first`, `claim`/`extensions`), a blanket impl makes
+> every `Format` a set of one, and `ConfigManager<S = Enabled>`, `Reloader<S = Enabled>` and
+> `StagedReload<S = Enabled>` keep the set. Reload bindings stage with the `ResolverChain`.
+> Duplicates are dropped per extension, not per id. See the spec's approach 3 note.
+
 **Goal:** Formats become stateless types with an open `FormatId`, composed as static sets
 (`Cons<MyFormat, Enabled>`) and converted once into a runtime `Formats` list.
 

@@ -38,7 +38,7 @@ impl Resolver for PortResolver {
 /// A config directory with one `application.toml` and a reloader over it.
 struct Fixture {
     dir: TempDir,
-    reloader: Reloader,
+    reloader: Reloader<Toml>,
 }
 
 impl Fixture {

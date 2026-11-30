@@ -85,10 +85,10 @@ pub use value::{ConfigStr, ConfigValue, Placeholder, Segment};
 pub use format::Toml;
 #[cfg(feature = "yaml")]
 pub use format::Yaml;
-pub use format::{AnyFormat, Cons, Enabled, Format, FormatId, FormatSet, Formats, Nil};
+pub use format::{Cons, Enabled, Format, FormatId, FormatSet, Nil};
 pub use managed::{
     ConfigBinding, ConfigDefaults, ConfigError, ConfigManager, ConfigOverlay, ConfigOverlayError,
-    ConfigPath, ConfigProperties, DirectoriesResolver, Dynamic,
+    ConfigPath, ConfigProperties, DirectoriesResolver,
 };
 pub use trigger::{
     AsyncReloadTarget, DriverHandle, ReloadCause, ReloadDriver, ReloadRequests, ReloadSummary,

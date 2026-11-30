@@ -1,10 +1,9 @@
 //! Format tests. The test formats below parse any text to their own id, so a test can tell
-//! which format parsed a document.
+//! which format of a set parsed a document.
 
-mod any;
 #[cfg(any(feature = "toml", feature = "yaml"))]
 mod builtin;
-mod formats;
+mod dispatch;
 mod set;
 
 use super::{Format, FormatId, FormatSet};
@@ -32,11 +31,21 @@ test_format!(Gamma, "gamma", ["c"]);
 test_format!(Delta, "delta", ["d"]);
 test_format!(Epsilon, "epsilon", ["e"]);
 test_format!(Zeta, "zeta", ["z"]);
-test_format!(AlphaAgain, "alpha", ["again"]);
 
-/// The ids of `S`, in set order.
-fn ids<S: FormatSet>() -> Vec<&'static str> {
-    (0..S::LEN)
-        .map(|index| S::format(index).id().as_str())
-        .collect()
+/// The id of the format of `S` that parses a `.{extension}` file, or `None` when no format
+/// of `S` claims the extension.
+fn claimant<S: FormatSet>(extension: &str) -> Option<String> {
+    S::parse_by_extension(extension, "").map(parsed_id)
+}
+
+/// The id of the set's first format, which parses an in-memory document.
+fn first<S: FormatSet>() -> Option<String> {
+    S::parse_first("").map(parsed_id)
+}
+
+fn parsed_id(parsed: Result<ConfigValue, TemplateError>) -> String {
+    match parsed.expect("a test format parses any text") {
+        ConfigValue::Str(id) => id.as_literal().expect("a literal id").to_string(),
+        other => panic!("a test format parses to its id, not {other:?}"),
+    }
 }

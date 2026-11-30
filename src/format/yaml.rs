@@ -2,7 +2,7 @@
 
 use serde_yaml_ng::Value as YamlValue;
 
-use super::{AnyFormat, Format, FormatId, FormatSet};
+use super::{Format, FormatId};
 use crate::error::{TemplateError, TemplateErrorKind};
 use crate::value::{ConfigStr, ConfigValue};
 
@@ -19,16 +19,6 @@ impl Format for Yaml {
             serde_yaml_ng::from_str(text).map_err(|e| TemplateErrorKind::Syntax(Box::new(e)))?;
 
         from_yaml(value)
-    }
-}
-
-/// `Yaml` alone as a set, so `ConfigManager::<Yaml>` compiles until the manager loses its
-/// format parameter.
-impl FormatSet for Yaml {
-    const LEN: usize = 1;
-
-    fn format(index: usize) -> AnyFormat {
-        <(Self,)>::format(index)
     }
 }
 

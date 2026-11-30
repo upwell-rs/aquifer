@@ -2,8 +2,7 @@
 
 use std::error::Error;
 
-use super::ids;
-use crate::format::{AnyFormat, Format};
+use crate::format::{Format, FormatSet};
 use crate::{TemplateError, TemplateErrorKind};
 
 fn assert_syntax_source<E: Error + 'static>(error: TemplateError) {
@@ -46,30 +45,22 @@ fn a_toml_syntax_error_is_a_typed_syntax_kind() {
 
 #[cfg(feature = "toml")]
 #[test]
-fn toml_claims_the_toml_extension() {
-    let format = AnyFormat::of::<crate::Toml>();
+fn toml_alone_parses_toml_files() {
+    let parsed = crate::Toml::parse_by_extension("toml", "a = 1");
 
-    assert_eq!(format.id().as_str(), "toml");
-    assert_eq!(format.extensions(), ["toml"]);
+    assert!(matches!(parsed, Some(Ok(_))), "{parsed:?}");
+    assert_eq!(crate::Toml::extensions(), ["toml"]);
+    assert!(crate::Toml::parse_by_extension("yaml", "a: 1").is_none());
 }
 
 #[cfg(feature = "yaml")]
 #[test]
-fn yaml_claims_the_yaml_and_yml_extensions() {
-    let format = AnyFormat::of::<crate::Yaml>();
+fn yaml_alone_parses_yaml_and_yml_files() {
+    let yaml = crate::Yaml::parse_by_extension("yaml", "a: 1");
+    let yml = crate::Yaml::parse_by_extension("yml", "a: 1");
 
-    assert_eq!(format.id().as_str(), "yaml");
-    assert_eq!(format.extensions(), ["yaml", "yml"]);
-}
-
-#[cfg(feature = "toml")]
-#[test]
-fn toml_alone_is_a_set_until_the_manager_drops_its_parameter() {
-    assert_eq!(ids::<crate::Toml>(), ["toml"]);
-}
-
-#[cfg(feature = "yaml")]
-#[test]
-fn yaml_alone_is_a_set_until_the_manager_drops_its_parameter() {
-    assert_eq!(ids::<crate::Yaml>(), ["yaml"]);
+    assert!(matches!(yaml, Some(Ok(_))), "{yaml:?}");
+    assert!(matches!(yml, Some(Ok(_))), "{yml:?}");
+    assert_eq!(crate::Yaml::extensions(), ["yaml", "yml"]);
+    assert!(crate::Yaml::parse_by_extension("toml", "a = 1").is_none());
 }

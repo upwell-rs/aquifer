@@ -10,7 +10,7 @@ use super::error::ReloadError;
 use super::reloader::Shared;
 use super::state::{Bound, State};
 use crate::managed::Discovered;
-use crate::{ConfigError, ConfigOverlay, ConfigValue, ReloadSummary};
+use crate::{ConfigError, ConfigOverlay, ConfigValue, Enabled, FormatSet, ReloadSummary};
 
 /// A binding whose value a staged reload changes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,8 +24,8 @@ pub struct Changed {
 /// A re-read tree and the values it would publish. Inert until [`commit`](Self::commit);
 /// dropping it abandons the reload.
 #[must_use = "a staged reload publishes nothing until it is committed"]
-pub struct StagedReload {
-    shared: Arc<Shared>,
+pub struct StagedReload<S = Enabled> {
+    shared: Arc<Shared<S>>,
     base: Arc<State>,
     root: Arc<ConfigValue>,
     sources: Arc<[PathBuf]>,
@@ -39,9 +39,9 @@ struct Entry {
     staged: StagedValue,
 }
 
-impl StagedReload {
+impl<S: FormatSet> StagedReload<S> {
     pub(crate) fn prepare(
-        shared: Arc<Shared>,
+        shared: Arc<Shared<S>>,
         overlay: &ConfigOverlay,
     ) -> Result<Self, ReloadError> {
         let base = shared.state.load_full();
@@ -56,7 +56,12 @@ impl StagedReload {
         for bound in &base.bindings {
             let binding = &bound.binding;
             let staged = binding
-                .stage(&shared.manager, &root, generation, &bound.committed)
+                .stage(
+                    shared.manager.resolvers(),
+                    &root,
+                    generation,
+                    &bound.committed,
+                )
                 .map_err(|source| ReloadError::Bind {
                     path: binding.path().to_string(),
                     type_name: binding.type_name(),

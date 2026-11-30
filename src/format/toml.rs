@@ -2,7 +2,7 @@
 
 use toml::Value as TomlValue;
 
-use super::{AnyFormat, Format, FormatId, FormatSet};
+use super::{Format, FormatId};
 use crate::error::{TemplateError, TemplateErrorKind};
 use crate::value::{ConfigStr, ConfigValue};
 
@@ -19,16 +19,6 @@ impl Format for Toml {
             toml::from_str(text).map_err(|e| TemplateErrorKind::Syntax(Box::new(e)))?;
 
         from_toml(value)
-    }
-}
-
-/// `Toml` alone as a set, so `ConfigManager::<Toml>` compiles until the manager loses its
-/// format parameter.
-impl FormatSet for Toml {
-    const LEN: usize = 1;
-
-    fn format(index: usize) -> AnyFormat {
-        <(Self,)>::format(index)
     }
 }
 

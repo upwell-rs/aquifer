@@ -5,40 +5,36 @@ use serde::de::DeserializeOwned;
 use tracing::{debug, info, instrument, trace};
 
 use crate::condition::ResolvedConfig;
-use crate::format::{Enabled, FormatSet, Formats};
-use crate::resolve::{ResolveCtx, ResolvedDependency};
+use crate::format::{Enabled, FormatSet};
 use crate::{ConfigValue, Resolver, ResolverChain, from_value_in};
 
 use super::discovery::{Discovered, Discovery};
+use super::snapshot::config_with_snapshot;
 use super::{ConfigBinding, ConfigError, ConfigOverlay, ConfigProperties};
 
 /// The path reported for a document parsed by [`ConfigManager::from_str`].
 const IN_MEMORY: &str = "<in-memory>";
 
-/// Every enabled format: an alias of [`Enabled`], kept until the manager loses its format
-/// parameter.
-pub type Dynamic = Enabled;
-
-/// The merged configuration tree, read with the formats of the set `F`.
+/// The merged configuration tree, read with the formats of the set `S`.
 ///
-/// The [`FormatSet`] optimizes *what gets loaded*; it is irrelevant once the tree is parsed,
-/// so a [`Reloader`](crate::Reloader) holds the set-erased [`ConfigManager<Dynamic>`]. The
-/// set is kept as runtime [`Formats`], so a reload still re-reads with it.
-pub struct ConfigManager<F = Dynamic> {
+/// The set is a static choice: a file's format is found by recursing through `S`'s types,
+/// and a [`Reloader`](crate::Reloader) keeps `S`, so a reload reads with the same set. It
+/// defaults to [`Enabled`], every built-in format whose feature is on; `ConfigManager<Toml>`
+/// reads TOML alone.
+pub struct ConfigManager<S = Enabled> {
     root: ConfigValue,
     resolvers: ResolverChain,
-    /// The formats of `F`, converted once at load; a reload searches with them.
-    formats: Formats,
     /// How the tree was read; a reload runs it again.
     discovery: Discovery,
     sources: Vec<PathBuf>,
     /// The config types registered at property paths, whose defaults are seeded into the
     /// tree so one path's default may reference another.
     bindings: Vec<ConfigBinding>,
-    _marker: PhantomData<F>,
+    /// A `fn` marker, so the manager is `Send` and `Sync` whatever the set's types are.
+    _marker: PhantomData<fn() -> S>,
 }
 
-impl<F: FormatSet> ConfigManager<F> {
+impl<S: FormatSet> ConfigManager<S> {
     /// An empty configuration, for applications that bind no config. Reads no files but retains
     /// environment placeholder resolution; replace the resolver chain for deterministic tests.
     pub fn empty() -> Self {
@@ -47,24 +43,19 @@ impl<F: FormatSet> ConfigManager<F> {
 
     /// Parses one in-memory document with the first format of the set. Handy for tests and
     /// embedded defaults. Fails with [`ConfigError::UnsupportedFormat`] when the set is empty,
-    /// as [`Dynamic`] is with no format feature enabled.
+    /// as [`Enabled`] is with no format feature enabled.
     ///
     /// Named `from_str` to read as `ConfigManager::<Toml>::from_str`; it is a typed,
     /// fallible constructor, not the `std::str::FromStr` trait method.
     #[allow(clippy::should_implement_trait)]
     pub fn from_str(text: &str) -> Result<Self, ConfigError> {
-        if F::LEN == 0 {
-            return Err(ConfigError::UnsupportedFormat {
-                path: PathBuf::from(IN_MEMORY),
-            });
-        }
-
-        let root = F::format(0)
-            .parse(text)
-            .map_err(|source| ConfigError::Parse {
-                path: PathBuf::from(IN_MEMORY),
-                source,
-            })?;
+        let parsed = S::parse_first(text).ok_or_else(|| ConfigError::UnsupportedFormat {
+            path: PathBuf::from(IN_MEMORY),
+        })?;
+        let root = parsed.map_err(|source| ConfigError::Parse {
+            path: PathBuf::from(IN_MEMORY),
+            source,
+        })?;
 
         Ok(Self::from_root(root))
     }
@@ -133,12 +124,9 @@ impl<F: FormatSet> ConfigManager<F> {
     }
 
     fn discover(discovery: Discovery, resolvers: ResolverChain) -> Result<Self, ConfigError> {
-        let formats = Formats::of::<F>();
-        let discovered = discovery.read(&formats)?;
+        let discovered = discovery.read::<S>()?;
 
-        Ok(Self::wrap_with_resolvers(
-            discovered, discovery, formats, resolvers,
-        ))
+        Ok(Self::wrap_with_resolvers(discovered, discovery, resolvers))
     }
 
     fn from_root(root: ConfigValue) -> Self {
@@ -150,7 +138,6 @@ impl<F: FormatSet> ConfigManager<F> {
         Self::wrap_with_resolvers(
             discovered,
             Discovery::Memory(root),
-            Formats::of::<F>(),
             ResolverChain::env_default(),
         )
     }
@@ -158,22 +145,36 @@ impl<F: FormatSet> ConfigManager<F> {
     fn wrap_with_resolvers(
         discovered: Discovered,
         discovery: Discovery,
-        formats: Formats,
         resolvers: ResolverChain,
     ) -> Self {
         Self {
             root: discovered.root,
             resolvers,
-            formats,
             discovery,
             sources: discovered.sources,
             bindings: Vec::new(),
             _marker: PhantomData,
         }
     }
+
+    /// Reads the configuration again the way it was loaded and rebuilds a fresh merged tree
+    /// (defaults seeded), **without** adopting it. The file search is repeated with the
+    /// profile selection frozen at load, so a profile file created since is read and an
+    /// optional file deleted since is skipped, exactly as a fresh load would. Merging from
+    /// empty in the original order preserves precedence: if profile `b` changed, `c` still
+    /// overrides `b` and `b` overrides `a`. A non-empty `overlay` merges above every source,
+    /// before defaults fill the remaining gaps. Returns the new tree, for diffing, and its files.
+    pub(crate) fn reread(&self, overlay: &ConfigOverlay) -> Result<Discovered, ConfigError> {
+        let mut discovered = self.discovery.read::<S>()?;
+
+        overlay.apply(&mut discovered.root);
+        seed_defaults_into(&mut discovered.root, &self.bindings);
+
+        Ok(discovered)
+    }
 }
 
-impl<F> ConfigManager<F> {
+impl<S> ConfigManager<S> {
     /// Deserializes the subtree at `path` into `T`, resolving `${...}` placeholders
     /// against the configured resolver chain and other config paths. The plain read for
     /// any `Deserialize` type; [`get_config`](Self::get_config) also fills defaults.
@@ -252,77 +253,7 @@ impl<F> ConfigManager<F> {
         base: &ConfigValue,
         path: &str,
     ) -> Result<T, ConfigError> {
-        self.get_config_in_with_snapshot::<T>(base, path)
-            .map(|(value, _)| value)
-    }
-
-    /// Deserializes a binding and captures the placeholder values observed by that
-    /// exact pass. A second resolution pass could observe different values from a
-    /// mutable resolver, so the value and its dependency fingerprint stay together.
-    pub(crate) fn get_config_in_with_snapshot<T: ConfigProperties>(
-        &self,
-        base: &ConfigValue,
-        path: &str,
-    ) -> Result<(T, ConfigSnapshot), ConfigError> {
-        let (subtree, root) = Self::filled_root::<T>(base, path)?;
-
-        let (value, resolved) =
-            crate::de::from_value_in_with_dependencies(&root, &subtree, &self.resolvers).map_err(
-                |source| ConfigError::Substitution {
-                    path: path.to_string(),
-                    source,
-                },
-            )?;
-
-        trace!(target: "aquifer", "config subtree deserialized with defaults");
-
-        Ok((
-            value,
-            ConfigSnapshot {
-                raw: base.get_path(path).cloned(),
-                resolved,
-            },
-        ))
-    }
-
-    /// The subtree at `path` with `T`'s defaults filled in, and `base` with that subtree in
-    /// place. Placeholders of a `T` resolve against this root, so a default referencing a
-    /// sibling (`addr = "${app.server.port}"` where `port` is itself only a default) resolves
-    /// without relying on the manager having seeded it. Cross-*type* references additionally
-    /// require those types to be registered with [`with_config`](Self::with_config).
-    fn filled_root<T: ConfigProperties>(
-        base: &ConfigValue,
-        path: &str,
-    ) -> Result<(ConfigValue, ConfigValue), ConfigError> {
-        let defaults = T::DEFAULTS;
-        let mut subtree = match base.get_path(path) {
-            Some(node) => node.clone(),
-
-            None => {
-                if defaults.is_none() {
-                    return Err(ConfigError::MissingPath {
-                        path: path.to_string(),
-                    });
-                }
-
-                ConfigValue::Table(Vec::new())
-            }
-        };
-
-        defaults
-            .fill_missing(&mut subtree)
-            .map_err(|source| ConfigError::Substitution {
-                path: path.to_string(),
-                source,
-            })?;
-
-        let mut root = base.clone();
-
-        if let Some(node) = ensure_path_mut(&mut root, path) {
-            *node = subtree.clone();
-        }
-
-        Ok((subtree, root))
+        config_with_snapshot::<T>(&self.resolvers, base, path).map(|(value, _)| value)
     }
 
     /// Replaces the chain consulted during placeholder substitution.
@@ -349,21 +280,6 @@ impl<F> ConfigManager<F> {
     /// again, so a [`Reloader`](crate::Reloader) reports the files of its committed tree.
     pub fn sources(&self) -> &[PathBuf] {
         &self.sources
-    }
-
-    /// Erases the format set type, keeping its runtime [`Formats`], sources, and bindings. A
-    /// [`Reloader`](crate::Reloader) stores managers in this form, since the tree is already
-    /// parsed.
-    pub fn into_dynamic(self) -> ConfigManager<Dynamic> {
-        ConfigManager {
-            root: self.root,
-            resolvers: self.resolvers,
-            formats: self.formats,
-            discovery: self.discovery,
-            sources: self.sources,
-            bindings: self.bindings,
-            _marker: PhantomData,
-        }
     }
 
     /// Binds config type `T` to `path` (the explicit, multi-path counterpart to
@@ -415,64 +331,15 @@ impl<F> ConfigManager<F> {
         seed_defaults_into(&mut self.root, &self.bindings);
     }
 
-    /// Returns whether a candidate tree still matches the exact deserialization pass
-    /// that produced a committed binding. With an unchanged raw subtree, only the
-    /// placeholders actually consumed by serde are re-resolved.
-    pub(crate) fn snapshot_matches<T: ConfigProperties>(
-        &self,
-        base: &ConfigValue,
-        path: &str,
-        committed: &ConfigSnapshot,
-    ) -> bool {
-        if base.get_path(path) != committed.raw.as_ref() {
-            return false;
-        }
-
-        // An identical raw subtree fills identically (`T::DEFAULTS` is a constant) and the
-        // committed snapshot exists only because that fill succeeded, so a binding that
-        // consumed no placeholder is unchanged without cloning the tree.
-        if committed.resolved.is_empty() {
-            return true;
-        }
-
-        let Ok((_, root)) = Self::filled_root::<T>(base, path) else {
-            return false;
-        };
-        let mut ctx = ResolveCtx::new(&root, &self.resolvers);
-
-        committed.resolved.iter().all(|dependency| {
-            ctx.resolve_placeholder(&dependency.placeholder)
-                .is_ok_and(|value| value == dependency.value)
-        })
-    }
-
-    /// Reads the configuration again the way it was loaded and rebuilds a fresh merged tree
-    /// (defaults seeded), **without** adopting it. The file search is repeated with the
-    /// profile selection frozen at load, so a profile file created since is read and an
-    /// optional file deleted since is skipped, exactly as a fresh load would. Merging from
-    /// empty in the original order preserves precedence: if profile `b` changed, `c` still
-    /// overrides `b` and `b` overrides `a`. A non-empty `overlay` merges above every source,
-    /// before defaults fill the remaining gaps. Returns the new tree, for diffing, and its files.
-    pub(crate) fn reread(&self, overlay: &ConfigOverlay) -> Result<Discovered, ConfigError> {
-        let mut discovered = self.discovery.read(&self.formats)?;
-
-        overlay.apply(&mut discovered.root);
-        seed_defaults_into(&mut discovered.root, &self.bindings);
-
-        Ok(discovered)
-    }
-
     /// The merged tree as loaded.
     pub(crate) fn root(&self) -> &ConfigValue {
         &self.root
     }
-}
 
-/// The dependency-aware view of one config binding at its last successful commit.
-#[derive(Clone, Default, PartialEq)]
-pub(crate) struct ConfigSnapshot {
-    raw: Option<ConfigValue>,
-    resolved: Vec<ResolvedDependency>,
+    /// The chain placeholders resolve against.
+    pub(crate) fn resolvers(&self) -> &ResolverChain {
+        &self.resolvers
+    }
 }
 
 /// Seeds every bound type's [`DefaultSpec`] into `root` at its path. See
@@ -504,7 +371,10 @@ fn seed_defaults_into(root: &mut ConfigValue, bindings: &[ConfigBinding]) {
 /// Navigates a dotted `path` through `root`, creating an empty table for each missing
 /// segment, and returns a mutable reference to the node at that path. Returns `None` if a
 /// segment traverses a non-table (a conflicting scalar/array already occupies the path).
-fn ensure_path_mut<'a>(root: &'a mut ConfigValue, path: &str) -> Option<&'a mut ConfigValue> {
+pub(super) fn ensure_path_mut<'a>(
+    root: &'a mut ConfigValue,
+    path: &str,
+) -> Option<&'a mut ConfigValue> {
     let mut current = root;
 
     for segment in path.split('.') {

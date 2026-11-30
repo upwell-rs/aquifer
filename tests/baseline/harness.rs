@@ -9,7 +9,7 @@ use std::fs;
 use std::path::Path;
 
 #[cfg(feature = "yaml")]
-use aquifer::Dynamic;
+use aquifer::Enabled;
 use aquifer::{
     ConfigError, ConfigManager, Live, MapResolver, ReloadError, Reloader, ResolverChain, Toml,
 };
@@ -146,19 +146,17 @@ pub fn load_dir(
 ) -> Result<Tree, Failure> {
     let resolvers = profile_resolvers(env_profiles);
     let explicit = owned(explicit);
-    let manager = match formats {
-        Formats::Toml => {
-            ConfigManager::<Toml>::load_in_with_resolvers(fixture.dir(), &explicit, resolvers)
-                .map(ConfigManager::into_dynamic)
-        }
+    match formats {
+        Formats::Toml => root(
+            &ConfigManager::<Toml>::load_in_with_resolvers(fixture.dir(), &explicit, resolvers)
+                .map_err(failure)?,
+        ),
         #[cfg(feature = "yaml")]
-        Formats::Dynamic => {
-            ConfigManager::<Dynamic>::load_in_with_resolvers(fixture.dir(), &explicit, resolvers)
-        }
+        Formats::Dynamic => root(
+            &ConfigManager::<Enabled>::load_in_with_resolvers(fixture.dir(), &explicit, resolvers)
+                .map_err(failure)?,
+        ),
     }
-    .map_err(failure)?;
-
-    root(&manager)
 }
 
 /// Loads exactly `file` (required) plus its `<stem>-<profile>.<ext>` siblings.
@@ -171,7 +169,7 @@ pub fn load_exact(fixture: &Fixture, file: &str, explicit: &[&str]) -> Result<Tr
 
 /// A live reloader over a TOML load, bound at `app`.
 pub struct Reload {
-    reloader: Reloader,
+    reloader: Reloader<Toml>,
     app: Live<Tree>,
 }
 
