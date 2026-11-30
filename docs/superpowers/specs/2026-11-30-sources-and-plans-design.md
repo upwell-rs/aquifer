@@ -1,8 +1,7 @@
 # Layers, sources and plans (aquifer#2, #3, #4)
 
 Status: draft, revised after the owner answered open questions 1–5 and after a coverage pass
-against the issues, upwell's loaders and prior art. Nothing here is implemented
-yet.
+against the issues, upwell's loaders and prior art. Nothing here is implemented yet.
 
 ## Intent
 
