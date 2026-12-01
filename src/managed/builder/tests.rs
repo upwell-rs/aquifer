@@ -124,3 +124,110 @@ fn a_failing_plan_fails_the_load() {
         "{error:?}"
     );
 }
+
+#[test]
+fn file_reads_one_required_file_parsed_by_extension() {
+    let dir = TempDir::new().expect("create a temp dir");
+    let file = write(dir.path(), "app.lines", "a = 1\n");
+    let missing = dir.path().join("gone.lines");
+    let unclaimed = write(dir.path(), "app.conf", "a = 1\n");
+
+    let manager = ConfigManager::builder()
+        .formats::<(Lines,)>()
+        .file(&file)
+        .load()
+        .expect("the file loads");
+    let absent = ConfigManager::builder()
+        .formats::<(Lines,)>()
+        .file(&missing)
+        .load()
+        .err()
+        .expect("a missing file fails");
+    let unsupported = ConfigManager::builder()
+        .formats::<(Lines,)>()
+        .file(&unclaimed)
+        .load()
+        .err()
+        .expect("an extension no format claims fails");
+
+    assert_eq!(manager.root(), &table(&[("a", "1")]));
+    assert_eq!(manager.sources(), [Origin::File(file)]);
+    assert!(
+        matches!(&absent, ConfigError::MissingSource { origin } if *origin == Origin::File(missing)),
+        "{absent:?}"
+    );
+    assert!(
+        matches!(&unsupported, ConfigError::UnsupportedFormat { path } if *path == unclaimed),
+        "{unsupported:?}"
+    );
+}
+
+/// The process environment's `CARGO_PKG_NAME`, which the test runner sets: the variable the
+/// `.env` tests read without changing the environment.
+fn package_name() -> &'static str {
+    let expected = env!("CARGO_PKG_NAME");
+
+    assert_eq!(
+        std::env::var("CARGO_PKG_NAME").as_deref(),
+        Ok(expected),
+        "the test runner sets the package's variables"
+    );
+
+    expected
+}
+
+#[test]
+fn env_wins_over_an_earlier_file_or_plan() {
+    let dir = TempDir::new().expect("create a temp dir");
+    let file = write(dir.path(), "application.lines", "name = file\nport = 1\n");
+    let name = package_name();
+
+    let over_file = ConfigManager::builder()
+        .formats::<(Lines,)>()
+        .file(&file)
+        .env("CARGO_PKG_")
+        .load()
+        .expect("the layers load");
+    let over_plan = ConfigManager::builder()
+        .formats::<(Lines,)>()
+        .plan(Files::new(dir.path(), "application"))
+        .env("CARGO_PKG_")
+        .load()
+        .expect("the layers load");
+
+    for manager in [over_file, over_plan] {
+        assert_eq!(manager.get::<String>("name").expect("name"), name);
+        assert_eq!(manager.get::<u16>("port").expect("port"), 1);
+        assert_eq!(
+            manager.sources(),
+            [
+                Origin::File(file.clone()),
+                Origin::Env {
+                    prefix: "CARGO_PKG_".into()
+                }
+            ]
+        );
+        assert_eq!(
+            manager.watch_hints(),
+            [WatchHint::File(file.clone())],
+            "the environment is not watched"
+        );
+    }
+}
+
+#[test]
+fn a_file_after_env_wins_over_it() {
+    let dir = TempDir::new().expect("create a temp dir");
+    let file = write(dir.path(), "application.lines", "name = file\n");
+
+    package_name();
+
+    let manager = ConfigManager::builder()
+        .formats::<(Lines,)>()
+        .env("CARGO_PKG_")
+        .file(&file)
+        .load()
+        .expect("the layers load");
+
+    assert_eq!(manager.get::<String>("name").expect("name"), "file");
+}

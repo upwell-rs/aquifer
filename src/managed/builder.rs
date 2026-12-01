@@ -1,15 +1,17 @@
 //! Building a manager from plans composed in precedence order, over a static format set.
 
 use std::any::type_name;
+use std::borrow::Cow;
 use std::fmt;
 use std::marker::PhantomData;
+use std::path::PathBuf;
 
 use tracing::info;
 
 use super::discovery;
 use super::{ConfigError, ConfigManager};
 use crate::format::{Enabled, FormatSet};
-use crate::sources::{BoxedPlan, Chain, Nothing, Phase, Plan, Single, Source};
+use crate::sources::{BoxedPlan, Chain, Env, Files, Nothing, Phase, Plan, Single, Source};
 use crate::{Resolver, ResolverChain};
 
 /// Builds a [`ConfigManager<S>`] from plans composed in precedence order, over the format set
@@ -33,6 +35,26 @@ let manager = ConfigManager::builder()
     .load()?;
 
 assert_eq!(manager.get::<u16>("server.port")?, 8080);
+# Ok::<(), aquifer::ConfigError>(())
+```"#
+)]
+///
+/// [`file`](Self::file) and [`env`](Self::env) are the shorthands for the usual layout: one
+/// required file, then the environment variables with a prefix over it, so `APP_SERVER__PORT`
+/// overrides `server.port`.
+///
+#[cfg_attr(
+    feature = "toml",
+    doc = r#"```
+use aquifer::ConfigManager;
+
+let dir = tempfile::tempdir().expect("a temp dir");
+let path = dir.path().join("app.toml");
+std::fs::write(&path, "[server]\nport = 8080\n").expect("write the file");
+
+let manager = ConfigManager::builder().file(&path).env("APP_").load()?;
+
+assert!(manager.contains("server.port"));
 # Ok::<(), aquifer::ConfigError>(())
 ```"#
 )]
@@ -77,6 +99,24 @@ impl<P, S: FormatSet> ConfigManagerBuilder<P, S> {
         source: T,
     ) -> ConfigManagerBuilder<Chain<P, Single<T>>, S> {
         self.plan(Single(source))
+    }
+
+    /// Reads exactly the file `path` after the plans before it: [`plan`](Self::plan) with
+    /// [`Files::exact`]. The file is required, and the format of `S` that claims its extension
+    /// parses it; an extension no format claims fails the load with
+    /// [`ConfigError::UnsupportedFormat`].
+    pub fn file(self, path: impl Into<PathBuf>) -> ConfigManagerBuilder<Chain<P, Files>, S> {
+        self.plan(Files::exact(path))
+    }
+
+    /// Reads the environment variables whose names start with `prefix` after the plans before
+    /// it, so they win over every file before them: [`source`](Self::source) with
+    /// [`Env::prefixed`], which describes how names map to paths.
+    pub fn env(
+        self,
+        prefix: impl Into<Cow<'static, str>>,
+    ) -> ConfigManagerBuilder<Chain<P, Single<Env>>, S> {
+        self.source(Env::prefixed(prefix))
     }
 
     /// Reads with the set `T` instead, such as `.formats::<Cons<Json5, Enabled>>()`: every

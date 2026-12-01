@@ -13,6 +13,9 @@ pub enum Origin {
     File(PathBuf),
     /// An in-memory document, by its label (`<in-memory>` by default).
     Memory(Cow<'static, str>),
+    /// The environment variables whose names start with `prefix`, as an [`Env`](super::Env)
+    /// source reads them. Displayed as `env:<prefix>*`.
+    Env { prefix: Cow<'static, str> },
     /// Anything else. `kind` names the source type (`"consul"`); `name` identifies the item
     /// and must not embed credentials.
     Custom { kind: &'static str, name: String },
@@ -23,7 +26,7 @@ impl Origin {
     pub fn path(&self) -> Option<&Path> {
         match self {
             Self::File(path) => Some(path),
-            Self::Memory(_) | Self::Custom { .. } => None,
+            Self::Memory(_) | Self::Env { .. } | Self::Custom { .. } => None,
         }
     }
 }
@@ -33,6 +36,7 @@ impl fmt::Display for Origin {
         match self {
             Self::File(path) => path.display().fmt(f),
             Self::Memory(label) => f.write_str(label),
+            Self::Env { prefix } => write!(f, "env:{prefix}*"),
             Self::Custom { kind, name } => write!(f, "{kind}:{name}"),
         }
     }
