@@ -3,8 +3,9 @@
 //! A [`Source`] is one readable piece of configuration that carries its own parser: a
 //! [`File`], an in-memory [`Memory`] document, or a type of your own. A [`Plan`] decides which
 //! sources to read, in rounds: [`Files`] searches a directory by base name, [`Single`] reads
-//! one source, and plans compose. The manager runs a plan at load, keeps its final state, and
-//! runs it again at every reload.
+//! one source, and plans compose. With the `profiles` feature, `ProfilePlan` loads a root file
+//! chosen by an environment, then the profiles a `Select` picks beside it. The manager runs a
+//! plan at load, keeps its final state, and runs it again at every reload.
 //!
 //! A format is a type, never a value. A run reads with the manager's
 //! [`FormatSet`](crate::FormatSet) `S`, every plan is a [`Plan<S>`](Plan), and a file's format
@@ -16,6 +17,7 @@ mod files;
 mod origin;
 mod pattern;
 mod plan;
+#[cfg(feature = "profiles")]
 mod profile;
 mod source;
 
@@ -24,7 +26,7 @@ pub use files::{Files, Inherit, Narrowing};
 pub use origin::{Origin, Presence};
 pub use pattern::{FilePattern, InvalidName, PatternError};
 pub use plan::{Flow, Nothing, Phase, Plan, Probe, Read, Requests, Round, Single};
-#[doc(hidden)]
+#[cfg(feature = "profiles")]
 pub use profile::{ProfilePlan, Select, Selector};
 pub use source::{File, Memory, Source};
 

@@ -1,15 +1,31 @@
 //! The profile selection of a directory load: when it is resolved and what a failure stops.
 
 use std::borrow::Cow;
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tempfile::TempDir;
 
 use super::super::{ConfigError, ConfigManager, ConfigOverlay};
-use crate::sources::Origin;
 use crate::sources::tests::{Lines, table, write};
+use crate::sources::{FilePattern, Files, Origin, ProfilePlan, Select, Selector};
 use crate::{ProviderError, Resolver, ResolverChain};
+
+/// `application` in `dir` with the profiles of `UPWELL_PROFILES`, over `Lines`.
+fn load_ambient(
+    dir: &Path,
+    resolvers: ResolverChain,
+) -> Result<ConfigManager<(Lines,)>, ConfigError> {
+    let pattern = FilePattern::new("{base}-{name}").expect("the pattern is valid");
+    let select = Select::all([Selector::Env("UPWELL_PROFILES".into())]);
+
+    ConfigManager::builder()
+        .formats::<(Lines,)>()
+        .resolvers(resolvers)
+        .plan(ProfilePlan::new(Files::new(dir, "application"), pattern).profiles(select))
+        .load()
+}
 
 /// Answers `UPWELL_PROFILES` with `dev` and counts how often it is asked.
 struct CountingProfiles(Arc<AtomicUsize>);
@@ -43,8 +59,7 @@ fn a_reload_keeps_the_load_selection() {
     let lookups = Arc::new(AtomicUsize::new(0));
 
     let resolvers = ResolverChain(vec![Box::new(CountingProfiles(Arc::clone(&lookups)))]);
-    let manager = ConfigManager::<(Lines,)>::load_in_with_resolvers(dir.path(), &[], resolvers)
-        .expect("the load succeeds");
+    let manager = load_ambient(dir.path(), resolvers).expect("the load succeeds");
 
     let reread = manager
         .reread(&ConfigOverlay::default())
@@ -70,7 +85,7 @@ fn ambient_selection_failure_reads_no_file() {
 
     let resolvers = ResolverChain(vec![Box::new(Failing)]);
 
-    let error = ConfigManager::<(Lines,)>::load_in_with_resolvers(dir.path(), &[], resolvers)
+    let error = load_ambient(dir.path(), resolvers)
         .err()
         .expect("a failing resolver fails the load");
 

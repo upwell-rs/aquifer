@@ -17,9 +17,22 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
-//! [`ConfigManager::load_from`](crate::ConfigManager::load_from) loads config from the
-//! config directory, and [`ConfigManager::with_directories`](crate::ConfigManager::with_directories)
-//! lets config values say `${@config}`, `${@runtime}`, ...
+//! A [`ConfigManagerBuilder::directories`](crate::ConfigManagerBuilder::directories) load (or
+//! [`ConfigManager::with_directories`](crate::ConfigManager::with_directories) on a manager)
+//! lets config values say `${@config}`, `${@runtime}`, ..., and
+//! [`config_dir`](Directories::config_dir) is where to look for the files:
+//!
+//! ```no_run
+//! use aquifer::dirs::{Directories, Xdg};
+//! use aquifer::{ConfigManager, Files};
+//!
+//! let dirs = Directories::<Xdg>::for_app("myapp")?;
+//! let manager = ConfigManager::builder()
+//!     .directories(&dirs)
+//!     .plan(Files::new(dirs.config_dir(), "application"))
+//!     .load()?;
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 mod config;
 mod directories;

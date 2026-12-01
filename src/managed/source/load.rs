@@ -1,9 +1,4 @@
-//! Building a manager: the empty and in-memory constructors, the hidden legacy loaders, and
-//! the re-read a reload runs.
-
-use std::path::Path;
-
-use tracing::instrument;
+//! Building a manager: the empty and in-memory constructors, and the re-read a reload runs.
 
 use super::ConfigManager;
 use super::tree::seed_defaults_into;
@@ -11,21 +6,8 @@ use crate::format::FormatSet;
 use crate::managed::discovery::{self, Discovered};
 use crate::managed::{ConfigError, ConfigOverlay};
 use crate::sources::engine::Failed;
-use crate::sources::{
-    BoxedPlan, FilePattern, Files, Memory, Nothing, Phase, ProfilePlan, Select, Selector,
-};
+use crate::sources::{BoxedPlan, Memory, Nothing, Phase};
 use crate::{ConfigValue, ResolverChain};
-
-/// The resolver key whose comma-separated names come before the explicit profiles of an
-/// ambient directory load.
-const PROFILES_KEY: &str = "UPWELL_PROFILES";
-
-/// `root` with the profiles `select` picks, each named `<base>-<profile>` beside it.
-fn profiles_plan(root: Files, select: Select) -> ProfilePlan {
-    let pattern = FilePattern::new("{base}-{name}").expect("the profile pattern is valid");
-
-    ProfilePlan::new(root, pattern).profiles(select)
-}
 
 impl<S: FormatSet> ConfigManager<S> {
     /// An empty configuration, for applications that bind no config. Reads no files but retains
@@ -57,52 +39,6 @@ impl<S: FormatSet> ConfigManager<S> {
             .formats::<S>()
             .source(Memory::<S>::first(text))
             .load()
-    }
-
-    /// Loads `application.<ext>` and `application-<profile>.<ext>` from `dir` with the
-    /// extensions of `S`, the profiles of `UPWELL_PROFILES` before `profiles`. Kept for upwell
-    /// until its adapter builds the plan.
-    #[doc(hidden)]
-    #[instrument(target = "aquifer", level = "debug", skip(dir, profiles), fields(dir = %dir.display()))]
-    pub fn load_in(dir: &Path, profiles: &[String]) -> Result<Self, ConfigError> {
-        Self::load_in_with_resolvers(dir, profiles, ResolverChain::env_default())
-    }
-
-    /// [`load_in`](Self::load_in) with `resolvers` for `UPWELL_PROFILES` and placeholders.
-    #[doc(hidden)]
-    #[instrument(target = "aquifer", level = "debug", skip(dir, profiles, resolvers), fields(dir = %dir.display()))]
-    pub fn load_in_with_resolvers(
-        dir: &Path,
-        profiles: &[String],
-        resolvers: ResolverChain,
-    ) -> Result<Self, ConfigError> {
-        let select = Select::all([
-            Selector::Given(profiles.to_vec()),
-            Selector::Env(PROFILES_KEY.into()),
-        ]);
-
-        ConfigManager::builder()
-            .formats::<S>()
-            .resolvers(resolvers)
-            .plan(profiles_plan(Files::new(dir, "application"), select))
-            .load()
-    }
-
-    /// [`load_in`](Self::load_in) without consulting `UPWELL_PROFILES`.
-    #[doc(hidden)]
-    pub fn load_in_explicit(dir: &Path, profiles: &[String]) -> Result<Self, ConfigError> {
-        let plan = profiles_plan(Files::new(dir, "application"), Select::given(profiles));
-
-        ConfigManager::builder().formats::<S>().plan(plan).load()
-    }
-
-    /// Loads the required file `path`, parsed by the format of `S` claiming its extension, then
-    /// its optional `<stem>-<profile>.<ext>` siblings.
-    #[doc(hidden)]
-    pub fn load_file(path: &Path, profiles: &[String]) -> Result<Self, ConfigError> {
-        let plan = profiles_plan(Files::exact(path), Select::given(profiles));
-
-        ConfigManager::builder().formats::<S>().plan(plan).load()
     }
 
     /// A manager over what a load read, keeping `plan` for reloads.

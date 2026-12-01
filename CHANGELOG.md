@@ -26,9 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   defaults, declaration positions) and defaults as constants. `#[config(..)]` is its only
   helper attribute: `name`, `path` (implements `ConfigPath`) and `crate` on the type,
   `default = ".."` on a field, `default` on a variant (#23).
-- `ConfigManager::load_from(&dirs, profiles)` and `load_from_with_resolvers` load from a
-  `Directories` config directory with `${@<label>}` registered; `with_directories(&dirs)`
-  and `DirectoriesResolver::from(&dirs)` register the namespace on any manager (#20).
+- `with_directories(&dirs)` and `DirectoriesResolver::from(&dirs)` register the
+  `${@<label>}` namespace of a `Directories` on any manager (#20).
 - `ProviderError` (`NotFound`, `Auth`, `Timeout`, `Unavailable`, each with an optional typed
   cause), `TemplateErrorKind::{Provider, Syntax}` and `ConfigError::Provider` (#10).
 
@@ -110,6 +109,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   created after load triggers a reload. A failed reload's hints are watched beside the
   committed ones until a reload commits, so creating the file a reload missed triggers the
   next one.
+- `profiles` feature (off by default): `ProfilePlan`, `Select` and `Selector`, also at the
+  crate root (#4). A `ProfilePlan` loads a root `Files`, then the optional files of each
+  selected profile beside it, named by a `FilePattern` such as `"{base}-{name}"`; a later
+  profile wins. `Selector::Given` names are verbatim, `Selector::Env` reads a
+  comma-separated key through the resolver chain, and `Selector::BaseKey` reads a property
+  of the root file alone (a string or an array of strings). `Select::first` takes the first
+  selector that yields a name (#4's CLI, then environment, then base key), `Select::all`
+  merges every selector's names, lower priority first, and `Select::given` is exactly the
+  given names. `environment(selectors)` replaces the root's base name, such as `dev.toml`
+  for `APP_ENV=dev`. The selection is made at load and kept by every reload, unless
+  `reselect_on_reload()` is set. `ProfilePlan<N = Inherit>` takes its root's narrowing, so
+  its profiles are searched with the run's set, or with the set a `Files::formats::<T>()`
+  root narrows to.
+- `ConfigError::InvalidSelection { key, reason }` and `SelectionError`: an invalid profile or
+  environment name, a profile that names the root file, a base key that is not a list, an
+  environment with no file or more than one name, or a base key selecting the environment.
+  The message names the selector key and the entry's position, never the name (#4).
 
 ### Changed
 
@@ -137,24 +153,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Yaml::parse(text)`. `Reloader` and `StagedReload` keep the manager's set as a type
   parameter (`Reloader<S = Enabled>`), so a reload re-reads with the set the manager was
   loaded with; `Reloader::new` takes a `ConfigManager<S>` and returns a `Reloader<S>` (#2).
-- **Breaking:** a required config source that is absent, such as a missing `load_file` base,
+- **Breaking:** a required config source that is absent, such as a missing exact file,
   fails with the new `ConfigError::MissingSource { origin }` instead of `ConfigError::Io` with
   `NotFound`. `ConfigError::Parse` reports an `origin: Origin` instead of a `path`; an
   in-memory document still reports `<in-memory>`. To migrate, match `MissingSource` where
   you matched a not-found `Io`, and read `origin.path()` where you read `path` (#3).
-- `load_in`, `load_in_with_resolvers`, `load_in_explicit`, `load_file`, `load_from` and
-  `load_from_with_resolvers` are hidden from the documentation and will be removed; they
-  still work, with the manager's set. Without profiles, load with
-  `ConfigManager::load(Files::new(dir, "application"))` or the builder instead; the plan that
-  replaces profile loading comes with the `profiles` feature (#3, #4).
 - **Breaking:** `ConfigManager::sources()` returns `&[Origin]` and `Reloader::sources()`
   returns `Vec<Origin>` instead of file paths: one origin per merged layer, in merge order. An
   in-memory document now appears as `Origin::Memory("<in-memory>")` instead of being left out.
   To migrate, read `origin.path()` where you read a path (#3).
-- A profile name must match `[A-Za-z0-9_-][A-Za-z0-9_.-]*`. A name that does not (one with a
-  `/`, a space, a leading `.`, or an empty one) is skipped with a warning naming its position
-  instead of being joined into a file path, so a profile can no longer read a file outside its
-  base's directory (#3).
+- **Breaking:** a profile name must match `[A-Za-z0-9_-][A-Za-z0-9_.-]*`. A name that does
+  not (one with a `/`, a space, a leading `.`, or an empty one) fails the load with
+  `ConfigError::InvalidSelection { key, reason: InvalidName { position } }` instead of being
+  joined into a file path, so a profile can no longer read a file outside its base's
+  directory (#3, #4).
 
 ### Removed
 
@@ -172,6 +184,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Toml::parse` and `Yaml::parse` (#2).
 - **Breaking:** the `Dynamic` format and `ConfigManager::into_dynamic`. The default set is
   `Enabled`, and a manager keeps its set instead of erasing it (#2).
+- **Breaking:** the loaders `load_in`, `load_in_with_resolvers`, `load_in_explicit`,
+  `load_file`, `load_from` and `load_from_with_resolvers`, whose directory loaders consulted
+  `UPWELL_PROFILES` (#3, #4). Load with `ConfigManager::load(plan)` or
+  `ConfigManager::builder()` instead: `Files::new(dir, "application")` for a directory and
+  `Files::exact(path)` for one file, or, with the `profiles` feature,
+  `ProfilePlan::new(files, FilePattern::new("{base}-{name}")?)` with
+  `.profiles(Select::given(profiles))` for explicit profiles or
+  `.profiles(Select::all([Selector::Given(profiles), Selector::Env("UPWELL_PROFILES".into())]))`
+  for `load_in`'s. A manager of another set than `Enabled` comes from
+  `builder().formats::<Toml>()`. Pass a resolver chain with `builder().resolvers(chain)`, and
+  a `Directories` with `builder().directories(&dirs)` and `Files::new(dirs.config_dir(), ..)`.
 
 ### Fixed
 
@@ -180,8 +203,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A reload reads what a fresh load would: it repeats the load's file search with the profile
   selection frozen at load, instead of replaying the files found at load. A profile file
   created after load is now read (#17), and a deleted optional file is skipped instead of
-  failing every reload (#18); an exact `load_file` base stays required. Reloading a
-  `from_str` manager keeps its document instead of emptying the tree. `Reloader::sources`
+  failing every reload (#18); an exact file stays required. Reloading a `from_str`
+  manager keeps its document instead of emptying the tree. `Reloader::sources`
   reports the files of the committed tree.
 - Aquifer builds without default features: `Toml` and the `toml` entry of `Enabled` are
   gated on the `toml` feature. `ConfigManager::from_str` returns

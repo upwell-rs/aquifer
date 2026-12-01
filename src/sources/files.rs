@@ -152,6 +152,7 @@ impl<N: Narrowing> Files<N> {
 
     /// The optional files of profile `name` beside this base, searched with this base's set.
     /// An exact base narrows them to one file with its own extension, parsed as it is.
+    #[cfg(feature = "profiles")]
     pub(crate) fn profile(&self, pattern: &FilePattern, name: &str) -> Result<Self, InvalidName> {
         let (dir, base) = self.base();
 
@@ -173,16 +174,27 @@ impl<N: Narrowing> Files<N> {
     }
 
     /// Requests these files into `requests`, each layered as it is read, for a run that reads
-    /// with `S`: a search tries every extension of the set in search order.
+    /// with `S`.
     pub(crate) fn request<S: FormatSet>(&self, requests: &mut Requests) -> Result<(), ConfigError> {
+        for file in self.files::<S>()? {
+            requests.push(file);
+        }
+
+        Ok(())
+    }
+
+    /// The sources of these files for a run that reads with `S`, in search order: a search
+    /// tries every extension of its set.
+    pub(crate) fn files<S: FormatSet>(&self) -> Result<Vec<File<N::Set<S>>>, ConfigError> {
         match &self.kind {
-            Kind::Search { dir, base } => {
-                for extension in N::Set::<S>::extensions() {
+            Kind::Search { dir, base } => N::Set::<S>::extensions()
+                .into_iter()
+                .map(|extension| {
                     let path = dir.join(format!("{base}.{extension}"));
 
-                    requests.push(self.file::<S>(path)?.optional());
-                }
-            }
+                    Ok(self.file::<S>(path)?.optional())
+                })
+                .collect(),
 
             Kind::Exact { path, presence } => {
                 if path.file_stem().and_then(|stem| stem.to_str()).is_none() {
@@ -191,14 +203,12 @@ impl<N: Narrowing> Files<N> {
 
                 let file = self.file::<S>(path.clone())?;
 
-                requests.push(match presence {
+                Ok(vec![match presence {
                     Presence::Required => file,
                     Presence::Optional => file.optional(),
-                });
+                }])
             }
         }
-
-        Ok(())
     }
 
     /// The file at `path`, parsed the way this search picks.
@@ -210,6 +220,7 @@ impl<N: Narrowing> Files<N> {
     }
 
     /// `kind` with this search's set and pick.
+    #[cfg(feature = "profiles")]
     fn with(&self, kind: Kind) -> Self {
         Self {
             kind,

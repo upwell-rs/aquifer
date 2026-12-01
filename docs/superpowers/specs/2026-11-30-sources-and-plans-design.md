@@ -1395,6 +1395,29 @@ lines.
    - *Compiles because:* the harness and the doc examples move in this PR, and the harness
      target requires `profiles`.
    - After this PR, upwell#14 has every piece it uses.
+   - **As shipped:**
+     - `ProfilePlan`, `Select` and `Selector` are re-exported at the crate root as well as
+       under `aquifer::sources`, as the adapter above imports them. `SelectionError` is at the
+       root, ungated, beside `ConfigError`.
+     - A plain selection costs one round: with no environment and no `BaseKey`, round 0
+       selects, then pushes the root and every profile. Otherwise round 0 probes the root, and
+       round 1 checks the environment's file, reads the `BaseKey` from the root's probes
+       (merged in search order), layers them and pushes the profiles. The profile probes and
+       the final layering round arrive with includes (PR 8), which need them.
+     - A `Select` with a `BaseKey` anywhere waits for the root, even when an earlier selector
+       of `first` would win, so no selector is resolved twice.
+     - `InvalidSelection`'s `key` is the selector's key, or `<given>` for a `Given` list. A
+       `position` counts one selector's entries from 0, empty comma-separated entries
+       included. An environment name is checked like a profile name.
+     - A `BaseKey` array is used verbatim, like `Given`; a string is split and trimmed like
+       `Env`. Any other value, an array holding a non-string included, is `NotAList`.
+     - The environment root reuses `Files`'s profile naming with the pattern `"{name}"`, so
+       an exact root keeps its extension and format, and its candidates are optional until
+       round 1 reports `NoFile`.
+     - The baseline suite is `#![cfg(all(feature = "toml", feature = "profiles"))]` rather
+       than a `[[test]] required-features` entry, like its existing `toml` gate.
+     - `NotAList` ships here (a `BaseKey` of another type); `Include` and `IncludeError` stay
+       in PR 8.
 8. **Includes.**
    - Adds `includes` and `include_depth`.
    - Adds graph discovery, cycle rejection, group ordering with per-group re-merge, the caps,

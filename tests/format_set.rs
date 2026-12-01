@@ -8,7 +8,7 @@ use std::path::Path;
 
 use aquifer::sources::Origin;
 use aquifer::{
-    ConfigManager, ConfigValue, Cons, Enabled, Format, FormatId, Reloader, TemplateError,
+    ConfigManager, ConfigValue, Cons, Enabled, Files, Format, FormatId, Reloader, TemplateError,
 };
 use tempfile::TempDir;
 
@@ -65,7 +65,11 @@ fn config_dir(files: &[(&str, &str)]) -> TempDir {
 }
 
 fn load<S: aquifer::FormatSet>(dir: &Path) -> ConfigManager<S> {
-    ConfigManager::<S>::load_in_explicit(dir, &[]).expect("the directory loads")
+    ConfigManager::builder()
+        .formats::<S>()
+        .plan(Files::new(dir, "application"))
+        .load()
+        .expect("the directory loads")
 }
 
 #[test]

@@ -11,7 +11,9 @@ use tempfile::TempDir;
 use super::live::{Published, publish};
 use super::{Changed, Live, ReloadError, Reloader};
 use crate::managed::ConfigSnapshot;
-use crate::{Config, ConfigError, ConfigManager, ProviderError, Resolver, ResolverChain, Toml};
+use crate::{
+    Config, ConfigError, ConfigManager, Files, ProviderError, Resolver, ResolverChain, Toml,
+};
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Config)]
 struct Server {
@@ -54,7 +56,11 @@ impl Fixture {
 
         fs::write(dir.path().join("application.toml"), contents).expect("write the config");
 
-        let manager = ConfigManager::<Toml>::load_in_with_resolvers(dir.path(), &[], resolvers)
+        let manager = ConfigManager::builder()
+            .formats::<Toml>()
+            .resolvers(resolvers)
+            .plan(Files::new(dir.path(), "application"))
+            .load()
             .expect("initial load");
 
         Self {
