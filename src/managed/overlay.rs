@@ -1,3 +1,5 @@
+use std::fmt;
+
 use thiserror::Error;
 
 use crate::error::TemplateError;
@@ -40,8 +42,8 @@ pub enum ConfigOverlayError {
 /// otherwise the bare text as a string. A number outside those ranges is rejected rather than
 /// converted. String values keep `${…}` placeholders, exactly as a source file
 /// would. Overlays are ordinary config sources: bound defaults still fill missing leaves
-/// underneath them.
-#[derive(Clone, Debug, Default, PartialEq)]
+/// underneath them. Its `Debug` lists the assigned paths, never their values.
+#[derive(Clone, Default, PartialEq)]
 pub struct ConfigOverlay {
     root: Option<ConfigValue>,
     paths: Vec<String>,
@@ -94,6 +96,15 @@ impl ConfigOverlay {
         if let Some(overlay) = &self.root {
             merge_into(root, overlay.clone());
         }
+    }
+}
+
+impl fmt::Debug for ConfigOverlay {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ConfigOverlay")
+            .field("paths", &self.paths)
+            .finish_non_exhaustive()
     }
 }
 

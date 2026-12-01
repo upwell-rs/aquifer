@@ -4,7 +4,7 @@
 //! It reads the same serde attributes and `#[config(default = "..")]` templates as the
 //! defaults, so it reports exactly the names and defaults the type deserializes with.
 
-use proc_macro2::TokenStream;
+use proc_macro2::{TokenStream, TokenTree};
 use quote::{ToTokens, quote};
 use syn::{Attribute, Data, DeriveInput, Expr, ExprLit, Field, Fields, Lit, Meta, Type, Variant};
 
@@ -220,6 +220,7 @@ fn field_schema(
         Some(template) => quote!(::core::option::Option::Some(#template)),
         None => quote!(::core::option::Option::None),
     };
+    let secret = names_secret(ty.to_token_stream());
     let flatten = serde_flag(&field.attrs, "flatten")?;
     let source = crate::location::source_location(ident.span(), root);
     let value = value_probe(ty, root);
@@ -233,6 +234,7 @@ fn field_schema(
             rust_type: ::core::any::type_name::<#ty>,
             default: #default,
             required: #required,
+            secret: #secret,
             flatten: #flatten,
             source: #source,
             value: #value,
@@ -301,6 +303,17 @@ fn is_option(ty: &Type) -> bool {
         .segments
         .last()
         .is_some_and(|segment| segment.ident == "Option")
+}
+
+/// Whether a type names `Secret` anywhere, as in `Secret<String>`, `Option<Secret<String>>`
+/// or `aquifer::Secret<u16>`. Syntactic, so an alias hides it and a type of your own called
+/// `Secret` counts, which errs on the side of redacting.
+fn names_secret(tokens: TokenStream) -> bool {
+    tokens.into_iter().any(|token| match token {
+        TokenTree::Ident(ident) => ident == "Secret",
+        TokenTree::Group(group) => names_secret(group.stream()),
+        TokenTree::Punct(_) | TokenTree::Literal(_) => false,
+    })
 }
 
 /// `ty` as source-like text: `Option<Vec<String>>` rather than token-spaced output.

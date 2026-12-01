@@ -35,3 +35,23 @@ fn only_option_types_are_optional() {
     assert!(is_option(&optional));
     assert!(!is_option(&plain));
 }
+
+#[test]
+fn a_type_naming_secret_anywhere_is_secret() {
+    let cases: [(Type, bool); 5] = [
+        (parse_quote!(Secret<String>), true),
+        (parse_quote!(aquifer::Secret<u16>), true),
+        (parse_quote!(Option<Secret<String>>), true),
+        (parse_quote!((u16, [Secret<String>; 2])), true),
+        (parse_quote!(Option<SecretName>), false),
+    ];
+
+    for (ty, secret) in cases {
+        assert_eq!(
+            names_secret(ty.to_token_stream()),
+            secret,
+            "{}",
+            type_text(&ty)
+        );
+    }
+}

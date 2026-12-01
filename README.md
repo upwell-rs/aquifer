@@ -107,6 +107,39 @@ their serde names, types, docs, defaults and declaration positions, so editor to
 offer completions and validation without running the application. `#[config(path = "..")]`
 also declares where the type lives, for `get_declared` and the other `*_declared` APIs.
 
+## Secrets
+
+Wrap a credential in `Secret<T>`. It binds exactly like `T`, from a file value, a `${…}`
+placeholder or a default, with the same coercion, but its `Debug` prints `Secret(..)`, so a
+`#[derive(Debug)]` config type, a log line or a panic message cannot show it. Read it with
+`expose()`:
+
+```rust,ignore
+use aquifer::{Config, Secret};
+
+#[derive(Debug, serde::Deserialize, Config)]
+#[config(path = "db")]
+struct Database {
+    user: String,
+    #[config(default = "${DB_PASSWORD}")]
+    password: Secret<String>,
+}
+
+let db = manager.get_declared::<Database>()?;
+connect(&db.user, db.password.expose());
+```
+
+`Secret<T>` has no `Display`, `Serialize`, `PartialEq` or `Hash`: a secret cannot be printed,
+dumped or compared by accident. `#[derive(Config)]` marks its field `secret` in the schema.
+Aquifer's own errors and logs name placeholder keys and types, never values, and a reload
+remembers only a keyed hash of each placeholder value, to notice a change.
+
+With the `zeroize` feature, `Secret<T>` implements `Zeroize`, and `Secret<Zeroizing<T>>`
+(`zeroize::Zeroizing`) wipes the value on drop. That covers the bound value only: the merged
+config tree aquifer keeps for reloads still holds the source text, so prefer `${DB_PASSWORD}`
+in the file and the value in a resolver such as the environment. `Secret<T>` protects against
+leaking a secret through output, not against reading process memory.
+
 ## Feature flags (`aquifer`)
 
 | Feature | Default | Effect |
@@ -122,6 +155,7 @@ also declares where the type lives, for `get_declared` and the other `*_declared
 | `tokio` | no | `aquifer::tokio`: `ReloadDriver` on a tokio runtime and a `SIGHUP` trigger (`tokio`). |
 | `dirs` | yes | Application directories with native or XDG layouts (`etcetera`). |
 | `derive` | yes | `#[derive(Config)]` with static schema and defaults (`aquifer-macros`). |
+| `zeroize` | no | `Zeroize` for `Secret<T>`, and `Secret<Zeroizing<T>>` that wipes its value on drop (`zeroize`). |
 
 By default, `ConfigManager` and `Reloader` read with `Enabled`, the format set built from every
 active format feature, in the order of the table above. To read one specific format, name it:

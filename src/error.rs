@@ -1,3 +1,4 @@
+use serde::de::{Expected, Unexpected};
 use thiserror::Error;
 
 use crate::provider::ProviderError;
@@ -30,9 +31,61 @@ impl TemplateError {
     }
 }
 
+/// serde's default messages quote the rejected input (`invalid type: string "hunter2"`), and
+/// that input is often a resolved placeholder. These overrides name only its kind, so no
+/// config value reaches an error. A `Deserialize` impl that formats a value into
+/// [`custom`](serde::de::Error::custom) itself is beyond aquifer's reach.
 impl serde::de::Error for TemplateError {
     fn custom<T: std::fmt::Display>(msg: T) -> Self {
         TemplateError::Bare(TemplateErrorKind::Message(msg.to_string()))
+    }
+
+    fn invalid_type(unexpected: Unexpected<'_>, expected: &dyn Expected) -> Self {
+        Self::custom(format_args!(
+            "invalid type: {}, expected {expected}",
+            unexpected_kind(&unexpected)
+        ))
+    }
+
+    fn invalid_value(unexpected: Unexpected<'_>, expected: &dyn Expected) -> Self {
+        Self::custom(format_args!(
+            "invalid value: {}, expected {expected}",
+            unexpected_kind(&unexpected)
+        ))
+    }
+
+    fn unknown_variant(_variant: &str, expected: &'static [&'static str]) -> Self {
+        if expected.is_empty() {
+            return Self::custom("unknown variant, there are no variants");
+        }
+
+        Self::custom(format_args!(
+            "unknown variant, expected one of `{}`",
+            expected.join("`, `")
+        ))
+    }
+}
+
+/// What kind of input serde rejected, without the input itself.
+fn unexpected_kind(unexpected: &Unexpected<'_>) -> &'static str {
+    match unexpected {
+        Unexpected::Bool(_) => "a boolean",
+        Unexpected::Unsigned(_) | Unexpected::Signed(_) => "an integer",
+        Unexpected::Float(_) => "a floating point number",
+        Unexpected::Char(_) => "a character",
+        Unexpected::Str(_) => "a string",
+        Unexpected::Bytes(_) => "a byte array",
+        Unexpected::Unit => "a unit value",
+        Unexpected::Option => "an optional value",
+        Unexpected::NewtypeStruct => "a newtype struct",
+        Unexpected::Seq => "a sequence",
+        Unexpected::Map => "a map",
+        Unexpected::Enum => "an enum",
+        Unexpected::UnitVariant => "a unit variant",
+        Unexpected::NewtypeVariant => "a newtype variant",
+        Unexpected::TupleVariant => "a tuple variant",
+        Unexpected::StructVariant => "a struct variant",
+        Unexpected::Other(_) => "an unexpected value",
     }
 }
 
@@ -107,3 +160,6 @@ pub enum TemplateErrorKind {
     #[error("{0}")]
     Message(String),
 }
+
+#[cfg(test)]
+mod tests;

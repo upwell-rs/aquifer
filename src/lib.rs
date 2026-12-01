@@ -52,6 +52,49 @@ assert_eq!(Http::SCHEMA.docs, "The HTTP server.");
 # Ok::<(), aquifer::ConfigError>(())
 ```"#
 )]
+//!
+//! # Secrets
+//!
+//! Wrap a credential in [`Secret<T>`] to keep it out of formatted output. A `Secret<T>` field
+//! binds exactly like a `T` field, from a file value, a `${…}` placeholder or a default, but
+//! its `Debug` prints `Secret(..)`, and the value is read with [`Secret::expose`]. It has no
+//! `Display`, `Serialize`, `PartialEq` or `Hash`, so it cannot be printed, dumped or compared
+//! by accident. `#[derive(Config)]` marks a field whose type names `Secret` as
+//! [`secret`](schema::FieldSchema::secret) in the schema, and hides its default in `Debug`.
+//!
+//! Aquifer itself keeps resolved values out of its errors, logs and reload state: an error
+//! names a placeholder key or a type, never a value, and a reload remembers only a keyed hash
+//! of each placeholder value it resolved, to notice when one changes.
+//!
+//! With the `zeroize` feature, `Secret<T>` implements `Zeroize`, and a
+//! `Secret<Zeroizing<T>>` field wipes its value when it is dropped:
+//!
+#![cfg_attr(
+    feature = "zeroize",
+    doc = r#"```
+use aquifer::{ConfigValue, ResolverChain, Secret, from_value};
+use zeroize::Zeroizing;
+
+#[derive(Debug, serde::Deserialize)]
+struct Database {
+    password: Secret<Zeroizing<String>>,
+}
+
+let tree = ConfigValue::Table(vec![("password".to_string(), ConfigValue::parsed_str("hunter2")?)]);
+let database: Database = from_value(&tree, &ResolverChain::empty())?;
+
+assert_eq!(database.password.expose().as_str(), "hunter2");
+# Ok::<(), aquifer::TemplateError>(())
+```"#
+)]
+//!
+//! Neither wipes everything. `Secret<T>` covers only the bound value: the merged config tree,
+//! which [`ConfigManager`] and [`Reloader`] keep to read and re-read from, still holds the
+//! text a secret was read from, as do the strings your resolvers return, a
+//! [`ResolvedConfig`](condition::ResolvedConfig) you render, and any intermediate buffers
+//! freed while a value was rendered. Keep secrets in a resolver such as the
+//! environment rather than in a config file when that matters, and treat `Secret<T>` as
+//! protection against leaking through output, not against reading process memory.
 
 pub mod condition;
 mod de;
@@ -66,6 +109,7 @@ mod provider;
 pub mod reload;
 mod resolve;
 pub mod schema;
+mod secret;
 pub mod sources;
 #[cfg(feature = "tokio")]
 pub mod tokio;
@@ -89,6 +133,7 @@ pub use error::{TemplateError, TemplateErrorKind};
 pub use provider::ProviderError;
 pub use reload::{Changed, Live, ReloadError, Reloader, StagedReload};
 pub use resolve::{EnvResolver, MapResolver, ResolveCtx, Resolver, ResolverChain};
+pub use secret::Secret;
 pub use value::{ConfigStr, ConfigValue, Placeholder, Segment};
 
 #[cfg(feature = "json")]

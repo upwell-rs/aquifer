@@ -84,10 +84,15 @@ pub struct FieldSchema {
     pub declared_type: &'static str,
     /// The fully qualified field type, as `type_name` reports it.
     pub rust_type: fn() -> &'static str,
-    /// The `#[default = ".."]` template, when declared.
+    /// The `#[default = ".."]` template, when declared. For a [`secret`](Self::secret) field,
+    /// tooling should not display it: `Debug` shows `Some("..")` instead.
     pub default: Option<&'static str>,
     /// Whether the config must supply the field: not optional, not defaulted.
     pub required: bool,
+    /// Whether the field holds a [`Secret`](crate::Secret): its type names `Secret` anywhere,
+    /// as in `Secret<String>` or `Option<Secret<String>>`. Tooling should redact its value
+    /// and its default.
+    pub secret: bool,
     /// Whether the field is `#[serde(flatten)]`ed into its parent.
     pub flatten: bool,
     /// The field identifier's position.
@@ -98,11 +103,17 @@ pub struct FieldSchema {
 
 impl fmt::Debug for FieldSchema {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let default = match self.default {
+            Some(_) if self.secret => Some(".."),
+            default => default,
+        };
+
         f.debug_struct("FieldSchema")
             .field("name", &self.name)
             .field("declared_type", &self.declared_type)
-            .field("default", &self.default)
+            .field("default", &default)
             .field("required", &self.required)
+            .field("secret", &self.secret)
             .field("flatten", &self.flatten)
             .finish_non_exhaustive()
     }
