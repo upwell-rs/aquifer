@@ -5,7 +5,7 @@ use std::path::PathBuf;
 /// A parsed file pattern such as `"{base}-{name}"`. Extensions come from the formats, never
 /// from the pattern.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct FilePattern {
+pub struct FilePattern {
     segments: Vec<Segment>,
 }
 
@@ -19,7 +19,8 @@ enum Segment {
 
 /// Why a template is not a file pattern. Positions count characters from 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum PatternError {
+#[non_exhaustive]
+pub enum PatternError {
     /// `{name}` does not appear.
     #[error("a file pattern needs `{{name}}` exactly once")]
     MissingName,
@@ -50,14 +51,15 @@ pub(crate) enum PatternError {
 /// error names the position, never the name, since names may come from the environment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("invalid name: character {position} is not allowed there")]
-pub(crate) struct InvalidName {
+#[non_exhaustive]
+pub struct InvalidName {
     /// The first offending character, counted from 0; 0 for an empty name.
-    pub(crate) position: usize,
+    pub position: usize,
 }
 
 impl FilePattern {
     /// Parses `template`.
-    pub(crate) fn new(template: &str) -> Result<Self, PatternError> {
+    pub fn new(template: &str) -> Result<Self, PatternError> {
         let segments = parse(template)?;
 
         match segments
@@ -76,7 +78,7 @@ impl FilePattern {
     }
 
     /// The file stem for `name`, relative to the base's directory and without an extension.
-    pub(crate) fn stem(&self, base: &str, name: &str) -> Result<PathBuf, InvalidName> {
+    pub fn stem(&self, base: &str, name: &str) -> Result<PathBuf, InvalidName> {
         check_name(name)?;
 
         let stem: String = self

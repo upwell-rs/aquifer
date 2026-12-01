@@ -1,11 +1,12 @@
 //! The run loop: runs a plan round by round, reads what it requests, and merges the layers.
 
+use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use tracing::{debug, trace};
 
 use super::origin::{Origin, Presence};
-use super::plan::{Flow, Phase, Plan, Probe, Request, Requests, Round};
+use super::plan::{Context, Flow, Phase, Plan, Probe, Read, Request, Requests, Round};
 use crate::format::FormatSet;
 use crate::managed::{ConfigError, merge_into};
 use crate::{ConfigValue, ResolverChain};
@@ -15,25 +16,6 @@ pub(crate) const MAX_ROUNDS: usize = 64;
 
 /// The id of the next run, so a probe kept across runs is recognised as foreign.
 static NEXT_RUN: AtomicU64 = AtomicU64::new(0);
-
-/// Why a run failed.
-#[derive(Debug)]
-pub(crate) enum RunError {
-    /// The plan or a source failed.
-    Config(ConfigError),
-    /// A required source is absent.
-    Missing(Origin),
-    /// The plan still wanted another round after [`MAX_ROUNDS`].
-    RoundLimit { limit: usize },
-    /// The plan layered a probe it did not read in this run.
-    UnknownProbe,
-}
-
-impl From<ConfigError> for RunError {
-    fn from(error: ConfigError) -> Self {
-        Self::Config(error)
-    }
-}
 
 /// What a successful run produced.
 pub(crate) struct Run<P> {
@@ -47,21 +29,29 @@ pub(crate) struct Run<P> {
 
 /// Runs `plan` from an empty table for a run that reads with the format set `S`, resolving
 /// with `resolvers`.
+///
+/// An absent required source is [`ConfigError::MissingSource`], a plan still continuing after
+/// [`MAX_ROUNDS`] is [`ConfigError::RoundLimit`], and layering a probe of another run is
+/// [`ConfigError::UnknownProbe`].
 pub(crate) fn run<S: FormatSet, P: Plan<S>>(
     mut plan: P,
     phase: Phase,
     resolvers: &ResolverChain,
-) -> Result<Run<P>, RunError> {
+) -> Result<Run<P>, ConfigError> {
     let mut layers = Layers::new(NEXT_RUN.fetch_add(1, Ordering::Relaxed));
+    let mut previous = 0..0;
 
     for index in 0..MAX_ROUNDS {
-        let round = Round::<S>::new(index, phase, resolvers);
-        let mut requests = Requests::new(layers.run, layers.probes.len());
+        let context = Context {
+            phase,
+            resolvers,
+            merged: &layers.root,
+        };
+        let round = Round::<S>::new(index, context, &layers.reads[previous.clone()]);
+        let mut requests = Requests::new(layers.run, layers.reads.len());
         let flow = plan.round(&round, &mut requests)?;
 
-        for request in requests.into_queue() {
-            layers.handle(request)?;
-        }
+        previous = layers.handle_all(requests)?;
 
         if flow == Flow::Done {
             return Ok(Run {
@@ -72,21 +62,16 @@ pub(crate) fn run<S: FormatSet, P: Plan<S>>(
         }
     }
 
-    Err(RunError::RoundLimit { limit: MAX_ROUNDS })
+    Err(ConfigError::RoundLimit { limit: MAX_ROUNDS })
 }
 
-/// One source as a run read it; `value` is `None` when it was optional and absent.
-struct Probed {
-    origin: Origin,
-    value: Option<ConfigValue>,
-}
-
-/// A run's progress: the merged tree, its layers' origins, and every source read so far.
+/// A run's progress: the merged tree, its layers' origins, and every source read so far, at
+/// its probe index.
 struct Layers {
     run: u64,
     root: ConfigValue,
     origins: Vec<Origin>,
-    probes: Vec<Probed>,
+    reads: Vec<Read>,
 }
 
 impl Layers {
@@ -95,46 +80,66 @@ impl Layers {
             run,
             root: ConfigValue::Table(Vec::new()),
             origins: Vec::new(),
-            probes: Vec::new(),
+            reads: Vec::new(),
         }
     }
 
-    fn handle(&mut self, request: Request) -> Result<(), RunError> {
-        match request {
-            Request::Read(source) => {
-                let origin = source.origin().clone();
-                let value = source.read()?;
+    /// Handles a round's requests in order and returns the range of reads they made.
+    fn handle_all(&mut self, requests: Requests) -> Result<Range<usize>, ConfigError> {
+        let start = self.reads.len();
 
-                if value.is_none() {
-                    match source.presence() {
-                        Presence::Required => return Err(RunError::Missing(origin)),
-                        Presence::Optional => {
-                            trace!(target: "aquifer", %origin, "config source absent, skipping");
+        for request in requests.into_queue() {
+            match request {
+                Request::Read { source, probe } => {
+                    let origin = source.origin().clone();
+                    let value = source.read()?;
+
+                    if value.is_none() {
+                        match source.presence() {
+                            Presence::Required => {
+                                return Err(ConfigError::MissingSource { origin });
+                            }
+                            Presence::Optional => {
+                                trace!(target: "aquifer", %origin, "config source absent, skipping");
+                            }
                         }
                     }
+
+                    self.reads.push(Read {
+                        origin,
+                        value,
+                        probe,
+                    });
                 }
 
-                self.probes.push(Probed { origin, value });
+                Request::Layer { probe, without } => self.layer(probe, without.as_deref())?,
             }
-
-            Request::Layer(probe) => self.layer(probe)?,
         }
 
-        Ok(())
+        Ok(start..self.reads.len())
     }
 
-    /// Merges a copy of what `probe` read, since a probe may be layered again.
-    fn layer(&mut self, probe: Probe) -> Result<(), RunError> {
-        let probed = match self.probes.get(probe.index) {
-            Some(probed) if probe.run == self.run => probed,
-            _ => return Err(RunError::UnknownProbe),
+    /// Merges a copy of what `probe` read, since a probe may be layered again, without the
+    /// top-level key `without`.
+    fn layer(&mut self, probe: Probe, without: Option<&str>) -> Result<(), ConfigError> {
+        let read = match self.reads.get(probe.index) {
+            Some(read) if probe.run == self.run => read,
+            _ => return Err(ConfigError::UnknownProbe),
         };
 
-        if let Some(value) = &probed.value {
-            merge_into(&mut self.root, value.clone());
-            debug!(target: "aquifer", origin = %probed.origin, "merged config source");
-            self.origins.push(probed.origin.clone());
+        let Some(value) = &read.value else {
+            return Ok(());
+        };
+
+        let mut value = value.clone();
+
+        if let (Some(key), ConfigValue::Table(entries)) = (without, &mut value) {
+            entries.retain(|(name, _)| name != key);
         }
+
+        merge_into(&mut self.root, value);
+        debug!(target: "aquifer", origin = %read.origin, "merged config source");
+        self.origins.push(read.origin.clone());
 
         Ok(())
     }

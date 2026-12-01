@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use tempfile::TempDir;
 
@@ -75,7 +76,7 @@ fn file_absent_is_none_whatever_its_presence() {
 }
 
 #[test]
-fn file_parse_failure_reports_its_path() {
+fn file_parse_failure_reports_its_origin() {
     let dir = TempDir::new().expect("create a temp dir");
     let path = write(dir.path(), "broken.lines", "no separator\n");
 
@@ -84,7 +85,7 @@ fn file_parse_failure_reports_its_path() {
     let error = file.read().expect_err("a malformed file fails");
 
     assert!(
-        matches!(&error, ConfigError::Parse { path: reported, .. } if *reported == path),
+        matches!(&error, ConfigError::Parse { origin, .. } if *origin == Origin::File(path)),
         "{error:?}"
     );
 }
@@ -202,7 +203,7 @@ fn memory_parse_failure_reports_in_memory() {
     let error = memory.read().expect_err("malformed text fails");
 
     assert!(
-        matches!(&error, ConfigError::Parse { path, .. } if path == Path::new("<in-memory>")),
+        matches!(&error, ConfigError::Parse { origin, .. } if origin.to_string() == "<in-memory>"),
         "{error:?}"
     );
 }
@@ -219,5 +220,82 @@ fn memory_parses_with_the_first_format_of_its_set() {
     assert!(
         matches!(empty.read(), Err(ConfigError::UnsupportedFormat { path }) if path == Path::new("<in-memory>")),
         "an empty set has no format to parse with"
+    );
+}
+
+#[test]
+fn custom_origin_displays_kind_and_name() {
+    let origin = Origin::Custom {
+        kind: "consul",
+        name: "app/config".to_string(),
+    };
+
+    assert_eq!(origin.to_string(), "consul:app/config");
+    assert_eq!(origin.path(), None);
+}
+
+#[test]
+fn file_new_parses_with_its_format_whatever_the_extension() {
+    let dir = TempDir::new().expect("create a temp dir");
+    let path = write(dir.path(), "app.conf", "name = aquifer\n");
+
+    let file: File<Lines> = File::new(&path, Lines);
+
+    assert_eq!(file.presence(), Presence::Required);
+    assert_eq!(
+        file.read().expect("read the file"),
+        Some(table(&[("name", "aquifer")]))
+    );
+}
+
+#[test]
+fn memory_new_parses_with_its_format() {
+    let memory: Memory<Lines> = Memory::new(Lines, "mode = fast\n");
+
+    assert_eq!(
+        memory.read().expect("read the document"),
+        Some(table(&[("mode", "fast")]))
+    );
+}
+
+#[test]
+fn memory_labelled_reports_its_label() {
+    let memory = Memory::new(Lines, "no separator\n").labelled("defaults");
+
+    let error = memory.read().expect_err("malformed text fails");
+
+    assert_eq!(memory.origin(), &Origin::Memory(Cow::Borrowed("defaults")));
+    assert!(
+        matches!(&error, ConfigError::Parse { origin, .. } if origin.to_string() == "defaults"),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn memory_tree_reads_its_tree() {
+    let tree = table(&[("mode", "fast")]);
+
+    let memory: Memory<Nil> = Memory::tree(tree.clone());
+
+    assert_eq!(
+        memory.origin(),
+        &Origin::Memory(Cow::Borrowed("<in-memory>"))
+    );
+    assert_eq!(memory.read().expect("first read"), Some(tree.clone()));
+    assert_eq!(memory.read().expect("second read"), Some(tree));
+}
+
+#[test]
+fn a_shared_source_reads_through_its_arc() {
+    let shared: Arc<dyn Source> = Arc::new(File::new("absent.lines", Lines).optional());
+
+    assert_eq!(
+        shared.origin(),
+        &Origin::File(PathBuf::from("absent.lines"))
+    );
+    assert_eq!(shared.presence(), Presence::Optional);
+    assert_eq!(
+        Source::read(&shared).expect("an absent file is no error"),
+        None
     );
 }
