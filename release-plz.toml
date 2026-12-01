@@ -23,13 +23,3 @@ name = "aquifer-macros"
 version_group = "aquifer"
 git_tag_enable = false
 git_release_enable = false
-
-# The changelog is written by hand in each PR, under `## [Unreleased]`. A release only gives those
-# entries their version heading, so commit messages (including upwell's history before the
-# extraction) never reach it.
-[changelog]
-body = """
-
-## [{{ version }}]{% if release_link %}({{ release_link }}){% endif %} - {{ timestamp | date(format="%Y-%m-%d") }}
-
-"""
