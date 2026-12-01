@@ -6,12 +6,25 @@ use tracing::{debug, info, instrument, trace};
 
 use crate::condition::ResolvedConfig;
 use crate::format::{Enabled, FormatSet};
-use crate::sources::{Memory, Nothing, Phase, Single};
+use crate::sources::{
+    FilePattern, Files, Memory, Nothing, Phase, ProfilePlan, Select, Selector, Single,
+};
 use crate::{ConfigValue, Resolver, ResolverChain, from_value_in};
 
-use super::discovery::{self, Discovered, Discovery, Profiles};
+use super::discovery::{self, Discovered, Discovery};
 use super::snapshot::config_with_snapshot;
 use super::{ConfigBinding, ConfigError, ConfigOverlay, ConfigProperties};
+
+/// The resolver key whose comma-separated names come before the explicit profiles of an
+/// ambient directory load.
+const PROFILES_KEY: &str = "UPWELL_PROFILES";
+
+/// `root` with the profiles `select` picks, each named `<base>-<profile>` beside it.
+fn profiles_plan(root: Files, select: Select) -> ProfilePlan {
+    let pattern = FilePattern::new("{base}-{name}").expect("the profile pattern is valid");
+
+    ProfilePlan::new(root, pattern).profiles(select)
+}
 
 /// The merged configuration tree, read with the formats of the set `S`.
 ///
@@ -80,7 +93,15 @@ impl<S: FormatSet> ConfigManager<S> {
         profiles: &[String],
         resolvers: ResolverChain,
     ) -> Result<Self, ConfigError> {
-        Self::load_in_profiles(Profiles::ambient(dir, profiles), resolvers)
+        let select = Select::all([
+            Selector::Given(profiles.to_vec()),
+            Selector::Env(PROFILES_KEY.into()),
+        ]);
+
+        Self::load_in_profiles(
+            profiles_plan(Files::new(dir, "application"), select),
+            resolvers,
+        )
     }
 
     /// Loads base and profile files from `dir` without consulting `UPWELL_PROFILES`.
@@ -89,7 +110,9 @@ impl<S: FormatSet> ConfigManager<S> {
     /// higher-precedence caller, such as the generated CLI, supplied the complete profile list.
     /// Placeholder substitution retains the default environment resolver.
     pub fn load_in_explicit(dir: &Path, profiles: &[String]) -> Result<Self, ConfigError> {
-        Self::load_in_profiles(Profiles::given(dir, profiles), ResolverChain::env_default())
+        let plan = profiles_plan(Files::new(dir, "application"), Select::given(profiles));
+
+        Self::load_in_profiles(plan, ResolverChain::env_default())
     }
 
     /// Loads one exact base file followed by sibling `<stem>-<profile>.<ext>` overlays.
@@ -97,19 +120,19 @@ impl<S: FormatSet> ConfigManager<S> {
     /// The base file is required. Missing profile files are skipped, and the selected file
     /// extension must be supported by this manager's format.
     pub fn load_file(path: &Path, profiles: &[String]) -> Result<Self, ConfigError> {
-        let plan = Discovery::Files(Profiles::exact(path, profiles));
+        let plan = Discovery::Profiles(profiles_plan(Files::exact(path), Select::given(profiles)));
 
         Self::discover(plan, ResolverChain::env_default())
     }
 
-    fn load_in_profiles(plan: Profiles, resolvers: ResolverChain) -> Result<Self, ConfigError> {
+    fn load_in_profiles(plan: ProfilePlan, resolvers: ResolverChain) -> Result<Self, ConfigError> {
         let (discovered, plan) = discovery::read::<S, _>(plan, Phase::Load, &resolvers)?;
 
-        info!(target: "aquifer", sources = discovered.sources.len(), profiles = plan.profiles().len(), "config loaded");
+        info!(target: "aquifer", sources = discovered.sources.len(), profiles = plan.selected().len(), "config loaded");
 
         Ok(Self::wrap_with_resolvers(
             discovered,
-            Discovery::Files(plan),
+            Discovery::Profiles(plan),
             resolvers,
         ))
     }
