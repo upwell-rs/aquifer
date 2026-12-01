@@ -104,9 +104,12 @@ pub use format::Toml;
 pub use format::Yaml;
 pub use format::{Cons, Enabled, Format, FormatId, FormatSet, Nil};
 pub use managed::{
-    ConfigBinding, ConfigDefaults, ConfigError, ConfigManager, ConfigOverlay, ConfigOverlayError,
-    ConfigPath, ConfigProperties, DirectoriesResolver,
+    ConfigBinding, ConfigDefaults, ConfigError, ConfigManager, ConfigManagerBuilder, ConfigOverlay,
+    ConfigOverlayError, ConfigPath, ConfigProperties, DirectoriesResolver,
 };
+// The loading primitives an application names next to `ConfigManager`. Every other source and
+// plan type stays under `aquifer::sources`.
+pub use sources::{FilePattern, Files};
 pub use trigger::{
     AsyncReloadTarget, DriverHandle, ReloadCause, ReloadDriver, ReloadRequests, ReloadSummary,
     ReloadTarget, Trigger, TriggerError, WatchHint, Watcher,

@@ -1,49 +1,15 @@
-//! How a [`ConfigManager`](super::ConfigManager) finds its files: a plan the manager runs at
-//! load and keeps, so that a reload repeats the search instead of replaying the files it
-//! found. A profile file created after load is read and an optional file deleted since is
-//! skipped, exactly as a fresh load would, while the profile selection stays as loaded.
+//! What a [`ConfigManager`](super::ConfigManager) read: the tree and its files from one run of
+//! its plan. A load keeps the plan's final state, so a reload repeats the search instead of
+//! replaying the files it found: a file created after load is read and an optional file
+//! deleted since is skipped, exactly as a fresh load would.
 
 use std::path::{Path, PathBuf};
 
 use super::ConfigError;
 use crate::format::FormatSet;
 use crate::sources::engine::{self, Run};
-use crate::sources::{Flow, Memory, Nothing, Phase, Plan, ProfilePlan, Requests, Round, Single};
+use crate::sources::{Phase, Plan};
 use crate::{ConfigValue, ResolverChain};
-
-/// How a manager reading with the format set `S` finds its tree.
-pub(super) enum Discovery<S> {
-    /// Nothing, for an empty manager.
-    Nothing(Nothing),
-    /// One in-memory document, parsed again at each reload.
-    Memory(Single<Memory<S>>),
-    /// A base and its profile files.
-    Profiles(ProfilePlan),
-}
-
-impl<S> Clone for Discovery<S> {
-    fn clone(&self) -> Self {
-        match self {
-            Self::Nothing(plan) => Self::Nothing(*plan),
-            Self::Memory(plan) => Self::Memory(plan.clone()),
-            Self::Profiles(plan) => Self::Profiles(plan.clone()),
-        }
-    }
-}
-
-impl<S: FormatSet> Plan<S> for Discovery<S> {
-    fn round(
-        &mut self,
-        round: &Round<'_, S>,
-        requests: &mut Requests,
-    ) -> Result<Flow, ConfigError> {
-        match self {
-            Self::Nothing(plan) => plan.round(round, requests),
-            Self::Memory(plan) => plan.round(round, requests),
-            Self::Profiles(plan) => plan.round(round, requests),
-        }
-    }
-}
 
 /// A tree read by a plan and the files it was read from, in merge order.
 pub(crate) struct Discovered {

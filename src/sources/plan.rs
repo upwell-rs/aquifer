@@ -75,6 +75,16 @@ impl<'run, S: FormatSet> Round<'run, S> {
         }
     }
 
+    /// This round as a plan inside a chain sees it: its own round number and its own previous
+    /// reads.
+    pub(super) fn scoped(&self, index: usize, previous: &'run [Read]) -> Self {
+        Self {
+            index,
+            previous,
+            ..*self
+        }
+    }
+
     /// This plan's round number, from 0 (local to the plan inside a chain).
     pub fn index(&self) -> usize {
         self.index
@@ -219,6 +229,11 @@ impl Requests {
             probe,
             without: Some(key.to_string()),
         });
+    }
+
+    /// How many requests this round has made so far.
+    pub(super) fn len(&self) -> usize {
+        self.queue.len()
     }
 
     /// The requests, in request order.

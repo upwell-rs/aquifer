@@ -2,7 +2,9 @@
 //! config directory.
 
 use super::{Directories, Layout};
-use crate::{ConfigError, ConfigManager, DirectoriesResolver, FormatSet, ResolverChain};
+use crate::{
+    ConfigError, ConfigManager, ConfigManagerBuilder, DirectoriesResolver, FormatSet, ResolverChain,
+};
 
 impl<L: Layout> From<&Directories<L>> for DirectoriesResolver {
     fn from(directories: &Directories<L>) -> Self {
@@ -21,9 +23,10 @@ impl<S> ConfigManager<S> {
 }
 
 impl<S: FormatSet> ConfigManager<S> {
-    /// Loads config from the config directory of `directories`, exactly as
-    /// [`load_in`](Self::load_in) loads from a directory, then registers the
-    /// `${@<label>}` namespace with [`with_directories`](Self::with_directories).
+    /// `load_in` from the config directory of `directories`, then
+    /// [`with_directories`](Self::with_directories). Kept for upwell until its adapter
+    /// builds the plan.
+    #[doc(hidden)]
     pub fn load_from<L: Layout>(
         directories: &Directories<L>,
         profiles: &[String],
@@ -31,9 +34,9 @@ impl<S: FormatSet> ConfigManager<S> {
         Self::load_from_with_resolvers(directories, profiles, ResolverChain::env_default())
     }
 
-    /// Like [`load_from`](Self::load_from), but with an explicit resolver chain for
-    /// `UPWELL_PROFILES` and placeholder substitution; the `${@<label>}` namespace is
-    /// consulted after it.
+    /// [`load_from`](Self::load_from) with `resolvers` for `UPWELL_PROFILES` and placeholders;
+    /// the `${@<label>}` namespace is consulted after them.
+    #[doc(hidden)]
     pub fn load_from_with_resolvers<L: Layout>(
         directories: &Directories<L>,
         profiles: &[String],
@@ -42,6 +45,15 @@ impl<S: FormatSet> ConfigManager<S> {
         let manager = Self::load_in_with_resolvers(directories.config_dir(), profiles, resolvers)?;
 
         Ok(manager.with_directories(directories))
+    }
+}
+
+impl<P, S: FormatSet> ConfigManagerBuilder<P, S> {
+    /// Registers the `${@<label>}` namespace for `directories`, for the load and the manager,
+    /// as [`ConfigManager::with_directories`] does. It is consulted after the resolvers
+    /// already registered.
+    pub fn directories<L: Layout>(self, directories: &Directories<L>) -> Self {
+        self.resolver(Box::new(directories.resolver()))
     }
 }
 

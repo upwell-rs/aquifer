@@ -8,10 +8,10 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::Path;
 
-#[cfg(feature = "yaml")]
-use aquifer::Enabled;
+use aquifer::sources::{ProfilePlan, Select, Selector};
 use aquifer::{
-    ConfigError, ConfigManager, Live, MapResolver, ReloadError, Reloader, ResolverChain, Toml,
+    ConfigError, ConfigManager, FilePattern, Files, Live, MapResolver, ReloadError, Reloader,
+    ResolverChain, Toml,
 };
 use aquifer_macros::Config;
 use serde::Deserialize;
@@ -144,24 +144,28 @@ pub fn load_dir(
     env_profiles: Option<&str>,
     explicit: &[&str],
 ) -> Result<Tree, Failure> {
-    let resolvers = profile_resolvers(env_profiles);
-    let explicit = owned(explicit);
+    let builder = ConfigManager::builder().resolvers(profile_resolvers(env_profiles));
+    let plan = ambient(fixture, explicit);
+
     match formats {
         Formats::Toml => root(
-            &ConfigManager::<Toml>::load_in_with_resolvers(fixture.dir(), &explicit, resolvers)
+            &builder
+                .formats::<Toml>()
+                .plan(plan)
+                .load()
                 .map_err(failure)?,
         ),
         #[cfg(feature = "yaml")]
-        Formats::Dynamic => root(
-            &ConfigManager::<Enabled>::load_in_with_resolvers(fixture.dir(), &explicit, resolvers)
-                .map_err(failure)?,
-        ),
+        Formats::Dynamic => root(&builder.plan(plan).load().map_err(failure)?),
     }
 }
 
 /// Loads exactly `file` (required) plus its `<stem>-<profile>.<ext>` siblings.
 pub fn load_exact(fixture: &Fixture, file: &str, explicit: &[&str]) -> Result<Tree, Failure> {
-    let manager = ConfigManager::<Toml>::load_file(&fixture.dir().join(file), &owned(explicit))
+    let manager = ConfigManager::builder()
+        .formats::<Toml>()
+        .plan(exact(fixture, file, explicit))
+        .load()
         .map_err(failure)?;
 
     root(&manager)
@@ -176,19 +180,22 @@ pub struct Reload {
 impl Reload {
     /// Loads the fixture directory with `explicit` profiles and binds `app`.
     pub fn open(fixture: &Fixture, explicit: &[&str]) -> Self {
-        let manager = ConfigManager::<Toml>::load_in_with_resolvers(
-            fixture.dir(),
-            &owned(explicit),
-            ResolverChain::empty(),
-        )
-        .expect("initial load");
+        let manager = ConfigManager::builder()
+            .formats::<Toml>()
+            .resolvers(ResolverChain::empty())
+            .plan(ambient(fixture, explicit))
+            .load()
+            .expect("initial load");
 
         Self::over(manager)
     }
 
     /// Loads exactly `file` (required) plus its `<stem>-<profile>.<ext>` siblings and binds `app`.
     pub fn open_exact(fixture: &Fixture, file: &str, explicit: &[&str]) -> Self {
-        let manager = ConfigManager::<Toml>::load_file(&fixture.dir().join(file), &owned(explicit))
+        let manager = ConfigManager::builder()
+            .formats::<Toml>()
+            .plan(exact(fixture, file, explicit))
+            .load()
             .expect("initial load");
 
         Self::over(manager)
@@ -272,6 +279,31 @@ fn owned(profiles: &[&str]) -> Vec<String> {
         .iter()
         .map(|profile| (*profile).to_string())
         .collect()
+}
+
+/// `root` with the profiles `select` picks, each named `<base>-<profile>` beside it.
+fn profiles(root: Files, select: Select) -> ProfilePlan {
+    let pattern = FilePattern::new("{base}-{name}").expect("the profile pattern is valid");
+
+    ProfilePlan::new(root, pattern).profiles(select)
+}
+
+/// `application` in the fixture with the profiles of `UPWELL_PROFILES`, then `explicit`.
+fn ambient(fixture: &Fixture, explicit: &[&str]) -> ProfilePlan {
+    let select = Select::all([
+        Selector::Given(owned(explicit)),
+        Selector::Env("UPWELL_PROFILES".into()),
+    ]);
+
+    profiles(Files::new(fixture.dir(), "application"), select)
+}
+
+/// Exactly `file` (required), then its `<stem>-<profile>.<ext>` siblings for `explicit`.
+fn exact(fixture: &Fixture, file: &str, explicit: &[&str]) -> ProfilePlan {
+    profiles(
+        Files::exact(fixture.dir().join(file)),
+        Select::given(owned(explicit)),
+    )
 }
 
 fn failure(error: ConfigError) -> Failure {

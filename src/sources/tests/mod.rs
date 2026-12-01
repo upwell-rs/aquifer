@@ -1,6 +1,7 @@
 //! Source and engine tests. `Lines` is a tiny format (`key=value` per line) so the tests read
 //! real text without depending on the `toml` or `yaml` features.
 
+mod compose;
 mod engine;
 mod source;
 

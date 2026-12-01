@@ -4,6 +4,7 @@
 //! one tree, and deserializes typed values from property paths. The same type may be read at
 //! several paths: `app.db.reader` and `app.db.writer` can both hold a `DbConfig`.
 
+mod builder;
 mod declared;
 mod dirs;
 mod discovery;
@@ -16,6 +17,7 @@ use std::path::PathBuf;
 
 use serde::de::DeserializeOwned;
 
+pub use builder::ConfigManagerBuilder;
 pub use declared::ConfigPath;
 pub use dirs::DirectoriesResolver;
 pub(crate) use discovery::Discovered;

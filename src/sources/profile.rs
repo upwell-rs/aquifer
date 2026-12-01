@@ -1,4 +1,5 @@
-//! A root and its profiles: the plan the directory and file loaders run.
+//! A root and its profiles: the plan the directory and file loaders run. Public but hidden
+//! until it settles behind the `profiles` feature.
 
 use std::borrow::Cow;
 
@@ -12,7 +13,8 @@ use crate::managed::ConfigError;
 
 /// Where profile names come from.
 #[derive(Clone, Debug)]
-pub(crate) enum Selector {
+#[non_exhaustive]
+pub enum Selector {
     /// Exactly these names.
     Given(Vec<String>),
     /// The comma-separated names the resolver chain gives for this key, trimmed, empty
@@ -23,20 +25,20 @@ pub(crate) enum Selector {
 /// The selectors that pick a run's profiles, highest priority first. Every selector
 /// contributes; lower-priority names come first, so a higher-priority profile merges last.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Select {
+pub struct Select {
     selectors: Vec<Selector>,
 }
 
 impl Select {
     /// The names of every selector, lower priority first.
-    pub(crate) fn all(selectors: impl IntoIterator<Item = Selector>) -> Self {
+    pub fn all(selectors: impl IntoIterator<Item = Selector>) -> Self {
         Self {
             selectors: selectors.into_iter().collect(),
         }
     }
 
     /// Exactly `names`.
-    pub(crate) fn given(names: impl IntoIterator<Item = impl Into<String>>) -> Self {
+    pub fn given(names: impl IntoIterator<Item = impl Into<String>>) -> Self {
         Self::all([Selector::Given(names.into_iter().map(Into::into).collect())])
     }
 
@@ -70,7 +72,7 @@ impl Select {
 /// root; round 1 requests the profiles. A profile name that is not a valid file name is
 /// skipped with a warning.
 #[derive(Clone, Debug)]
-pub(crate) struct ProfilePlan {
+pub struct ProfilePlan {
     root: Files,
     pattern: FilePattern,
     select: Select,
@@ -79,7 +81,7 @@ pub(crate) struct ProfilePlan {
 
 impl ProfilePlan {
     /// `root` with no profiles; `pattern` names a profile's files beside the root's base.
-    pub(crate) fn new(root: Files, pattern: FilePattern) -> Self {
+    pub fn new(root: Files, pattern: FilePattern) -> Self {
         Self {
             root,
             pattern,
@@ -89,13 +91,9 @@ impl ProfilePlan {
     }
 
     /// Picks the profiles with `select`.
-    pub(crate) fn profiles(self, select: Select) -> Self {
+    #[must_use]
+    pub fn profiles(self, select: Select) -> Self {
         Self { select, ..self }
-    }
-
-    /// The selected profiles, once a load has run.
-    pub(crate) fn selected(&self) -> &[String] {
-        &self.selected
     }
 
     fn request_profiles<S: FormatSet>(&self, requests: &mut Requests) -> Result<(), ConfigError> {
