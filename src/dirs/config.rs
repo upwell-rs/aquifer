@@ -2,7 +2,7 @@
 //! config directory.
 
 use super::{Directories, Layout};
-use crate::{ConfigError, ConfigManager, DirectoriesResolver, Format, ResolverChain};
+use crate::{ConfigError, ConfigManager, DirectoriesResolver, FormatSet, ResolverChain};
 
 impl<L: Layout> From<&Directories<L>> for DirectoriesResolver {
     fn from(directories: &Directories<L>) -> Self {
@@ -10,7 +10,7 @@ impl<L: Layout> From<&Directories<L>> for DirectoriesResolver {
     }
 }
 
-impl<F> ConfigManager<F> {
+impl<S> ConfigManager<S> {
     /// Registers the `${@<label>}` namespace for `directories`, so values may reference them
     /// as `${@config}`, `${@data}`, `${@cache}`, `${@state}`, `${@runtime}` and `${@tmp}`
     /// (e.g. `socket = "${@runtime}/app.sock"`). The resolver is consulted after the ones
@@ -20,7 +20,7 @@ impl<F> ConfigManager<F> {
     }
 }
 
-impl<F: Format> ConfigManager<F> {
+impl<S: FormatSet> ConfigManager<S> {
     /// Loads config from the config directory of `directories`, exactly as
     /// [`load_in`](Self::load_in) loads from a directory, then registers the
     /// `${@<label>}` namespace with [`with_directories`](Self::with_directories).

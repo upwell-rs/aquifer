@@ -8,6 +8,7 @@ mod declared;
 mod dirs;
 mod discovery;
 mod overlay;
+mod snapshot;
 mod source;
 
 use std::any::TypeId;
@@ -19,7 +20,7 @@ pub use declared::ConfigPath;
 pub use dirs::DirectoriesResolver;
 pub(crate) use discovery::Discovered;
 pub use overlay::{ConfigOverlay, ConfigOverlayError};
-pub(crate) use source::ConfigSnapshot;
+pub(crate) use snapshot::{ConfigSnapshot, config_with_snapshot, snapshot_matches};
 
 use crate::DefaultSpec;
 
@@ -40,11 +41,7 @@ impl<T: ConfigProperties> ConfigDefaults for T {
         T::DEFAULTS
     }
 }
-#[cfg(feature = "toml")]
-pub use source::Toml;
-#[cfg(feature = "yaml")]
-pub use source::Yaml;
-pub use source::{ConfigManager, Dynamic, Format, FormatId};
+pub use source::ConfigManager;
 
 /// Errors from loading, merging, and binding configuration.
 #[derive(Debug, thiserror::Error)]

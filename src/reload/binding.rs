@@ -6,7 +6,8 @@ use std::sync::{Arc, Weak};
 use arc_swap::ArcSwap;
 
 use super::live::{Live, Published, publish};
-use crate::{ConfigError, ConfigManager, ConfigProperties, ConfigValue};
+use crate::managed::{config_with_snapshot, snapshot_matches};
+use crate::{ConfigError, ConfigProperties, ConfigValue, ResolverChain};
 
 /// A deferred publish of one committed record into its [`Live`] cell.
 pub(crate) type Publish = Box<dyn FnOnce() + Send + Sync>;
@@ -25,6 +26,9 @@ pub(crate) struct StagedValue {
 }
 
 /// One bound path, erased over its type so the reloader holds every binding in one list.
+///
+/// Staging needs only the resolver chain, not the manager, so a binding is independent of the
+/// reloader's format set.
 pub(crate) trait Binding: Send + Sync {
     fn path(&self) -> &str;
 
@@ -39,7 +43,7 @@ pub(crate) trait Binding: Send + Sync {
     /// publishes at `generation`. `None` when every handle has been dropped.
     fn stage(
         &self,
-        manager: &ConfigManager,
+        resolvers: &ResolverChain,
         root: &ConfigValue,
         generation: u64,
         committed: &Arc<dyn Any + Send + Sync>,
@@ -77,7 +81,7 @@ impl<T: ConfigProperties> Binding for TypedBinding<T> {
 
     fn stage(
         &self,
-        manager: &ConfigManager,
+        resolvers: &ResolverChain,
         root: &ConfigValue,
         generation: u64,
         committed: &Arc<dyn Any + Send + Sync>,
@@ -90,11 +94,11 @@ impl<T: ConfigProperties> Binding for TypedBinding<T> {
             .downcast::<Published<T>>()
             .unwrap_or_else(|_| unreachable!("a binding's record holds its own published type"));
 
-        if manager.snapshot_matches::<T>(root, &self.path, &current.snapshot) {
+        if snapshot_matches::<T>(resolvers, root, &self.path, &current.snapshot) {
             return Ok(Some(self.staged(current, false)));
         }
 
-        let (value, snapshot) = manager.get_config_in_with_snapshot::<T>(root, &self.path)?;
+        let (value, snapshot) = config_with_snapshot::<T>(resolvers, root, &self.path)?;
         let next = Arc::new(Published {
             generation,
             value: Arc::new(value),

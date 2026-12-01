@@ -12,10 +12,10 @@ help: the trait `ConfigPath` is not implemented for `Http`
  5 | struct Http {
    | ^^^^^^^^^^^
    = note: add `#[config(path = "..")]` to its `#[derive(Config)]`, or pass a path to the path-taking API
-note: required by a bound in `aquifer::managed::declared::<impl ConfigManager<F>>::get_declared`
+note: required by a bound in `aquifer::managed::declared::<impl ConfigManager<S>>::get_declared`
   --> src/managed/declared.rs
    |
-   | impl<F> ConfigManager<F> {
+   | impl<S> ConfigManager<S> {
 ...
    |     pub fn get_declared<T: ConfigPath>(&self) -> Result<T, ConfigError> {
-   |                            ^^^^^^^^^^ required by this bound in `aquifer::managed::declared::<impl ConfigManager<F>>::get_declared`
+   |                            ^^^^^^^^^^ required by this bound in `aquifer::managed::declared::<impl ConfigManager<S>>::get_declared`

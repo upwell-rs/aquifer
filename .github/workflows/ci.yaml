@@ -71,14 +71,15 @@ jobs:
       - run: cargo test --workspace --all-features --doc --locked
 
   features:
-    # Each feature must build, lint and test on its own: features only add API, so no
-    # feature may lean on another being enabled. Mirrors `just features`. A feature name applies
-    # to every workspace crate that declares it.
+    # Each non-format feature must build, lint and test on its own: features only add API, so
+    # no feature may lean on another being enabled. The format features run only with none
+    # (here) and all of them (the clippy and test jobs). Mirrors `just features`. A feature
+    # name applies to every workspace crate that declares it.
     name: Features (${{ matrix.feature || 'none' }})
     strategy:
       fail-fast: false
       matrix:
-        feature: ["", toml, yaml, watch, tokio, dirs, derive]
+        feature: ["", watch, tokio, dirs, derive]
     runs-on: ubuntu-latest
     steps:
       - *checkout

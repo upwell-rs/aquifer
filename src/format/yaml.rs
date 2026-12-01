@@ -1,20 +1,31 @@
+//! YAML, behind the `yaml` feature.
+
 use serde_yaml_ng::Value as YamlValue;
 
+use super::{Format, FormatId};
 use crate::error::{TemplateError, TemplateErrorKind};
 use crate::value::{ConfigStr, ConfigValue};
 
-/// Parses YAML source text and normalizes it into the [`ConfigValue`] tree.
-pub fn from_str(text: &str) -> Result<ConfigValue, TemplateError> {
-    let value: YamlValue =
-        serde_yaml_ng::from_str(text).map_err(|e| TemplateErrorKind::Syntax(Box::new(e)))?;
+/// YAML (`.yaml`, `.yml`).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Yaml;
 
-    from_yaml(value)
+impl Format for Yaml {
+    const ID: FormatId = FormatId::new("yaml");
+    const EXTENSIONS: &'static [&'static str] = &["yaml", "yml"];
+
+    fn parse(text: &str) -> Result<ConfigValue, TemplateError> {
+        let value: YamlValue =
+            serde_yaml_ng::from_str(text).map_err(|e| TemplateErrorKind::Syntax(Box::new(e)))?;
+
+        from_yaml(value)
+    }
 }
 
 /// Normalizes a parsed YAML value into the shared [`ConfigValue`] tree, parsing
 /// placeholders in every string leaf. Non-string mapping keys are stringified;
 /// tagged values are unwrapped to their inner value.
-pub fn from_yaml(value: YamlValue) -> Result<ConfigValue, TemplateError> {
+fn from_yaml(value: YamlValue) -> Result<ConfigValue, TemplateError> {
     let normalized = match value {
         YamlValue::Null => ConfigValue::Null,
         YamlValue::Bool(b) => ConfigValue::Bool(b),

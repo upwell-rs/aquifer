@@ -56,6 +56,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each reload in its own task, and stops gracefully with `handle.stop().await`. `Sighup`
   reloads on `SIGHUP` and exists on Unix only.
 
+- Static format sets (#2). A `Format` is a stateless type with an open `FormatId`
+  (`FormatId::new("json5")`), the `EXTENSIONS` it claims and an associated `parse`. Formats
+  compose into a `FormatSet`: `Cons<MyFormat, Enabled>`, `Nil`, a tuple of up to six, or a
+  single format as a set of one. A file's format is chosen statically, by recursing through
+  the set's types (`FormatSet::parse_by_extension`); there is no runtime list of formats. An
+  earlier format wins an extension that a later one also claims, and `FormatSet::extensions()`
+  lists the search order with each extension once. `Enabled` lists every built-in format whose
+  feature is on, `Toml` then `Yaml`, so a set built on it compiles under every combination of
+  features. `ConfigManager<S>`, `Reloader<S>` and `StagedReload<S>` load and reload with any
+  set and default to `Enabled`; `ConfigManager<Toml>` reads TOML alone, and
+  `ConfigManager::<Cons<MyFormat, Enabled>>` puts a custom format first.
+
 ### Changed
 
 - **Breaking:** the reload triggers are pluggable and the core no longer depends on tokio
@@ -75,6 +87,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Aquifer is licensed under MIT OR Apache-2.0 instead of MIT alone; both texts ship with
   each crate.
 
+- **Breaking:** `Format` is `{ ID: FormatId, EXTENSIONS, parse }` instead of
+  `{ ID, parsers() }`, and `ConfigManager<S = Enabled>` takes a `FormatSet`. `Toml` and `Yaml`
+  live in the feature-gated `format::toml` and `format::yaml` (still re-exported as
+  `aquifer::Toml` and `aquifer::Yaml`) and parse with `Toml::parse(text)` and
+  `Yaml::parse(text)`. `Reloader` and `StagedReload` keep the manager's set as a type
+  parameter (`Reloader<S = Enabled>`), so a reload re-reads with the set the manager was
+  loaded with; `Reloader::new` takes a `ConfigManager<S>` and returns a `Reloader<S>` (#2).
+
 ### Removed
 
 - **Breaking:** `ConfigManager` no longer records triggers: `ReloadTriggers`,
@@ -86,6 +106,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `di-check` feature, and the reloader's `catch_unwind` and poisoned-mutex recovery
   (#6).
 
+- **Breaking:** the closed `FormatId` enum, `ConfigManager::format()`, and the public
+  `format::toml::{from_str, from_toml}` and `format::yaml::{from_str, from_yaml}`; use
+  `Toml::parse` and `Yaml::parse` (#2).
+- **Breaking:** the `Dynamic` format and `ConfigManager::into_dynamic`. The default set is
+  `Enabled`, and a manager keeps its set instead of erasing it (#2).
+
 ### Fixed
 
 - A burst of file events queues at most one pending reload instead of filling an unbounded
@@ -96,8 +122,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   failing every reload (#18); an exact `load_file` base stays required. Reloading a
   `from_str` manager keeps its document instead of emptying the tree. `Reloader::sources`
   reports the files of the committed tree.
-- Aquifer builds without default features: `Toml` and the `toml` entry of `Dynamic` are
+- Aquifer builds without default features: `Toml` and the `toml` entry of `Enabled` are
   gated on the `toml` feature. `ConfigManager::from_str` returns
-  `ConfigError::UnsupportedFormat` instead of panicking when the format has no parser, as
-  `Dynamic` has with no format feature. CI lints and tests with no features and with each
+  `ConfigError::UnsupportedFormat` instead of panicking when the set has no format, as
+  `Enabled` has with no format feature. CI lints and tests with no features and with each
   feature on its own (#25).

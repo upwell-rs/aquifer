@@ -11,11 +11,11 @@ help: the trait `ReloadTarget` is not implemented for `AsyncOnly`
    |
  5 | struct AsyncOnly;
    | ^^^^^^^^^^^^^^^^
-help: the trait `ReloadTarget` is implemented for `Reloader`
+help: the trait `ReloadTarget` is implemented for `Reloader<S>`
   --> src/reload/reloader.rs
    |
-   | impl ReloadTarget for Reloader {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   | impl<S: FormatSet> ReloadTarget for Reloader<S> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 note: required by a bound in `ReloadDriver::new`
   --> src/trigger/driver.rs
    |

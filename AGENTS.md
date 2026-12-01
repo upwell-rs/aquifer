@@ -10,13 +10,15 @@ GitHub issues aquifer#1–#15.
 ## Crate boundaries
 
 - **The main crate lives at the repository root.** Companion crates live in `crates/<name>`
-  (`aquifer-toml`, `aquifer-yaml`, `aquifer-profiles`, ...) and are created
+  (`aquifer-macros`, ...) and are created
   only when an issue needs one (aquifer#11). Add `"crates/*"` to `workspace.members` with the
   first one.
 - **No `upwell-*` dependencies, ever.** Aquifer never names upwell; upwell integrates aquifer
   through its own adapter (aquifer#14). Generic building blocks upwell needs, such as the
   `Reloader`, belong here, while DI, hooks and discovery stay in upwell.
 - **Heavy dependencies go to companion crates**, light concepts are additive features.
+  Formats and profiles are features of `aquifer`, not companion crates: `format::toml` behind
+  `toml`, `format::yaml` behind `yaml`, and profiles behind `profiles` (aquifer#2, #4).
 - **Features only add API.** Enabling a feature never changes an existing signature or
   behaviour.
 - The core stays synchronous and runtime-agnostic: runtime integrations such as tokio are
@@ -74,7 +76,8 @@ Releases run through [release-flow](https://github.com/retrokiller543/release-fl
   -- -D warnings`; CI runs the alias itself) must be clean. Reproduce failures with it, not a
   per-crate clippy.
 - **Everything.** `just check` runs every gate CI runs: fmt, lint, tests, the feature matrix
-  (`just features`: no features, then each feature alone), doctests, `cargo deny check`, the
+  (`just features`: no features, then each non-format feature alone; the format features run
+  only with none and with all), doctests, `cargo deny check`, the
   packaging of every published crate (`just package`) and the
   MSRV build (`just msrv`, which installs the `rust-version` toolchain
   if it is missing).

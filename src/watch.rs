@@ -15,8 +15,8 @@ use tracing::{debug, info, warn};
 
 use self::filter::{Filter, watch_dirs};
 use crate::{
-    DriverHandle, ReloadCause, ReloadDriver, ReloadRequests, Reloader, Trigger, TriggerError,
-    WatchHint, Watcher,
+    DriverHandle, FormatSet, ReloadCause, ReloadDriver, ReloadRequests, Reloader, Trigger,
+    TriggerError, WatchHint, Watcher,
 };
 
 /// Which `notify` backend a [`NotifyWatcher`] uses.
@@ -184,7 +184,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-impl Reloader {
+impl<S: FormatSet> Reloader<S> {
     /// Watches the committed sources and reloads on change, on a background thread with no
     /// async runtime: `ReloadDriver::new(self.clone()).watcher(NotifyWatcher::new()).start()`.
     /// Dropping the handle stops watching.

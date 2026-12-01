@@ -11,29 +11,38 @@ use super::error::ReloadError;
 use super::live::Live;
 use super::staged::StagedReload;
 use super::state::{Bound, State};
+use crate::managed::config_with_snapshot;
 use crate::{
-    ConfigError, ConfigManager, ConfigOverlay, ConfigProperties, ReloadCause, ReloadSummary,
-    ReloadTarget, WatchHint,
+    ConfigError, ConfigManager, ConfigOverlay, ConfigProperties, Enabled, FormatSet, ReloadCause,
+    ReloadSummary, ReloadTarget, WatchHint,
 };
 
 /// Reloads a loaded configuration and publishes changed values into typed [`Live`] handles.
 ///
-/// Cheap to clone; every clone drives the same state. See the [module docs](super).
-#[derive(Clone)]
-pub struct Reloader {
-    shared: Arc<Shared>,
+/// It keeps the manager's format set `S`, so a reload reads with the formats the manager
+/// was loaded with. Cheap to clone; every clone drives the same state. See the
+/// [module docs](super).
+pub struct Reloader<S = Enabled> {
+    shared: Arc<Shared<S>>,
 }
 
 /// What every clone of a [`Reloader`] and every [`StagedReload`] shares.
-pub(crate) struct Shared {
-    pub(crate) manager: ConfigManager,
+pub(crate) struct Shared<S> {
+    pub(crate) manager: ConfigManager<S>,
     pub(crate) state: ArcSwap<State>,
 }
 
-impl Reloader {
+impl<S> Clone for Reloader<S> {
+    fn clone(&self) -> Self {
+        Self {
+            shared: Arc::clone(&self.shared),
+        }
+    }
+}
+
+impl<S: FormatSet> Reloader<S> {
     /// Takes over a loaded manager. Its merged tree becomes generation `0`.
-    pub fn new<F>(manager: ConfigManager<F>) -> Self {
-        let manager = manager.into_dynamic();
+    pub fn new(manager: ConfigManager<S>) -> Self {
         let state = State {
             root: Arc::new(manager.root().clone()),
             sources: manager.sources().into(),
@@ -57,10 +66,8 @@ impl Reloader {
     pub fn bind<T: ConfigProperties>(&self, path: &str) -> Result<Live<T>, ConfigError> {
         loop {
             let current = self.shared.state.load_full();
-            let (value, snapshot) = self
-                .shared
-                .manager
-                .get_config_in_with_snapshot::<T>(&current.root, path)?;
+            let (value, snapshot) =
+                config_with_snapshot::<T>(self.shared.manager.resolvers(), &current.root, path)?;
             let live = Live::new(value, snapshot, current.generation);
             let bound = Bound {
                 binding: Arc::new(TypedBinding::new(path, &live)),
@@ -79,12 +86,12 @@ impl Reloader {
     /// file search with the profile selection frozen at load), diffs every binding and
     /// deserializes the changed ones. Nothing is published until
     /// [`StagedReload::commit`].
-    pub fn stage(&self) -> Result<StagedReload, ReloadError> {
+    pub fn stage(&self) -> Result<StagedReload<S>, ReloadError> {
         self.stage_with(&ConfigOverlay::default())
     }
 
     /// Like [`stage`](Self::stage), with `overlay` merged above every re-read source.
-    pub fn stage_with(&self, overlay: &ConfigOverlay) -> Result<StagedReload, ReloadError> {
+    pub fn stage_with(&self, overlay: &ConfigOverlay) -> Result<StagedReload<S>, ReloadError> {
         StagedReload::prepare(Arc::clone(&self.shared), overlay)
     }
 
@@ -121,7 +128,7 @@ impl Reloader {
     }
 }
 
-impl ReloadTarget for Reloader {
+impl<S: FormatSet> ReloadTarget for Reloader<S> {
     type Error = ReloadError;
 
     fn watch_hints(&self) -> Vec<WatchHint> {

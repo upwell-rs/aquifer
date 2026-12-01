@@ -117,8 +117,8 @@ closes the section.
   - The arity is capped, and the documentation gets noisy.
 
 Runtime cost does not decide between them: a load reads files. A is recommended for its
-ergonomics. Its type is erased exactly once, at the manager boundary. **Formats follow the same
-rule** (see approach 3).
+ergonomics. Its type is erased exactly once, at the manager boundary. Formats no longer follow
+this rule: the owner's review of #38 keeps the format set static everywhere (see approach 3).
 
 ### 2. When a requested source is read
 
@@ -135,7 +135,40 @@ window in which a file's include list and its merged content disagree.
 
 ### 3. How formats compose and how `F` goes away
 
-- **a. A static format set, converted once (the owner's choice, Q2).**
+> **Owner review of #38, 2026-11-30.** The owner rejected 3a's runtime conversion and chose a
+> fully static set, kept as a type parameter everywhere (3d below). These decisions are binding:
+>
+> 1. **Fully static.** `AnyFormat`, `Formats` and the `Dynamic` alias are removed. Dispatch
+>    recurses through the type list, as `fast-http-format`'s `DecodeSet` does:
+>    `FormatSet::parse_by_extension(extension, text)` asks `H`, then `Tl`, and the first
+>    claimant wins. The search order (`FormatSet::extensions()`) is a recursive walk that skips
+>    an extension already claimed. There is no table of `fn` pointers and no runtime format
+>    list; a `dyn Source` stays acceptable.
+> 2. **The set is a type parameter everywhere, defaulted to `Enabled`:** `ConfigManager<S>`,
+>    `Reloader<S>`, `StagedReload<S>`, the builder, and whatever the engine, plans, `Files`,
+>    `File::by_extension` and the include graph need. This reverses "no format type in DI"
+>    (#3), which the owner accepted.
+> 3. **A single format is a set of one** (a blanket `impl<F: Format> FormatSet for F`), so
+>    `ConfigManager<Toml>` works. With one format feature on, `Enabled` is `Cons<Toml, Nil>`,
+>    not literally `Toml`; it reads exactly what `Toml` reads.
+> 4. **More formats**, each an optional dependency behind its own feature, off by default:
+>    `json` (`serde_json`), `json5`, `ron`, and `sonic-rs` as a separate `SonicJson` format that
+>    also claims `.json` and precedes `Json` in `Enabled`. They land in the PR after #38.
+>
+> Consequences (my calls):
+>
+> - Duplicates are dropped per extension, not per format id: a later format still claims the
+>   extensions no earlier format claimed. `Cons<Toml, Enabled>` with `toml` on still reads each
+>   `.toml` file once.
+> - The type-erased reload binding stages with the manager's `ResolverChain` instead of the
+>   manager, so it stays object-safe and independent of `S`.
+> - The set method is `parse_by_extension`, not `parse`, so `Toml::parse(text)` stays
+>   unambiguous for a format that is also a set.
+>
+> The design sections below still describe 3a's `Formats` and `AnyFormat` where the later PRs
+> (#39 onward) use them. Each is revised when its PR is reworked onto the static set.
+
+- **a. A static format set, converted once (superseded by the owner's review of #38).**
   - `Format` is a trait on a stateless type, with associated consts and an associated `parse`.
   - Sets are type-level lists (`Cons<H, Tl>`, `Nil`, tuples), as in `fast-http-format`.
     `Enabled` lists every built-in format whose feature is on.
@@ -146,6 +179,9 @@ window in which a file's include list and its merged content disagree.
   - It would allow per-instance parser options.
   - It contradicts the owner's choice, and gives up compile-time composition through `Enabled`.
 - **c. Keep `ConfigManager<F>`.** The parameter would leak into DI, which #3 forbids.
+- **d. A static set kept as a type parameter everywhere (the owner's decision on #38).**
+  - Lookups recurse through the set's types; nothing is converted to a runtime list.
+  - `ConfigManager<S = Enabled>`, `Reloader<S = Enabled>` and the plan side carry `S`.
 
 ### 4. Where TOML and YAML live
 
@@ -192,23 +228,21 @@ pub trait Format: 'static {
     fn parse(text: &str) -> Result<ConfigValue, TemplateError>;
 }
 
-/// One format with its type erased: an id, extensions and a `fn` pointer. `Copy`, no allocation.
-#[derive(Clone, Copy)]
-pub struct AnyFormat { /* id, extensions, parse: fn(&str) -> Result<ConfigValue, TemplateError> */ }
-
-impl AnyFormat {
-    pub fn of<F: Format>() -> Self;
-    pub fn id(self) -> FormatId;
-    pub fn extensions(self) -> &'static [&'static str];
-    pub fn parse(self, text: &str) -> Result<ConfigValue, TemplateError>;
-}
-
 /// An ordered, statically known list of formats. Earlier entries win an extension both claim.
+/// Every lookup recurses through the set's types.
 pub trait FormatSet: 'static {
     /// Number of formats in the set.
     const LEN: usize;
-    /// The format at `index`, which must be below `LEN`.
-    fn format(index: usize) -> AnyFormat;
+    /// Whether a format of the set claims `extension`.
+    fn claims(extension: &str) -> bool;
+    /// Parses `text` with the first format that claims `extension`.
+    fn parse_by_extension(extension: &str, text: &str) -> Option<Result<ConfigValue, TemplateError>>;
+    /// Parses `text` with the set's first format (an in-memory document).
+    fn parse_first(text: &str) -> Option<Result<ConfigValue, TemplateError>>;
+    /// Appends the set's extensions in search order, skipping those already claimed.
+    fn claim(claimed: &mut Vec<&'static str>);
+    /// Every extension the set claims, each once, in search order.
+    fn extensions() -> Vec<&'static str>;
 }
 
 /// The empty set, terminating a `Cons` list.
@@ -219,7 +253,8 @@ pub struct Nil;
 pub struct Cons<H, Tl>(PhantomData<fn() -> (H, Tl)>);
 
 impl FormatSet for Nil { /* LEN = 0 */ }
-impl<H: Format, Tl: FormatSet> FormatSet for Cons<H, Tl> { /* LEN = 1 + Tl::LEN */ }
+impl<H: Format, Tl: FormatSet> FormatSet for Cons<H, Tl> { /* LEN = 1 + Tl::LEN; H, then Tl */ }
+impl<F: Format> FormatSet for F { /* a set of one: Cons<F, Nil> */ }
 // tuple sets `(A,)` through `(A, B, C, D, E, F)`, as in fast-http-format
 
 #[cfg(feature = "toml")] pub struct Toml;   // module format::toml; ID "toml", EXTENSIONS ["toml"]
@@ -229,23 +264,11 @@ impl<H: Format, Tl: FormatSet> FormatSet for Cons<H, Tl> { /* LEN = 1 + Tl::LEN 
 type Set0 = Nil;
 impl_set!(Set1 = ("yaml", format::yaml::Yaml); prev = Set0);
 impl_set!(Set2 = ("toml", format::toml::Toml); prev = Set1);
-/// Every built-in format whose feature is enabled: toml, then yaml (today's `Dynamic` order).
+/// Every built-in format whose feature is enabled: toml, then yaml (the old `Dynamic` order).
 pub type Enabled = Set2;
 
-/// A format set converted to a value: what plans and sources use at runtime.
-#[derive(Clone, Debug)]
-pub struct Formats { /* Arc<[AnyFormat]> */ }
-
-impl Formats {
-    /// The formats of `S`, in order. A later entry with an id already present is dropped.
-    pub fn of<S: FormatSet>() -> Self;
-    /// `Formats::of::<Enabled>()`.
-    pub fn enabled() -> Self;
-    /// The first format that claims `extension`.
-    pub fn for_extension(&self, extension: &str) -> Option<AnyFormat>;
-    /// `(extension, format)` pairs in search order, each extension once (its first claimant).
-    pub fn extensions(&self) -> impl Iterator<Item = (&'static str, AnyFormat)> + '_;
-}
+pub struct ConfigManager<S = Enabled> { /* … */ }
+pub struct Reloader<S = Enabled> { /* … */ }
 
 /// Write support, reserved: a later PR adds it as a separate trait so formats without a
 /// renderer have no method that only fails.
@@ -255,7 +278,7 @@ pub trait Render: Format {
 ```
 
 - **Order and duplicates (my call).** The head of a set comes first, and an earlier entry wins an
-  extension or an id that a later entry also claims.
+  extension that a later entry also claims.
   - `Cons<MyToml, Enabled>` therefore replaces the built-in TOML parser for `.toml` files.
   - This takes the place of the previous draft's `Formats::with`.
   - It matches fast-http, where earlier entries win `Accept` ties.
@@ -282,10 +305,10 @@ pub trait Render: Format {
     `Enabled`, or is generic over `S: FormatSet`, compiles unchanged.
   - `Cons<MyFormat, Enabled>` compiles under every combination of features. With none, `Enabled`
     is `Nil`, and the set is `Cons<MyFormat, Nil>`. Even `Cons<Toml, Enabled>` with `toml` on
-    compiles: duplicates are dropped at conversion, not rejected by the type system.
+    compiles: the search skips an extension already claimed, so the type system need not reject
+    the duplicate.
   - An integration test (`tests/format_set.rs`) defines `type Mine = Cons<TestFormat, Enabled>`
-    and loads through it. `just features` builds it with no features, with each feature alone,
-    and with all features.
+    and loads through it. It runs with no features, the default features and all features.
   - The one thing that grows with a feature is what a search through `Enabled` finds. With `yaml`
     on, it also finds `.yaml` files, which is the feature's purpose and today's `Dynamic`
     behaviour. Code that wants a fixed search names its set, such as `(Toml,)`.
@@ -1064,10 +1087,10 @@ upwell names. The changes:
 
 The `watch` and `tokio` features come from #7 (#32).
 
-`just features` builds no features, then each feature alone. #11 also asks for the powerset of
-the small features. That matters here, because `Enabled` changes with `toml` and `yaml`, so PR 1
-adds the powerset of `toml`, `yaml` and `profiles` (8 builds) to the recipe. `cargo-hack` is the
-tool #11 names; a shell loop does the same without a new tool.
+`just features` builds no features, then each non-format feature alone. The format features
+run only with none and with all of them (`just test`, `just lint`), the owner's decision on #38:
+a combination that fails is expected to come in as an issue. PR 1 first added the powerset of the
+format features; that was trimmed once the formats grew to six.
 
 `FilePattern`, `Files`, the format-set machinery and the error variants are not gated. They are
 the primitives every application uses, and none of them has a dependency.
@@ -1268,7 +1291,7 @@ New tests come with the PRs that add the behaviour:
 - **#9.** No origin, hint, selection error or log carries a value. Profile names are logged only
   at `debug`, as today.
 - **#11.** No companion crate is needed: formats and profiles are features (owner, Q2 and Q3).
-  The feature powerset is covered under [Features](#features).
+  The feature matrix is covered under [Features](#features).
   The `AGENTS.md` line "Heavy dependencies go to companion crates" and its examples
   (`aquifer-toml`, `aquifer-yaml`, `aquifer-profiles`) are updated in PR 1 to say that formats
   and profiles are features.
@@ -1309,7 +1332,7 @@ lines.
      `impl_set!`, `Enabled` and `Formats`.
    - `format::toml` and `format::yaml` become the feature-gated homes of `Toml` and `Yaml`.
    - `format()` and the `FormatId` enum go.
-   - Also updates `AGENTS.md`, `tests/format_set.rs` and the `just features` powerset.
+   - Also updates `AGENTS.md` and `tests/format_set.rs`.
    - *Compiles because:* `ConfigManager<F>` keeps its parameter, temporarily bound by
      `FormatSet`. `Toml` and `Yaml` get concrete `FormatSet` impls, and `Dynamic` becomes an
      alias of `Enabled`, so `ConfigManager::<Toml>` and `ConfigManager::<Dynamic>` still compile.

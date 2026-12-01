@@ -1,11 +1,39 @@
-//! Source-format parsers that normalize into the shared [`ConfigValue`](crate::ConfigValue)
-//! tree, each behind its own cargo feature. Placeholder parsing happens here, per
-//! string leaf, so everything downstream is format-agnostic.
+//! Config text formats and the static sets they compose into.
+//!
+//! A [`Format`] is a stateless type that parses source text into the shared
+//! [`ConfigValue`] tree, parsing `${…}` placeholders in every string leaf so everything
+//! downstream is format-agnostic. Formats compose into a [`FormatSet`], a type-level list such
+//! as `Cons<MyFormat, Enabled>`, and a lookup by extension recurses through that list's types:
+//! the format is a static choice, with no runtime list of formats.
 
+mod id;
+mod set;
 #[cfg(feature = "toml")]
 pub mod toml;
 #[cfg(feature = "yaml")]
 pub mod yaml;
+
+#[cfg(feature = "toml")]
+pub use self::toml::Toml;
+#[cfg(feature = "yaml")]
+pub use self::yaml::Yaml;
+pub use id::FormatId;
+pub use set::{Cons, Enabled, FormatSet, Nil};
+
+use crate::{ConfigValue, TemplateError};
+
+/// A config text format, implemented by a stateless type (usually a unit struct). Every format
+/// is also a [`FormatSet`] of one.
+pub trait Format: 'static {
+    /// The format's identifier.
+    const ID: FormatId;
+
+    /// The file extensions this format claims by default, without the dot.
+    const EXTENSIONS: &'static [&'static str];
+
+    /// Parses source text into the normalized tree, parsing `${…}` in every string leaf.
+    fn parse(text: &str) -> Result<ConfigValue, TemplateError>;
+}
 
 #[cfg(test)]
 mod tests;
