@@ -77,6 +77,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   itself, so with the default features `ConfigManager` and `ConfigManager<Toml>` are the same
   type; with two or more, it is a `Cons` list ending in the last one. To pick a specific
   format, name it, as in `ConfigManager<Toml>` (#2).
+- The `aquifer::sources` module (#3). Formats stay types throughout: every plan is a
+  `Plan<S: FormatSet = Enabled>` run with the manager's set, and a file's format is picked
+  through that set statically.
+  - Sources: the `Source` trait (also for `Arc<T>`), `File<S = Enabled>` (`File::new(path,
+    Toml)` parses with one format whatever the extension, `File::<S>::by_extension(path)` with
+    the format of `S` claiming it, `optional`), `Memory<S = Enabled>` (`Memory::new(Toml,
+    text)`, `labelled`, and `Memory::tree(value)`, a `Memory<Nil>`), `Origin` (`File`,
+    `Memory`, `Custom`) and `Presence`.
+  - Plans: the `Plan<S>` trait with `Round<'_, S>` (`index`, `phase`, `merged`, `previous`,
+    `resolve`, `get`), `Requests` (`push`, `probe`, `layer`, `layer_without`), `Read`,
+    `Probe`, `Phase` and `Flow`; `Nothing` and `Single`, plans under every set.
+  - `Files<N = Inherit>`: every `<dir>/<base>.<ext>` the run's set claims (`new`), a file a
+    `FilePattern` names beside a base (`named`), or one required file (`exact`).
+    `formats::<T>()` narrows a search to the set `T` as a type (`Files<T>`), whatever set
+    the manager reads with, and `format(Toml)` parses with one format (`Files<Toml>`).
+    `FilePattern` maps a name to a file stem with `{base}` and `{name}`; `PatternError` and
+    `InvalidName` report bad templates and names.
+  - `ConfigError::{MissingSource, Source, RoundLimit, UnknownProbe}`.
 
 ### Changed
 
@@ -104,6 +122,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Yaml::parse(text)`. `Reloader` and `StagedReload` keep the manager's set as a type
   parameter (`Reloader<S = Enabled>`), so a reload re-reads with the set the manager was
   loaded with; `Reloader::new` takes a `ConfigManager<S>` and returns a `Reloader<S>` (#2).
+- **Breaking:** a required config source that is absent, such as a missing `load_file` base,
+  fails with the new `ConfigError::MissingSource { origin }` instead of `ConfigError::Io` with
+  `NotFound`. `ConfigError::Parse` reports an `origin: Origin` instead of a `path`; an
+  in-memory document still reports `<in-memory>`. To migrate, match `MissingSource` where
+  you matched a not-found `Io`, and read `origin.path()` where you read `path` (#3).
 - A profile name must match `[A-Za-z0-9_-][A-Za-z0-9_.-]*`. A name that does not (one with a
   `/`, a space, a leading `.`, or an empty one) is skipped with a warning naming its position
   instead of being joined into a file path, so a profile can no longer read a file outside its

@@ -3,12 +3,11 @@
 //! found. A profile file created after load is read and an optional file deleted since is
 //! skipped, exactly as a fresh load would, while the profile selection stays as loaded.
 
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use super::ConfigError;
 use crate::format::FormatSet;
-use crate::sources::engine::{self, Run, RunError};
+use crate::sources::engine::{self, Run};
 use crate::sources::{Flow, Memory, Nothing, Phase, Plan, ProfilePlan, Requests, Round, Single};
 use crate::{ConfigValue, ResolverChain};
 
@@ -63,7 +62,7 @@ pub(super) fn read<S: FormatSet, P: Plan<S>>(
         root,
         origins,
         plan,
-    } = engine::run::<S, P>(plan, phase, resolvers).map_err(legacy_error)?;
+    } = engine::run::<S, P>(plan, phase, resolvers)?;
     let sources = origins
         .iter()
         .filter_map(|origin| origin.path())
@@ -71,29 +70,6 @@ pub(super) fn read<S: FormatSet, P: Plan<S>>(
         .collect();
 
     Ok((Discovered { root, sources }, plan))
-}
-
-/// Maps a run failure onto today's public errors: an absent required file fails as the read
-/// of a missing file did.
-fn legacy_error(error: RunError) -> ConfigError {
-    match error {
-        RunError::Config(error) => error,
-
-        RunError::Missing(origin) => ConfigError::Io {
-            path: origin
-                .path()
-                .map_or_else(|| PathBuf::from(origin.to_string()), Path::to_path_buf),
-            source: ErrorKind::NotFound.into(),
-        },
-
-        RunError::RoundLimit { limit } => {
-            unreachable!(
-                "the legacy plans finish within two rounds, far below the limit of {limit}"
-            )
-        }
-
-        RunError::UnknownProbe => unreachable!("the legacy plans layer only their own pushes"),
-    }
 }
 
 #[cfg(test)]

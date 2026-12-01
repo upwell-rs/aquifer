@@ -5,7 +5,7 @@ use tempfile::TempDir;
 
 use super::{ProfilePlan, Select, Selector};
 use crate::managed::ConfigError;
-use crate::sources::engine::{Run, RunError, run};
+use crate::sources::engine::{Run, run};
 use crate::sources::tests::{Lines, table, write};
 use crate::sources::{FilePattern, Files, Phase};
 use crate::{ProviderError, Resolver, ResolverChain};
@@ -38,7 +38,7 @@ fn execute(
     plan: ProfilePlan,
     phase: Phase,
     resolvers: &ResolverChain,
-) -> Result<Run<ProfilePlan>, RunError> {
+) -> Result<Run<ProfilePlan>, ConfigError> {
     run::<Lines, _>(plan, phase, resolvers)
 }
 
@@ -101,7 +101,7 @@ fn an_env_failure_is_a_provider_error() {
         .expect("the lookup fails");
 
     assert!(
-        matches!(&error, RunError::Config(ConfigError::Provider { key, .. }) if key == "P"),
+        matches!(&error, ConfigError::Provider { key, .. } if key == "P"),
         "{error:?}"
     );
 }

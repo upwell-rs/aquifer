@@ -2,10 +2,10 @@ use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
 
-use super::Files;
+use super::{Files, Narrowing};
 use crate::format::{Format, FormatId};
 use crate::managed::ConfigError;
-use crate::sources::engine::{Run, RunError, run};
+use crate::sources::engine::{Run, run};
 use crate::sources::tests::{Lines, table, write};
 use crate::sources::{FilePattern, Phase};
 use crate::{ConfigValue, ResolverChain, TemplateError};
@@ -29,11 +29,11 @@ fn dashed() -> FilePattern {
     FilePattern::new("{base}-{name}").expect("the template is valid")
 }
 
-fn load(files: Files) -> Result<Run<Files>, RunError> {
+fn load<N: Narrowing>(files: Files<N>) -> Result<Run<Files<N>>, ConfigError> {
     run::<Both, _>(files, Phase::Load, &ResolverChain::empty())
 }
 
-fn merged(files: Files) -> (ConfigValue, Vec<PathBuf>) {
+fn merged<N: Narrowing>(files: Files<N>) -> (ConfigValue, Vec<PathBuf>) {
     let run = load(files).expect("the run succeeds");
     let paths = run
         .origins
@@ -105,7 +105,10 @@ fn exact_is_required_and_picks_its_format() {
 
     assert_eq!(root, table(&[("a", "1")]));
     assert_eq!(paths, [path]);
-    assert!(matches!(missing, RunError::Missing(_)), "{missing:?}");
+    assert!(
+        matches!(missing, ConfigError::MissingSource { .. }),
+        "{missing:?}"
+    );
 }
 
 #[test]
@@ -122,7 +125,7 @@ fn exact_without_a_claiming_format_is_unsupported() {
             .expect("no format claims the file");
 
         assert!(
-            matches!(&error, RunError::Config(ConfigError::UnsupportedFormat { path: reported }) if *reported == path),
+            matches!(&error, ConfigError::UnsupportedFormat { path: reported } if *reported == path),
             "{error:?}"
         );
     }
@@ -187,4 +190,68 @@ fn files_is_a_one_round_plan() {
 
     assert_eq!(second.root, table(&[("a", "1")]));
     assert_eq!(second.origins.len(), 1);
+}
+
+#[test]
+fn formats_narrow_the_search_and_its_profiles() {
+    let dir = TempDir::new().expect("create a temp dir");
+    write(dir.path(), "application.lines", "a = lines\n");
+    let other = write(dir.path(), "application.other", "a = other\n");
+    write(dir.path(), "application-dev.lines", "a = dev lines\n");
+    let other_dev = write(dir.path(), "application-dev.other", "a = dev other\n");
+
+    let root: Files<Other> = Files::new(dir.path(), "application").formats::<Other>();
+    let profile = root.profile(&dashed(), "dev").expect("a valid name");
+
+    let (value, paths) = merged(root);
+    let (_, profile_paths) = merged(profile);
+
+    assert_eq!(value, table(&[("a", "other")]));
+    assert_eq!(paths, [other], "only the narrowed extension is a candidate");
+    assert_eq!(profile_paths, [other_dev], "a profile keeps the narrowing");
+}
+
+#[test]
+fn formats_reach_past_the_runs_set() {
+    let dir = TempDir::new().expect("create a temp dir");
+    let lines = write(dir.path(), "application.lines", "a = lines\n");
+
+    let run = run::<Other, _>(
+        Files::new(dir.path(), "application").formats::<Lines>(),
+        Phase::Load,
+        &ResolverChain::empty(),
+    )
+    .expect("the run succeeds");
+
+    assert_eq!(run.root, table(&[("a", "lines")]));
+    assert_eq!(run.origins[0].path(), Some(lines.as_path()));
+}
+
+#[test]
+fn format_overrides_an_exact_files_extension_and_its_profiles() {
+    let dir = TempDir::new().expect("create a temp dir");
+    let root = write(dir.path(), "app.conf", "a = root\n");
+    let sibling = write(dir.path(), "app-dev.conf", "a = dev\n");
+
+    let exact = Files::exact(&root).format(Lines);
+    let profile = exact.profile(&dashed(), "dev").expect("a valid name");
+
+    let (value, paths) = merged(exact);
+    let (profile_value, profile_paths) = merged(profile);
+    let unformatted = load(Files::exact(&root))
+        .err()
+        .expect("no format claims .conf");
+
+    assert_eq!(value, table(&[("a", "root")]));
+    assert_eq!(paths, [root]);
+    assert_eq!(profile_value, table(&[("a", "dev")]));
+    assert_eq!(
+        profile_paths,
+        [sibling],
+        "a profile is parsed in the root's format"
+    );
+    assert!(
+        matches!(unformatted, ConfigError::UnsupportedFormat { .. }),
+        "{unformatted:?}"
+    );
 }

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use super::origin::{Origin, Presence};
-use crate::format::FormatSet;
+use crate::format::{Enabled, Format, FormatSet, Nil};
 use crate::managed::ConfigError;
 use crate::{ConfigValue, TemplateError};
 
@@ -17,7 +17,10 @@ use crate::{ConfigValue, TemplateError};
 const IN_MEMORY: &str = "<in-memory>";
 
 /// One readable piece of configuration that carries its own parser.
-pub(crate) trait Source: Send + Sync + 'static {
+///
+/// Implement it for a source aquifer does not ship, such as a remote store. A failure that is
+/// not a parse error is [`ConfigError::Source`], whose cause must not carry a value it read.
+pub trait Source: Send + Sync + 'static {
     /// Where it comes from.
     fn origin(&self) -> &Origin;
 
@@ -25,42 +28,89 @@ pub(crate) trait Source: Send + Sync + 'static {
     /// the engine then applies [`presence`](Self::presence). Any other failure is an error.
     fn read(&self) -> Result<Option<ConfigValue>, ConfigError>;
 
-    /// Whether absence fails the load.
+    /// Whether absence fails the load. Defaults to [`Presence::Required`].
     fn presence(&self) -> Presence {
         Presence::Required
     }
 }
 
-/// A file whose format the set `S` picks by its extension, statically.
-pub(crate) struct File<S> {
+/// A shared source, so sources chosen at runtime can sit in one list.
+impl<T: Source + ?Sized> Source for Arc<T> {
+    fn origin(&self) -> &Origin {
+        (**self).origin()
+    }
+
+    fn read(&self) -> Result<Option<ConfigValue>, ConfigError> {
+        (**self).read()
+    }
+
+    fn presence(&self) -> Presence {
+        (**self).presence()
+    }
+}
+
+/// How a source picks its parser from its format set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Pick {
+    /// The format that claims the file's extension.
+    Extension,
+    /// The set's first format, whatever the extension.
+    First,
+}
+
+/// A file parsed by a format of the set `S`, picked statically.
+///
+/// [`File::new(path, Toml)`](File::new) parses with one named format whatever the extension.
+/// [`File::<S>::by_extension(path)`](File::by_extension) parses with the format of `S` that
+/// claims the extension, so `File::<Enabled>::by_extension("app.yaml")` is read as YAML.
+pub struct File<S = Enabled> {
     origin: Origin,
     presence: Presence,
+    pick: Pick,
     formats: PhantomData<fn() -> S>,
+}
+
+impl<F: Format> File<F> {
+    /// A required file parsed with `format`, whatever its extension.
+    pub fn new(path: impl Into<PathBuf>, _format: F) -> Self {
+        Self::first(path)
+    }
 }
 
 impl<S: FormatSet> File<S> {
     /// A required file whose format `S` picks by extension. Fails with
     /// [`ConfigError::UnsupportedFormat`] when the path has no extension or no format of `S`
     /// claims it.
-    pub(crate) fn by_extension(path: impl Into<PathBuf>) -> Result<Self, ConfigError> {
+    pub fn by_extension(path: impl Into<PathBuf>) -> Result<Self, ConfigError> {
         let path = path.into();
 
         if !extension(&path).is_some_and(S::claims) {
             return Err(ConfigError::UnsupportedFormat { path });
         }
 
-        Ok(Self {
-            origin: Origin::File(path),
-            presence: Presence::Required,
-            formats: PhantomData,
-        })
+        Ok(Self::picked(path, Pick::Extension))
+    }
+
+    /// A required file parsed with the first format of `S`, whatever its extension.
+    pub(crate) fn first(path: impl Into<PathBuf>) -> Self {
+        Self::picked(path.into(), Pick::First)
     }
 
     /// This file, skipped when absent.
-    pub(crate) fn optional(self) -> Self {
+    #[must_use]
+    pub fn optional(self) -> Self {
         Self {
             presence: Presence::Optional,
             ..self
+        }
+    }
+
+    fn picked(path: PathBuf, pick: Pick) -> Self {
+        Self {
+            origin: Origin::File(path),
+            presence: Presence::Required,
+            pick,
+            formats: PhantomData,
         }
     }
 
@@ -74,6 +124,7 @@ impl<S> Clone for File<S> {
         Self {
             origin: self.origin.clone(),
             presence: self.presence,
+            pick: self.pick,
             formats: PhantomData,
         }
     }
@@ -84,6 +135,7 @@ impl<S> fmt::Debug for File<S> {
         f.debug_struct("File")
             .field("origin", &self.origin)
             .field("presence", &self.presence)
+            .field("pick", &self.pick)
             .finish()
     }
 }
@@ -107,9 +159,14 @@ impl<S: FormatSet> Source for File<S> {
                 });
             }
         };
-        let parsed = extension(path).and_then(|extension| S::parse_by_extension(extension, &text));
+        let parsed = match self.pick {
+            Pick::Extension => {
+                extension(path).and_then(|extension| S::parse_by_extension(extension, &text))
+            }
+            Pick::First => S::parse_first(&text),
+        };
 
-        parsed_at(parsed, path).map(Some)
+        parsed_at(parsed, &self.origin).map(Some)
     }
 
     fn presence(&self) -> Presence {
@@ -117,20 +174,57 @@ impl<S: FormatSet> Source for File<S> {
     }
 }
 
-/// An in-memory document, parsed with the first format of the set `S` at each read, so a
-/// reload keeps it.
-pub(crate) struct Memory<S> {
+/// An in-memory document parsed with the first format of the set `S` at each read, so a reload
+/// keeps it; or a tree built in code, as a `Memory<Nil>`.
+pub struct Memory<S = Enabled> {
     origin: Origin,
-    text: Arc<str>,
+    content: Content,
     formats: PhantomData<fn() -> S>,
+}
+
+/// What an in-memory source holds.
+#[derive(Clone, Debug)]
+enum Content {
+    /// Text, parsed at each read.
+    Text(Arc<str>),
+    /// A tree, copied at each read.
+    Tree(Arc<ConfigValue>),
+}
+
+impl<F: Format> Memory<F> {
+    /// The document `text`, parsed with `format` and labelled `<in-memory>`.
+    pub fn new(_format: F, text: impl Into<Arc<str>>) -> Self {
+        Self::first(text)
+    }
+}
+
+impl Memory<Nil> {
+    /// An already built tree, for embedded defaults and tests. It parses nothing, so its set is
+    /// [`Nil`].
+    pub fn tree(value: ConfigValue) -> Self {
+        Self::of(Content::Tree(Arc::new(value)))
+    }
 }
 
 impl<S: FormatSet> Memory<S> {
     /// The document `text`, parsed with the first format of `S` and labelled `<in-memory>`.
     pub(crate) fn first(text: impl Into<Arc<str>>) -> Self {
+        Self::of(Content::Text(text.into()))
+    }
+
+    /// This document under `label` instead of `<in-memory>`, in errors, logs and sources.
+    #[must_use]
+    pub fn labelled(self, label: impl Into<Cow<'static, str>>) -> Self {
+        Self {
+            origin: Origin::Memory(label.into()),
+            ..self
+        }
+    }
+
+    fn of(content: Content) -> Self {
         Self {
             origin: Origin::Memory(Cow::Borrowed(IN_MEMORY)),
-            text: text.into(),
+            content,
             formats: PhantomData,
         }
     }
@@ -140,7 +234,7 @@ impl<S> Clone for Memory<S> {
     fn clone(&self) -> Self {
         Self {
             origin: self.origin.clone(),
-            text: Arc::clone(&self.text),
+            content: self.content.clone(),
             formats: PhantomData,
         }
     }
@@ -159,11 +253,12 @@ impl<S: FormatSet> Source for Memory<S> {
         &self.origin
     }
 
-    /// Fails with [`ConfigError::UnsupportedFormat`] when `S` is empty.
+    /// Text in a `Memory` of an empty set fails with [`ConfigError::UnsupportedFormat`].
     fn read(&self) -> Result<Option<ConfigValue>, ConfigError> {
-        let label = self.origin.to_string();
-
-        parsed_at(S::parse_first(&self.text), Path::new(&label)).map(Some)
+        match &self.content {
+            Content::Text(text) => parsed_at(S::parse_first(text), &self.origin).map(Some),
+            Content::Tree(tree) => Ok(Some(ConfigValue::clone(tree))),
+        }
     }
 }
 
@@ -172,20 +267,22 @@ fn extension(path: &Path) -> Option<&str> {
     path.extension().and_then(|extension| extension.to_str())
 }
 
-/// What a set parsed at `path`: a parse failure is [`ConfigError::Parse`], and no format to
-/// parse with is [`ConfigError::UnsupportedFormat`].
+/// What a set parsed for the source at `origin`: a parse failure is [`ConfigError::Parse`],
+/// and no format to parse with is [`ConfigError::UnsupportedFormat`].
 fn parsed_at(
     parsed: Option<Result<ConfigValue, TemplateError>>,
-    path: &Path,
+    origin: &Origin,
 ) -> Result<ConfigValue, ConfigError> {
     match parsed {
         Some(Ok(value)) => Ok(value),
         Some(Err(source)) => Err(ConfigError::Parse {
-            path: path.to_path_buf(),
+            origin: origin.clone(),
             source,
         }),
         None => Err(ConfigError::UnsupportedFormat {
-            path: path.to_path_buf(),
+            path: origin
+                .path()
+                .map_or_else(|| PathBuf::from(origin.to_string()), Path::to_path_buf),
         }),
     }
 }

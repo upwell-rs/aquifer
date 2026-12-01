@@ -2,79 +2,143 @@
 //! or one exact file.
 
 use std::borrow::Cow;
+use std::fmt;
+use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 
 use super::origin::Presence;
 use super::pattern::{FilePattern, InvalidName};
 use super::plan::{Flow, Plan, Requests, Round};
-use super::source::File;
-use crate::format::FormatSet;
+use super::source::{File, Pick};
+use crate::format::{Format, FormatSet};
 use crate::managed::ConfigError;
 
-/// Config files found by name, as a one-round plan.
-#[derive(Clone, Debug)]
-pub(crate) struct Files {
+/// Config files found by name, or one exact file, as a one-round plan.
+///
+/// A search reads every `<dir>/<base>.<ext>` that exists, one per extension of its format set,
+/// in search order; each is optional, so a missing directory loads nothing. An exact file is
+/// required.
+///
+/// `N` says which set that is. By default ([`Inherit`]) it is the run's: the manager's set, so
+/// `ConfigManager<Toml>` searches `.toml` alone. [`formats::<T>()`](Self::formats) narrows a
+/// search to the set `T` as a type, `Files<T>`, whatever set the manager reads with.
+pub struct Files<N = Inherit> {
     kind: Kind,
+    pick: Pick,
+    narrowing: PhantomData<fn() -> N>,
 }
 
 #[derive(Clone, Debug)]
 enum Kind {
-    /// Every `<dir>/<base>.<ext>`, in the formats' extension order, each optional.
+    /// Every `<dir>/<base>.<ext>`, in the set's extension order, each optional.
     Search {
         dir: PathBuf,
         base: Cow<'static, str>,
     },
-    /// One file whose format its extension picks.
+    /// One file.
     Exact { path: PathBuf, presence: Presence },
 }
 
+/// The format set a [`Files`] searches with, given the run's set `S`.
+///
+/// Implemented by [`Inherit`], which is `S` itself, and by every [`FormatSet`], which is that
+/// set whatever `S` is. Sealed.
+pub trait Narrowing: sealed::Sealed + 'static {
+    /// The set to search with in a run that reads with `S`.
+    type Set<S: FormatSet>: FormatSet;
+}
+
+/// The run's own format set: what an unnarrowed [`Files`] searches with.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Inherit;
+
+impl Narrowing for Inherit {
+    type Set<S: FormatSet> = S;
+}
+
+impl<T: FormatSet> Narrowing for T {
+    type Set<S: FormatSet> = T;
+}
+
+mod sealed {
+    use super::Inherit;
+    use crate::format::FormatSet;
+
+    /// Keeps [`Narrowing`](super::Narrowing) to `Inherit` and the format sets.
+    pub trait Sealed {}
+
+    impl Sealed for Inherit {}
+
+    impl<T: FormatSet> Sealed for T {}
+}
+
 impl Files {
-    /// Every `<dir>/<base>.<ext>` the formats claim, each optional.
-    pub(crate) fn new(dir: impl Into<PathBuf>, base: impl Into<Cow<'static, str>>) -> Self {
-        Self {
-            kind: Kind::Search {
-                dir: dir.into(),
-                base: base.into(),
-            },
-        }
+    /// Every `<dir>/<base>.<ext>` the run's set claims, each optional.
+    pub fn new(dir: impl Into<PathBuf>, base: impl Into<Cow<'static, str>>) -> Self {
+        Self::of(Kind::Search {
+            dir: dir.into(),
+            base: base.into(),
+        })
     }
 
     /// The files `pattern` names for `name` beside `base` in `dir`, searched like
     /// [`new`](Self::new). A `/` in the pattern's stem is a subdirectory of `dir`.
-    pub(crate) fn named(
+    pub fn named(
         dir: impl Into<PathBuf>,
-        base: &str,
+        base: impl Into<Cow<'static, str>>,
         pattern: &FilePattern,
         name: &str,
     ) -> Result<Self, InvalidName> {
-        let stem = pattern.stem(base, name)?;
-        let file = stem
-            .file_name()
-            .and_then(|file| file.to_str())
-            .expect("a pattern stem ends in a UTF-8 file name")
-            .to_owned();
-        let dir = match stem.parent() {
-            Some(parent) => dir.into().join(parent),
-            None => dir.into(),
-        };
-
-        Ok(Self::new(dir, file))
+        Ok(Self::of(named_beside(
+            dir.into(),
+            &base.into(),
+            pattern,
+            name,
+        )?))
     }
 
-    /// One required file, parsed by the format its extension picks. A path without an
-    /// extension a format claims fails with [`ConfigError::UnsupportedFormat`].
-    pub(crate) fn exact(path: impl Into<PathBuf>) -> Self {
+    /// Exactly `path`, required. The format of the run's set that claims its extension parses
+    /// it, unless [`format`](Self::format) names one; an extension no format claims fails the
+    /// load with [`ConfigError::UnsupportedFormat`].
+    pub fn exact(path: impl Into<PathBuf>) -> Self {
+        Self::of(Kind::Exact {
+            path: path.into(),
+            presence: Presence::Required,
+        })
+    }
+
+    fn of(kind: Kind) -> Self {
         Self {
-            kind: Kind::Exact {
-                path: path.into(),
-                presence: Presence::Required,
-            },
+            kind,
+            pick: Pick::Extension,
+            narrowing: PhantomData,
+        }
+    }
+}
+
+impl<N: Narrowing> Files<N> {
+    /// Searches with the set `T` instead of the run's, such as `.formats::<(Toml, Json5)>()`.
+    pub fn formats<T: FormatSet>(self) -> Files<T> {
+        Files {
+            kind: self.kind,
+            pick: Pick::Extension,
+            narrowing: PhantomData,
         }
     }
 
-    /// The directory and base name profiles are named beside: a search's own, or an exact
+    /// Parses with `format` alone. An exact file is parsed with it whatever its extension; a
+    /// search tries only its extensions.
+    pub fn format<F: Format>(self, _format: F) -> Files<F> {
+        Files {
+            kind: self.kind,
+            pick: Pick::First,
+            narrowing: PhantomData,
+        }
+    }
+
+    /// The directory and base name a pattern resolves against: a search's own, or an exact
     /// file's parent and stem (empty when the stem is not UTF-8).
-    pub(crate) fn base(&self) -> (&Path, &str) {
+    pub fn base(&self) -> (&Path, &str) {
         match &self.kind {
             Kind::Search { dir, base } => (dir, base),
             Kind::Exact { path, .. } => (
@@ -86,13 +150,13 @@ impl Files {
         }
     }
 
-    /// The optional files of profile `name` beside this base. An exact base narrows them to
-    /// one file with its own extension, so a profile is parsed in the base's format.
+    /// The optional files of profile `name` beside this base, searched with this base's set.
+    /// An exact base narrows them to one file with its own extension, parsed as it is.
     pub(crate) fn profile(&self, pattern: &FilePattern, name: &str) -> Result<Self, InvalidName> {
         let (dir, base) = self.base();
 
         let Kind::Exact { path, .. } = &self.kind else {
-            return Self::named(dir, base, pattern, name);
+            return Ok(self.with(named_beside(dir.to_path_buf(), base, pattern, name)?));
         };
 
         let mut file = dir.join(pattern.stem(base, name)?).into_os_string();
@@ -102,24 +166,21 @@ impl Files {
             file.push(extension);
         }
 
-        Ok(Self {
-            kind: Kind::Exact {
-                path: file.into(),
-                presence: Presence::Optional,
-            },
-        })
+        Ok(self.with(Kind::Exact {
+            path: file.into(),
+            presence: Presence::Optional,
+        }))
     }
 
-    /// Requests these files into `requests`, each layered as it is read: a search tries every
-    /// extension of `S` in search order, and each file is parsed by the format of `S` that
-    /// claims its extension.
+    /// Requests these files into `requests`, each layered as it is read, for a run that reads
+    /// with `S`: a search tries every extension of the set in search order.
     pub(crate) fn request<S: FormatSet>(&self, requests: &mut Requests) -> Result<(), ConfigError> {
         match &self.kind {
             Kind::Search { dir, base } => {
-                for extension in S::extensions() {
+                for extension in N::Set::<S>::extensions() {
                     let path = dir.join(format!("{base}.{extension}"));
 
-                    requests.push(File::<S>::by_extension(path)?.optional());
+                    requests.push(self.file::<S>(path)?.optional());
                 }
             }
 
@@ -128,7 +189,7 @@ impl Files {
                     return Err(ConfigError::UnsupportedFormat { path: path.clone() });
                 }
 
-                let file = File::<S>::by_extension(path)?;
+                let file = self.file::<S>(path.clone())?;
 
                 requests.push(match presence {
                     Presence::Required => file,
@@ -139,9 +200,46 @@ impl Files {
 
         Ok(())
     }
+
+    /// The file at `path`, parsed the way this search picks.
+    fn file<S: FormatSet>(&self, path: PathBuf) -> Result<File<N::Set<S>>, ConfigError> {
+        match self.pick {
+            Pick::Extension => File::by_extension(path),
+            Pick::First => Ok(File::first(path)),
+        }
+    }
+
+    /// `kind` with this search's set and pick.
+    fn with(&self, kind: Kind) -> Self {
+        Self {
+            kind,
+            pick: self.pick,
+            narrowing: PhantomData,
+        }
+    }
 }
 
-impl<S: FormatSet> Plan<S> for Files {
+impl<N> Clone for Files<N> {
+    fn clone(&self) -> Self {
+        Self {
+            kind: self.kind.clone(),
+            pick: self.pick,
+            narrowing: PhantomData,
+        }
+    }
+}
+
+impl<N> fmt::Debug for Files<N> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Files")
+            .field("kind", &self.kind)
+            .field("pick", &self.pick)
+            .field("formats", &std::any::type_name::<N>())
+            .finish()
+    }
+}
+
+impl<S: FormatSet, N: Narrowing> Plan<S> for Files<N> {
     fn round(
         &mut self,
         _round: &Round<'_, S>,
@@ -151,6 +249,30 @@ impl<S: FormatSet> Plan<S> for Files {
 
         Ok(Flow::Done)
     }
+}
+
+/// The search `pattern` names for `name` beside `base` in `dir`.
+fn named_beside(
+    dir: PathBuf,
+    base: &str,
+    pattern: &FilePattern,
+    name: &str,
+) -> Result<Kind, InvalidName> {
+    let stem = pattern.stem(base, name)?;
+    let file = stem
+        .file_name()
+        .and_then(|file| file.to_str())
+        .expect("a pattern stem ends in a UTF-8 file name")
+        .to_owned();
+    let dir = match stem.parent() {
+        Some(parent) => dir.join(parent),
+        None => dir,
+    };
+
+    Ok(Kind::Search {
+        dir,
+        base: Cow::Owned(file),
+    })
 }
 
 #[cfg(test)]

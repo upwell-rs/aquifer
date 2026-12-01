@@ -276,7 +276,7 @@ fn owned(profiles: &[&str]) -> Vec<String> {
 
 fn failure(error: ConfigError) -> Failure {
     match error {
-        ConfigError::Io { .. } => Failure::Io,
+        ConfigError::Io { .. } | ConfigError::MissingSource { .. } => Failure::Io,
         ConfigError::Parse { .. } => Failure::Parse,
         ConfigError::UnsupportedFormat { .. } => Failure::UnsupportedFormat,
         _ => Failure::Other,

@@ -23,6 +23,7 @@ pub use overlay::{ConfigOverlay, ConfigOverlayError};
 pub(crate) use snapshot::{ConfigSnapshot, config_with_snapshot, snapshot_matches};
 
 use crate::DefaultSpec;
+use crate::sources::Origin;
 
 /// Runtime, object-safe access to a config type's [`DefaultSpec`].
 ///
@@ -55,16 +56,38 @@ pub enum ConfigError {
         source: std::io::Error,
     },
 
-    #[error("failed to parse config file '{}': {source}", .path.display())]
+    /// A source's text is not valid in its format. An in-memory document reports its label.
+    #[error("failed to parse config source '{origin}': {source}")]
     Parse {
-        path: PathBuf,
+        origin: Origin,
         #[source]
         source: crate::TemplateError,
     },
 
-    /// The selected source file has no parser in the active format.
+    /// An exact file whose extension no format claims.
     #[error("unsupported config file format for '{}'", .path.display())]
     UnsupportedFormat { path: PathBuf },
+
+    /// A required source is absent, such as an exact file that does not exist.
+    #[error("required config source '{origin}' is absent")]
+    MissingSource { origin: Origin },
+
+    /// A custom source failed to read. Like a [`ProviderError`](crate::ProviderError) cause,
+    /// `source` must not carry a value it read.
+    #[error("failed to read config source '{origin}': {source}")]
+    Source {
+        origin: Origin,
+        #[source]
+        source: Box<dyn std::error::Error + Send + Sync + 'static>,
+    },
+
+    /// A plan still wanted another round after `limit` rounds.
+    #[error("config plan did not finish within {limit} rounds")]
+    RoundLimit { limit: usize },
+
+    /// A plan layered a probe from another run.
+    #[error("config plan layered a probe it did not read in this run")]
+    UnknownProbe,
 
     #[error("no configuration found at path '{path}'")]
     MissingPath { path: String },
@@ -76,7 +99,7 @@ pub enum ConfigError {
         source: crate::TemplateError,
     },
 
-    /// A resolver failed while answering a key read at load, such as `UPWELL_PROFILES`.
+    /// A resolver failed while answering a load-time key, such as a profile selector.
     /// The key names the lookup, never a resolved value.
     #[error("resolver failed for '{key}': {source}")]
     Provider {

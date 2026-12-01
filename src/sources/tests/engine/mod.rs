@@ -2,6 +2,7 @@
 //! fixtures below are a scripted plan and sources that count their reads.
 
 mod probes;
+mod reads;
 mod rounds;
 
 use std::borrow::Cow;
@@ -12,7 +13,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use super::table;
 use crate::format::Nil;
 use crate::managed::ConfigError;
-use crate::sources::engine::{Run, RunError, run};
+use crate::sources::engine::{Run, run};
 use crate::sources::origin::{Origin, Presence};
 use crate::sources::source::Source;
 use crate::sources::{Flow, Phase, Plan, Requests, Round};
@@ -114,7 +115,7 @@ impl Resolver for Failing {
     }
 }
 
-pub(super) fn load<P: Plan<Nil>>(plan: P) -> Result<Run<P>, RunError> {
+pub(super) fn load<P: Plan<Nil>>(plan: P) -> Result<Run<P>, ConfigError> {
     run::<Nil, P>(plan, Phase::Load, &ResolverChain::empty())
 }
 
