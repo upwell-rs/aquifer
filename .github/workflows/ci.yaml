@@ -1,9 +1,7 @@
 name: CI
 
+# DIAG(#54): the throwaway diagnostic PR runs only diag-54.yaml.
 on:
-  pull_request:
-  push:
-    branches: [master, "release/**"]
   workflow_dispatch:
 
 concurrency:
