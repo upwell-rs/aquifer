@@ -106,6 +106,14 @@ impl ConfigStr {
         Ok(Self { segments, kind })
     }
 
+    /// The source text this string parses from: each placeholder as `${key}` or
+    /// `${key:default}`, never resolved, and a literal `$` escaped as `$$` where it would
+    /// otherwise start a placeholder. For a string read from source text, [`ConfigStr::parse`]
+    /// reads it back into an equal string.
+    pub fn to_source(&self) -> String {
+        parse::render_template(&self.segments)
+    }
+
     /// `true` when the entire leaf is a single `${...}`, so the target type may be
     /// deferred to whatever `deserialize_*` method serde calls.
     pub fn is_full_placeholder(&self) -> bool {

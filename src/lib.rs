@@ -22,7 +22,8 @@
 //! features aquifer depends on no runtime.
 //!
 //! The parser's substitution failure type is [`TemplateError`]; loading and reading report
-//! [`ConfigError`]; reloads report [`ReloadError`].
+//! [`ConfigError`]; reloads report [`ReloadError`]; writing a tree back to text with a
+//! [`Render`] format reports [`RenderError`].
 //!
 //! # Config types
 //!
@@ -102,7 +103,10 @@ pub use format::SonicJson;
 pub use format::Toml;
 #[cfg(feature = "yaml")]
 pub use format::Yaml;
-pub use format::{Cons, Enabled, Format, FormatId, FormatSet, Nil};
+pub use format::{
+    Cons, Enabled, Format, FormatId, FormatSet, Nil, Render, RenderError, RenderErrorKind,
+    RenderSet,
+};
 pub use managed::{
     ConfigBinding, ConfigDefaults, ConfigError, ConfigManager, ConfigManagerBuilder, ConfigOverlay,
     ConfigOverlayError, ConfigPath, ConfigProperties, DirectoriesResolver, IncludeError,

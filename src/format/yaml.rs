@@ -2,7 +2,9 @@
 
 use serde_yaml_ng::Value as YamlValue;
 
-use super::{Format, FormatId};
+use super::render::limits::{Ints, Limits};
+use super::render::node::render_with;
+use super::{Format, FormatId, Render, RenderError};
 use crate::error::{TemplateError, TemplateErrorKind};
 use crate::value::{ConfigStr, ConfigValue};
 
@@ -84,5 +86,20 @@ fn stringify_key(key: YamlValue) -> String {
         YamlValue::Bool(b) => b.to_string(),
         YamlValue::Number(n) => n.to_string(),
         other => format!("{other:?}"),
+    }
+}
+
+/// YAML reads integers as `i64` or `u64`, and writes null, `.inf` and `.nan`.
+const LIMITS: Limits = Limits {
+    null: true,
+    ints: Ints::I64OrU64,
+    non_finite: true,
+    integral_floats: true,
+    root_table: false,
+};
+
+impl Render for Yaml {
+    fn render(value: &ConfigValue) -> Result<String, RenderError> {
+        render_with(Self::ID, &LIMITS, value, serde_yaml_ng::to_string)
     }
 }

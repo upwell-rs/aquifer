@@ -1,0 +1,26 @@
+//! Writing a tree back to text: the errors, the static render sets and the helpers the
+//! built-in formats share.
+
+mod error;
+#[cfg(any(
+    feature = "toml",
+    feature = "yaml",
+    feature = "json",
+    feature = "json5",
+    feature = "ron",
+    feature = "sonic-rs"
+))]
+pub(super) mod limits;
+#[cfg(any(
+    feature = "toml",
+    feature = "yaml",
+    feature = "json",
+    feature = "json5",
+    feature = "ron",
+    feature = "sonic-rs"
+))]
+pub(super) mod node;
+mod set;
+
+pub use error::{RenderError, RenderErrorKind};
+pub use set::RenderSet;

@@ -1,0 +1,181 @@
+//! What a built-in format can write, checked over the whole tree before its serializer runs, so
+//! an unrepresentable node is reported with its path instead of being changed (`serde_json`
+//! writes NaN as `null`) or rejected without one.
+
+use super::{RenderError, RenderErrorKind};
+use crate::ConfigValue;
+use crate::format::FormatId;
+
+/// The values a format can write and read back unchanged.
+pub(in crate::format) struct Limits {
+    /// Whether the format has a null.
+    pub(in crate::format) null: bool,
+    /// The integers the format reads back as integers.
+    pub(in crate::format) ints: Ints,
+    /// Whether the format writes infinite and NaN floats.
+    pub(in crate::format) non_finite: bool,
+    /// Whether the writer keeps a float with no fraction, such as `1.0`, a float. The `json5`
+    /// writer prints it as `1`, which reads back as an integer.
+    pub(in crate::format) integral_floats: bool,
+    /// Whether the document root must be a table.
+    pub(in crate::format) root_table: bool,
+}
+
+/// The reason for a float with no fraction, under a writer that prints it as an integer.
+pub(in crate::format) const INTEGRAL_FLOAT: RenderErrorKind = RenderErrorKind::Unsupported(
+    "the format's writer turns a float with no fraction into an integer",
+);
+
+/// An integer range a format reads back as integers.
+#[derive(Clone, Copy)]
+#[cfg_attr(
+    not(all(
+        feature = "toml",
+        any(
+            feature = "yaml",
+            feature = "json",
+            feature = "json5",
+            feature = "ron",
+            feature = "sonic-rs"
+        )
+    )),
+    allow(
+        dead_code,
+        reason = "each range is used only when a format with it is on"
+    )
+)]
+pub(in crate::format) enum Ints {
+    /// `i64` only, as TOML.
+    I64,
+    /// `i64` and `u64`, as the JSON and YAML parsers.
+    I64OrU64,
+}
+
+impl Ints {
+    fn contains(self, int: i128) -> bool {
+        let fits_i64 = i64::try_from(int).is_ok();
+
+        match self {
+            Self::I64 => fits_i64,
+            Self::I64OrU64 => fits_i64 || u64::try_from(int).is_ok(),
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::I64 => "i64",
+            Self::I64OrU64 => "i64 or u64",
+        }
+    }
+}
+
+/// One step of a path: a table key or an array index.
+enum Step<'a> {
+    Key(&'a str),
+    Index(usize),
+}
+
+impl Limits {
+    /// Checks that format `format` can write every node of `value`.
+    pub(in crate::format) fn check(
+        &self,
+        format: FormatId,
+        value: &ConfigValue,
+    ) -> Result<(), RenderError> {
+        let mut path = Vec::new();
+
+        if self.root_table && !matches!(value, ConfigValue::Table(_)) {
+            return Err(RenderError::new(format, "", RenderErrorKind::RootNotTable));
+        }
+
+        self.check_node(value, &mut path)
+            .map_err(|kind| RenderError::new(format, dotted(&path), kind))
+    }
+
+    /// Checks `value` and its children, leaving `path` at the offending node on an error.
+    fn check_node<'a>(
+        &self,
+        value: &'a ConfigValue,
+        path: &mut Vec<Step<'a>>,
+    ) -> Result<(), RenderErrorKind> {
+        match value {
+            ConfigValue::Null if !self.null => Err(RenderErrorKind::Null),
+            ConfigValue::Int(int) if !self.ints.contains(*int) => {
+                Err(RenderErrorKind::IntOutOfRange {
+                    range: self.ints.name(),
+                })
+            }
+            ConfigValue::Float(float) => self.check_float(*float),
+            ConfigValue::Array(items) => self.check_items(items, path),
+            ConfigValue::Table(entries) => self.check_entries(entries, path),
+            _ => Ok(()),
+        }
+    }
+
+    fn check_float(&self, float: f64) -> Result<(), RenderErrorKind> {
+        if !float.is_finite() && !self.non_finite {
+            return Err(RenderErrorKind::NonFiniteFloat);
+        }
+
+        if float.is_finite() && !self.integral_floats && float.fract() == 0.0 {
+            return Err(INTEGRAL_FLOAT);
+        }
+
+        Ok(())
+    }
+
+    fn check_items<'a>(
+        &self,
+        items: &'a [ConfigValue],
+        path: &mut Vec<Step<'a>>,
+    ) -> Result<(), RenderErrorKind> {
+        for (index, item) in items.iter().enumerate() {
+            path.push(Step::Index(index));
+            self.check_node(item, path)?;
+            path.pop();
+        }
+
+        Ok(())
+    }
+
+    fn check_entries<'a>(
+        &self,
+        entries: &'a [(String, ConfigValue)],
+        path: &mut Vec<Step<'a>>,
+    ) -> Result<(), RenderErrorKind> {
+        for (index, (key, item)) in entries.iter().enumerate() {
+            path.push(Step::Key(key));
+
+            if entries[..index].iter().any(|(earlier, _)| earlier == key) {
+                return Err(RenderErrorKind::DuplicateKey);
+            }
+
+            self.check_node(item, path)?;
+            path.pop();
+        }
+
+        Ok(())
+    }
+}
+
+/// `path` as dotted keys with `[index]` for array items, as the deserializer writes paths.
+fn dotted(path: &[Step<'_>]) -> String {
+    let mut out = String::new();
+
+    for step in path {
+        match step {
+            Step::Key(key) if out.is_empty() => out.push_str(key),
+            Step::Key(key) => {
+                out.push('.');
+                out.push_str(key);
+            }
+            Step::Index(index) => {
+                out.push('[');
+                out.push_str(&index.to_string());
+                out.push(']');
+            }
+        }
+    }
+
+    out
+}

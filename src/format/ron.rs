@@ -1,7 +1,9 @@
 //! RON (Rusty Object Notation), behind the `ron` feature.
 
+use super::render::limits::{Ints, Limits};
+use super::render::node::render_with;
 use super::tree::Raw;
-use super::{Format, FormatId};
+use super::{Format, FormatId, Render, RenderError};
 use crate::error::{TemplateError, TemplateErrorKind};
 use crate::value::ConfigValue;
 
@@ -18,5 +20,22 @@ impl Format for Ron {
         let raw: Raw = ron::from_str(text).map_err(|e| TemplateErrorKind::Syntax(Box::new(e)))?;
 
         raw.into_value()
+    }
+}
+
+/// RON reads integers as `i64` or `u64`, and writes `None`, `inf` and `NaN`.
+const LIMITS: Limits = Limits {
+    null: true,
+    ints: Ints::I64OrU64,
+    non_finite: true,
+    integral_floats: true,
+    root_table: false,
+};
+
+impl Render for Ron {
+    fn render(value: &ConfigValue) -> Result<String, RenderError> {
+        render_with(Self::ID, &LIMITS, value, |node| {
+            ron::ser::to_string_pretty(node, ron::ser::PrettyConfig::default())
+        })
     }
 }
