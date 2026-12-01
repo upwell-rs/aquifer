@@ -73,6 +73,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   joins `Enabled`, in the order `Toml`, `Yaml`, `SonicJson`, `Json`, `Json5`, `Ron`, so with
   both `sonic-rs` and `json` on, `.json` files parse with `sonic-rs`. A syntax error keeps the
   parser's typed error as its source.
+- `Enabled` is built from every active format feature. With exactly one on, it is that format
+  itself, so with the default features `ConfigManager` and `ConfigManager<Toml>` are the same
+  type; with two or more, it is a `Cons` list ending in the last one. To pick a specific
+  format, name it, as in `ConfigManager<Toml>` (#2).
 
 ### Changed
 

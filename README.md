@@ -70,6 +70,12 @@ also declares where the type lives, for `get_declared` and the other `*_declared
 | `dirs` | yes | Application directories with native or XDG layouts (`etcetera`). |
 | `derive` | yes | `#[derive(Config)]` with static schema and defaults (`aquifer-macros`). |
 
+By default, `ConfigManager` and `Reloader` read with `Enabled`, the format set built from every
+active format feature, in the order of the table above. To read one specific format, name it:
+`ConfigManager<Toml>`, or a set such as `Cons<Toml, Json>`. Don't rely on `Enabled` for that,
+since turning on another format feature, possibly through a dependency, changes it. With a
+single format feature on, `ConfigManager` and `ConfigManager<Toml>` are the same type.
+
 Reloads can be requested by anything that implements `Trigger` or `Watcher`, and a
 `ReloadDriver` (std-only, on its own thread; or the tokio one) runs them one at a time with
 bursts coalesced. Nothing is stored in `ConfigManager`: starting a driver returns a handle, and

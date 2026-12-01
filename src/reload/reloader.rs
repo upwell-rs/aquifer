@@ -20,7 +20,8 @@ use crate::{
 /// Reloads a loaded configuration and publishes changed values into typed [`Live`] handles.
 ///
 /// It keeps the manager's format set `S`, so a reload reads with the formats the manager
-/// was loaded with. Cheap to clone; every clone drives the same state. See the
+/// was loaded with. `S` defaults to [`Enabled`](crate::Enabled), built from every active
+/// format feature; name a format, as in `Reloader<Toml>`, to pick a specific one. Cheap to clone; every clone drives the same state. See the
 /// [module docs](super).
 pub struct Reloader<S = Enabled> {
     shared: Arc<Shared<S>>,

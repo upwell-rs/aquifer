@@ -31,6 +31,25 @@ fn enabled_searches_the_enabled_formats_toml_first() {
     );
 }
 
+/// With `toml` the only format feature (the default features), `Enabled` is `Toml` itself: this
+/// compiles only if the two are the same type.
+#[cfg(all(
+    feature = "toml",
+    not(any(
+        feature = "yaml",
+        feature = "json",
+        feature = "json5",
+        feature = "ron",
+        feature = "sonic-rs"
+    ))
+))]
+#[test]
+fn enabled_with_one_format_feature_is_that_format() {
+    fn is_toml(_: std::marker::PhantomData<crate::Toml>) {}
+
+    is_toml(std::marker::PhantomData::<Enabled>);
+}
+
 #[test]
 fn the_empty_set_claims_nothing() {
     assert_eq!(Nil::LEN, 0);
