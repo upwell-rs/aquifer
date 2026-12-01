@@ -12,11 +12,6 @@ use crate::trigger::testing::{Probe, ProbeTarget};
 
 const DEBOUNCE: Duration = Duration::from_millis(100);
 
-/// The burst test's debounce. The window opens at the first event and a later one never extends
-/// it, so it must outlast the whole burst, which a loaded CI runner can stretch well past
-/// `DEBOUNCE`.
-const BURST_DEBOUNCE: Duration = Duration::from_secs(1);
-
 /// How long a test waits to be sure that nothing more happens.
 const QUIET: Duration = Duration::from_millis(600);
 
@@ -26,13 +21,8 @@ fn hint(path: &Path) -> WatchHint {
 
 /// A driver over `probe` that watches with `notify`.
 fn watching(probe: &Arc<Probe>) -> DriverHandle {
-    watching_with(probe, DEBOUNCE)
-}
-
-/// A driver over `probe` that watches with `notify`, debounced by `debounce`.
-fn watching_with(probe: &Arc<Probe>, debounce: Duration) -> DriverHandle {
     ReloadDriver::new(ProbeTarget(Arc::clone(probe)))
-        .debounce(debounce)
+        .debounce(DEBOUNCE)
         .watcher(NotifyWatcher::new())
         .start()
         .expect("start the watcher")
@@ -69,22 +59,35 @@ fn an_edit_reloads() {
     assert_eq!(probe.causes(), [ReloadCause::FileWatch]);
 }
 
+/// The burst lands while a reload is held open, so all its events merge into one pending reload
+/// however long the writes take: under write-back pressure each write can block for 100 ms or
+/// more, which spreads a burst over several debounce windows (#54). The debounce itself is pinned
+/// by the drivers' `a_burst_of_requests_runs_one_reload`.
 #[test]
 fn a_burst_of_writes_reloads_once() {
     let probe = Probe::new();
     let (_dir, file) = config_dir(&probe);
-    let handle = watching_with(&probe, BURST_DEBOUNCE);
+    let handle = watching(&probe);
     let before = settled(&probe);
+
+    probe.close_gate();
+    handle.requests().request(ReloadCause::Requested);
+    probe.wait_for_attempts(before + 1);
 
     for version in 0..50 {
         fs::write(&file, format!("v = {version}\n")).expect("edit the config");
     }
 
-    probe.wait_for_committed(before + 1);
+    std::thread::sleep(QUIET);
+    probe.open_gate();
+    probe.wait_for_committed(before + 2);
     std::thread::sleep(QUIET);
     handle.stop();
 
-    assert_eq!(probe.committed(), before + 1);
+    assert_eq!(
+        probe.causes()[before..],
+        [ReloadCause::Requested, ReloadCause::FileWatch]
+    );
 }
 
 #[test]
