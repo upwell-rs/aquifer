@@ -1,7 +1,8 @@
 # Layers, sources and plans (aquifer#2, #3, #4)
 
-Status: ready for the owner's review. Every open question is answered, and the coverage pass
-against the issues, upwell's loaders and prior art is done. Nothing here is implemented yet.
+Status: implemented by stack #50 and reworked onto the static format set after the owner's
+review of the stack (2026-12-01). The API sections below describe the reworked stack; the
+binding decisions are under [How formats compose](#3-how-formats-compose-and-how-f-goes-away).
 
 ## Intent
 
@@ -31,7 +32,8 @@ Three issues define this loading model and depend on each other, so they are des
 
 - **#2** opens the format identifier, composes formats as a static set
   (`Cons<MyFormat, Enabled>`), and lets each source carry its parser.
-- **#3** introduces sources, layers and plans, and removes the `F` type parameter.
+- **#3** introduces sources, layers and plans, and replaces the `F` type parameter with the
+  format set `S`, which defaults to `Enabled`.
 - **#4** provides `ProfilePlan` behind the `profiles` feature: a root file (optionally chosen
   by an environment), ordered profiles, and includes that form a directed acyclic graph.
 
@@ -41,8 +43,9 @@ Three issues define this loading model and depend on each other, so they are des
   only.** That covers `application`, `application-<profile>`, `UPWELL_PROFILES` and `--config`.
   The one deliberate exception, profile-name validation, is described in
   [Names](#names).
-- **`ConfigManager` has no type parameter.** No plan, source or format type leaks into
-  `ConfigManager`, `Reloader`, `Live<T>` or upwell's `Cfg<T>` and DI.
+- **`ConfigManager` carries only its format set.** `ConfigManager<S = Enabled>` and
+  `Reloader<S = Enabled>`: no plan or source type leaks into them, `Live<T>` or upwell's
+  `Cfg<T>` and DI, and code that names neither sees `Enabled` (owner, on #38).
 - **A third-party crate can add a format, a source and a plan without changing aquifer.**
 - **One `FilePattern` resolves both profile files and include files.**
 - **Layer order is precedence,** and it is written down once (see [Layers and
@@ -169,8 +172,45 @@ window in which a file's include list and its merged content disagree.
 > - The set method is `parse_by_extension`, not `parse`, so `Toml::parse(text)` stays
 >   unambiguous for a format that is also a set.
 >
-> The design sections below still describe 3a's `Formats` and `AnyFormat` where the later PRs
-> (#39 onward) use them. Each is revised when its PR is reworked onto the static set.
+> **Owner review of the stack, 2026-12-01.** PRs #39 to #48 still converted the set into a
+> runtime `Formats` value, and #42 dropped the manager's parameter again. The stack was
+> reworked so that no PR head has `Formats`, `AnyFormat`, `Dynamic`, a table of parsers, a
+> `dyn` format, a runtime list of formats or any conversion from a set to a value. Format
+> selection always dispatches through `S: FormatSet`, and `S` defaults to `Enabled` in the
+> public API. These rulings are binding:
+>
+> 1. **The manager keeps `ConfigManager<S = Enabled>`.** #42 is the move-only split of the
+>    manager module; it no longer drops the parameter.
+> 2. **Plans are generic over the set:** `trait Plan<S: FormatSet = Enabled>`, with
+>    `Round<'run, S = Enabled>`. `Nothing`, `Single`, `Chain`, `Sources`, `Files`,
+>    `ProfilePlan`, `BoxedPlan<S>` and `Plans<S>` are `Plan<S>`. The engine's
+>    `run::<S, P: Plan<S>>` parses through `S`, with no erasure fallback, and `Round` has no
+>    `formats()`.
+> 3. **`Files` searches with `S::extensions()`.** `Files::formats::<T>()` returns `Files<T>`, and
+>    `Files::format(F)` returns `Files<F>`. `File::new(path, Toml)` is a `File<Toml>` and keeps
+>    its explicit format; `File::<S>::by_extension(path)` picks through the set.
+> 4. **The builder** `ConfigManagerBuilder<P, S = Enabled>` produces `ConfigManager<S>`, and
+>    `.formats::<T>()` changes `S` by type.
+> 5. **Reload** takes `S` from the manager, never a formats value: `Reloader<S>` and
+>    `StagedReload<S>` run the stored `BoxedPlan<S>` again with the same `S`.
+> 6. **The migration and adapter tables** below match this API.
+>
+> Consequences (my calls):
+>
+> - `Files<N = Inherit>` narrows through a sealed `Narrowing` trait: `Inherit` searches with
+>   the run's `S`, and a `FormatSet` `T` searches with `T` (`N::Set<S>`). `ProfilePlan<N>`
+>   follows its root's narrowing, so profiles, the environment file and includes are searched
+>   like the root. An exact root keeps its extension and its narrowing.
+> - `Memory::new(Toml, text)` is a `Memory<Toml>`, and `Memory::tree(value)` a `Memory<Nil>`,
+>   since a tree needs no parser.
+> - `ConfigManager::<S>::from_str(text)` stays (it parses with the first format of `S`); the
+>   earlier draft's `parse(format, text)` is not added.
+> - `builder()` and `ConfigManager::load(plan)` exist on `ConfigManager<Enabled>` only; another
+>   set starts with `builder().formats::<T>()`. The builder's `.plan(q)` takes any plan, and
+>   `load()` requires the chain to be a `Plan<S>`.
+> - `BoxedPlan<S>` erases only the plan. A `dyn Source` is acceptable: it is not a format.
+> - Reload bindings stay independent of `S`: a binding stages with the resolver chain only.
+> - The `profiles` feature joins the non-format features that `just features` runs alone.
 
 - **a. A static format set, converted once (superseded by the owner's review of #38).**
   - `Format` is a trait on a stateless type, with associated consts and an associated `parse`.
@@ -297,9 +337,11 @@ pub trait Render: Format {
   - What the static model rules out is a parser with *runtime* options. Such a parser becomes a
     newtype format with fixed options (`struct StrictToml`), or a custom `Source` that builds its
     `ConfigValue` itself.
-- **Format values.** Functions take a format as a value (`File::new(path, Toml)`,
-  `ConfigManager::parse(Toml, text)`). The value only names the type, which keeps call sites
-  short. It works because formats are unit structs.
+- **Format values.** A source that names one format takes it as a value
+  (`File::new(path, Toml)`, `Memory::new(Toml, text)`, `Files::exact(p).format(Toml)`). The
+  value only names the type, which keeps call sites short; it works because formats are unit
+  structs. Everything else takes the set as a type (`ConfigManager::<Toml>::from_str(text)`,
+  `.formats::<T>()`).
 - **`parse` takes `&str` (my call).** Every realistic config format is text. A binary format can
   be a custom `Source`.
 - **Building trees.** Third-party formats build trees from the public `ConfigValue` variants and
@@ -380,30 +422,39 @@ pub trait Source: Send + Sync + 'static {
     }
 }
 
-/// A file read with one format.
-#[derive(Clone)]
-pub struct File { /* origin, format: AnyFormat, presence */ }
+/// A file parsed by a format of the set `S`, picked statically.
+pub struct File<S = Enabled> { /* origin, presence, pick: Extension | First, PhantomData<S> */ }
 
-impl File {
-    /// A required file parsed with `format`, which need not be in any set.
-    pub fn new(path: impl Into<PathBuf>, format: impl Format) -> Self;
-    /// A required file whose format `formats` picks by extension; fails with
-    /// `ConfigError::UnsupportedFormat` when there is no extension or no format claims it.
-    pub fn by_extension(path: impl Into<PathBuf>, formats: &Formats) -> Result<Self, ConfigError>;
+impl<F: Format> File<F> {
+    /// A required file parsed with `format`, whatever its extension; it need not be in any set.
+    pub fn new(path: impl Into<PathBuf>, format: F) -> Self;
+}
+
+impl<S: FormatSet> File<S> {
+    /// A required file whose format `S` picks by extension; fails with
+    /// `ConfigError::UnsupportedFormat` when there is no extension or no format of `S` claims it.
+    pub fn by_extension(path: impl Into<PathBuf>) -> Result<Self, ConfigError>;
     /// This file, skipped when absent.
     pub fn optional(self) -> Self;
 }
 
 /// An in-memory document, parsed at each read (so a reload keeps it).
-#[derive(Clone)]
-pub struct Memory { /* label, format: AnyFormat, text: Arc<str> */ }
+pub struct Memory<S = Enabled> { /* label, text or tree, PhantomData<S> */ }
 
-impl Memory {
-    pub fn new(format: impl Format, text: impl Into<Arc<str>>) -> Self;
-    pub fn labelled(self, label: impl Into<Cow<'static, str>>) -> Self;
-    /// An already built tree, for embedded defaults and tests.
+impl<F: Format> Memory<F> {
+    pub fn new(format: F, text: impl Into<Arc<str>>) -> Self;
+}
+
+impl Memory<Nil> {
+    /// An already built tree, for embedded defaults and tests; no parser.
     pub fn tree(value: ConfigValue) -> Self;
 }
+
+impl<S: FormatSet> Memory<S> {
+    pub fn labelled(self, label: impl Into<Cow<'static, str>>) -> Self;
+}
+
+// `Clone` and `Debug` are implemented by hand, without bounds on `S`.
 ```
 
 - **The engine owns the required-or-optional policy.** The source only reports which one it is.
@@ -445,21 +496,21 @@ pub enum Flow {
 ///
 /// Each run starts from a clone of the plan. At round 0 a plan resets its per-run progress;
 /// whatever it keeps across round 0 is what it freezes for reloads (see "Reload").
-pub trait Plan: Clone + Send + Sync + 'static {
+/// A plan is a `Plan<S>` for the sets it can run under; most built-in plans are for every `S`.
+pub trait Plan<S: FormatSet = Enabled>: Clone + Send + Sync + 'static {
     /// Requests this round's sources into `requests` and says whether to continue.
-    fn round(&mut self, round: &Round<'_>, requests: &mut Requests) -> Result<Flow, ConfigError>;
+    fn round(&mut self, round: &Round<'_, S>, requests: &mut Requests)
+        -> Result<Flow, ConfigError>;
 }
 
-/// What a plan sees in one round.
-pub struct Round<'run> { /* private */ }
+/// What a plan sees in one round of a run under the set `S`.
+pub struct Round<'run, S = Enabled> { /* private; PhantomData<fn() -> S> */ }
 
-impl Round<'_> {
+impl<S: FormatSet> Round<'_, S> {
     /// This plan's round number, from 0 (local to the plan inside a chain).
     pub fn index(&self) -> usize;
     /// Load or reload.
     pub fn phase(&self) -> Phase;
-    /// The manager's formats (the builder's set, converted once).
-    pub fn formats(&self) -> &Formats;
     /// Everything merged so far, by every plan, placeholders unresolved.
     pub fn merged(&self) -> &ConfigValue;
     /// The sources this plan requested in its previous round, in request order, as read.
@@ -508,7 +559,9 @@ impl Requests {
 
 The engine, which is crate-private, runs a plan as follows:
 
-1. It starts with an empty table and clones the stored plan.
+1. It starts with an empty table and clones the stored plan. The run is `run::<S, P>`: every
+   source the plan requests parses through its own set, and a `Files` request searches
+   `S::extensions()`; nothing converts `S` into a value.
 2. For each round up to `MAX_ROUNDS`, it calls `round`, then handles every request in order:
    - It reads a pushed or probed source. Each request's watch hint is recorded, present or not.
    - An absent optional source is skipped and logged with `trace`.
@@ -543,37 +596,37 @@ Composition and fallbacks:
 ```rust
 /// No rounds. The start of every builder chain, and what `ConfigManager::empty` runs.
 #[derive(Clone, Copy, Default)]
-pub struct Nothing;
+pub struct Nothing;                                  // Plan<S> for every S
 
 /// Runs `A` to completion, then `B`. `B` sees everything `A` merged; its `previous` starts empty.
 #[derive(Clone)]
-pub struct Chain<A, B> { /* … */ }
+pub struct Chain<A, B> { /* … */ }                   // Plan<S> when A and B are
 
 /// One source as a one-round plan.
 #[derive(Clone)]
-pub struct Single<S>(pub S);
+pub struct Single<T>(pub T);                         // Plan<S> for every S
 
 /// Sources chosen at runtime, all requested in one round (the `Vec<Box<dyn Source>>` fallback).
 #[derive(Clone, Default)]
-pub struct Sources(pub Vec<Arc<dyn Source>>);
+pub struct Sources(pub Vec<Arc<dyn Source>>);        // Plan<S> for every S
 
-/// A type-erased plan. What `ConfigManager` stores; also lets runtime code build lists.
-#[derive(Clone)]
-pub struct BoxedPlan { /* Box<dyn ErasedPlan> */ }
+/// A type-erased plan for the set `S`. What `ConfigManager<S>` stores; also lets runtime code
+/// build lists.
+pub struct BoxedPlan<S = Enabled> { /* Box<dyn ErasedPlan<S>> */ }
 
-impl BoxedPlan {
-    pub fn new(plan: impl Plan) -> Self;
+impl<S: FormatSet> BoxedPlan<S> {
+    pub fn new(plan: impl Plan<S>) -> Self;
 }
 
 /// Plans chosen at runtime, run in order.
-#[derive(Clone, Default)]
-pub struct Plans(pub Vec<BoxedPlan>);
+pub struct Plans<S = Enabled>(pub Vec<BoxedPlan<S>>);
 
-// all implement `Plan`
+// `BoxedPlan<S>` and `Plans<S>` are `Plan<S>`.
 ```
 
-`ErasedPlan` is crate-private, with `round` and `clone_box` and a blanket impl for every
-`P: Plan`. It is the only `dyn` at the plan level.
+`ErasedPlan<S>` is crate-private, with `round` and `clone_box` and a blanket impl for every
+`P: Plan<S>`. It is the only `dyn` at the plan level, and it erases the plan only: the set
+stays a type, so a stored plan reruns through the same `S`.
 
 ### Layers and precedence
 
@@ -605,84 +658,102 @@ the README in PR 5.
 ### The manager boundary
 
 ```rust
-/// The merged configuration tree. No type parameter: plan and formats are erased at `load`.
-pub struct ConfigManager {
+/// The merged configuration tree, over the format set `S`. Only the plan is erased at `load`.
+pub struct ConfigManager<S = Enabled> {
     root: ConfigValue,
     resolvers: ResolverChain,
-    formats: Formats,           // the builder's set, converted once; reloads reuse it
-    plan: BoxedPlan,            // the load run's final state: what a reload runs again
+    plan: BoxedPlan<S>,         // the load run's final state: what a reload runs again, with `S`
     sources: Vec<Origin>,       // merged layers, in merge order
     watch: Vec<WatchHint>,
     bindings: Vec<ConfigBinding>,
 }
 
-impl ConfigManager {
+impl ConfigManager {            // `Enabled` only
     pub fn builder() -> ConfigManagerBuilder<Nothing>;
-    /// `builder().plan(plan).load()`: formats `Enabled`, the default (environment) resolvers.
+    /// `builder().plan(plan).load()`: the `Enabled` set, the default (environment) resolvers.
     pub fn load(plan: impl Plan) -> Result<Self, ConfigError>;
-    /// One in-memory document (today's `ConfigManager::<Toml>::from_str`).
-    pub fn parse(format: impl Format, text: &str) -> Result<Self, ConfigError>;
+}
+
+impl<S: FormatSet> ConfigManager<S> {
+    /// One in-memory document, parsed with the first format of `S`; `UnsupportedFormat` when
+    /// `S` is empty. `ConfigManager::<Toml>::from_str(text)` as before.
+    pub fn from_str(text: &str) -> Result<Self, ConfigError>;
     /// No layers; environment placeholder resolution only.
     pub fn empty() -> Self;
+}
 
+impl<S> ConfigManager<S> {
     pub fn sources(&self) -> &[Origin];
     pub fn watch_hints(&self) -> &[WatchHint];
     // get, get_config, get_declared, resolve_raw, contains, with_resolvers, with_resolver,
     // with_config, with_declared, register_binding, bindings, with_directories (dirs):
-    // unchanged apart from losing `<F>`. The trigger settings leave with #7 (#32).
+    // unchanged, generic over `S`. The trigger settings leave with #7 (#32).
 }
 
 /// Builds a manager from plans composed in precedence order, over a static format set.
 pub struct ConfigManagerBuilder<P, S = Enabled> { /* plan: P, resolvers, PhantomData<fn() -> S> */ }
 
-impl<P: Plan, S: FormatSet> ConfigManagerBuilder<P, S> {
-    pub fn plan<Q: Plan>(self, plan: Q) -> ConfigManagerBuilder<Chain<P, Q>, S>;
+impl<P, S: FormatSet> ConfigManagerBuilder<P, S> {
+    pub fn plan<Q>(self, plan: Q) -> ConfigManagerBuilder<Chain<P, Q>, S>;
     pub fn source<T: Source + Clone>(self, source: T) -> ConfigManagerBuilder<Chain<P, Single<T>>, S>;
-    /// The formats plans search with, e.g. `.formats::<Cons<Json5, Enabled>>()`.
+    /// The set plans search and parse with, by type, e.g. `.formats::<Cons<Json5, Enabled>>()`.
     pub fn formats<T: FormatSet>(self) -> ConfigManagerBuilder<P, T>;
     /// The chain used while loading (profile variables) and afterwards (placeholders).
     pub fn resolvers(self, resolvers: ResolverChain) -> Self;
     pub fn resolver(self, resolver: Box<dyn Resolver>) -> Self;
     #[cfg(feature = "dirs")]
     pub fn directories<L: Layout>(self, directories: &Directories<L>) -> Self;
-    /// Converts `S` into `Formats`, runs the plan (phase `Load`) and erases it into the manager.
-    pub fn load(self) -> Result<ConfigManager, ConfigError>;
+}
+
+impl<P: Plan<S>, S: FormatSet> ConfigManagerBuilder<P, S> {
+    /// Runs the plan (phase `Load`) under `S` and erases it into the manager.
+    pub fn load(self) -> Result<ConfigManager<S>, ConfigError>;
 }
 ```
 
-- **`parse` replaces `from_str` (my call).** The format is now an argument, and a two-argument
-  `from_str` would read like the `FromStr` method it is not.
+- **`from_str` stays (owner's rework).** It already names the set by type, so no
+  `parse(format, text)` is added.
 - **Removed:** `Dynamic`, `into_dynamic`, `format()` and the old `Format::{ID, parsers}`.
-  `Reloader::new` takes a `ConfigManager`.
+  `Reloader::new` takes a `ConfigManager<S>`.
 - **The format set is chosen once per manager (my call),** on the builder, so every plan
-  searches the same extensions. A single `Files` can still narrow it (`Files::formats`).
+  searches the same extensions. A single `Files` can still narrow it (`Files::formats::<T>()`,
+  which returns a `Files<T>`).
 
 ### Loading primitives: `Files` and `FilePattern` (#4, owner Q1)
 
 ```rust
 /// Config files under a directory by base name, or one exact file. A one-round plan.
-#[derive(Clone)]
-pub struct Files { /* Search { dir, base } | Exact { path, format: Option<AnyFormat> }, formats: Option<Formats> */ }
+/// `N` is the set it searches: `Inherit` (the run's `S`) or a `FormatSet`.
+pub struct Files<N = Inherit> { /* Search { dir, base } | Exact { path }, pick, PhantomData<N> */ }
+
+/// Which set a `Files` searches with; sealed. `N::Set<S>` is `S` for `Inherit` and `T` for a
+/// set `T`.
+pub trait Narrowing: Sealed + 'static { type Set<S: FormatSet>: FormatSet; }
+pub struct Inherit;
 
 impl Files {
-    /// Every `<dir>/<base>.<ext>` for each extension of the formats, in search order, each
-    /// optional. The formats are the manager's unless `formats` narrows them.
+    /// Every `<dir>/<base>.<ext>` for each extension of the run's set, in search order, each
+    /// optional.
     pub fn new(dir: impl Into<PathBuf>, base: impl Into<Cow<'static, str>>) -> Self;
     /// Every candidate of `pattern`'s file for `name`, beside `<dir>/<base>`, each optional.
     pub fn named(dir: impl Into<PathBuf>, base: impl Into<Cow<'static, str>>,
                  pattern: &FilePattern, name: &str) -> Result<Self, InvalidName>;
     /// Exactly `path`, required, with its format picked by extension.
     pub fn exact(path: impl Into<PathBuf>) -> Self;
-    /// Searches with the formats of `S` instead of the manager's.
-    pub fn formats<S: FormatSet>(self) -> Self;
-    /// For `exact`: parse with `format` whatever the extension.
-    pub fn format(self, format: impl Format) -> Self;
+}
+
+impl<N: Narrowing> Files<N> {
+    /// Searches with the set `T` instead of the run's.
+    pub fn formats<T: FormatSet>(self) -> Files<T>;
+    /// Parses with `format` alone: an exact file whatever its extension, a search only its
+    /// extensions.
+    pub fn format<F: Format>(self, format: F) -> Files<F>;
     /// The directory and base name a pattern resolves against. For `exact`, the file's parent
     /// and stem.
     pub fn base(&self) -> (&Path, &str);
 }
 
-impl Plan for Files { /* … */ }
+impl<S: FormatSet, N: Narrowing> Plan<S> for Files<N> { /* requests `File<N::Set<S>>`s */ }
 
 /// How a name becomes a file next to a base: a template over `{base}` and `{name}`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -725,7 +796,7 @@ impl FilePattern {
 | Old loader | Equivalent primitive |
 | --- | --- |
 | `ConfigManager::<Dynamic>` directory search | `Files::new(dir, "application")` with `Enabled` |
-| `ConfigManager::<Toml>` | `.formats::<(Toml,)>()` |
+| `ConfigManager::<Toml>` | `builder().formats::<Toml>()`, or `Files::new(dir, base).formats::<Toml>()` for one search |
 | `load_file`'s base | `Files::exact` |
 
 - `Files::exact` with an unknown extension, or none, fails with `UnsupportedFormat { path }`,
@@ -791,13 +862,14 @@ impl Select {
     pub fn given(names: impl IntoIterator<Item = impl Into<String>>) -> Self;
 }
 
-#[derive(Clone)]
-pub struct ProfilePlan { /* root, pattern, profiles, include key and depth, reselect, frozen selection */ }
+/// `N` is the root's narrowing: profiles, the environment file and includes are searched
+/// like the root.
+pub struct ProfilePlan<N = Inherit> { /* root: Files<N>, pattern, profiles, include key and depth, reselect, frozen selection */ }
 
-impl ProfilePlan {
+impl<N: Narrowing> ProfilePlan<N> {
     /// The root alone; `pattern` maps profile and include names to files beside it. With
     /// nothing else configured it behaves exactly like `root`.
-    pub fn new(root: Files, pattern: FilePattern) -> Self;
+    pub fn new(root: Files<N>, pattern: FilePattern) -> Self;
     /// Chooses the root's base name: the first selector that yields a name wins, and it must
     /// yield exactly one. Without a selection, the root's own base is used.
     pub fn environment(self, selectors: impl IntoIterator<Item = Selector>) -> Self;
@@ -811,7 +883,7 @@ impl ProfilePlan {
     pub fn reselect_on_reload(self) -> Self;
 }
 
-impl Plan for ProfilePlan { /* … */ }
+impl<S: FormatSet, N: Narrowing> Plan<S> for ProfilePlan<N> { /* … */ }
 ```
 
 The previous draft's `Naming` is replaced by `FilePattern`.
@@ -821,7 +893,7 @@ In the owner's model, that environment is simply the root, and its extras are th
 includes.
 
 - `environment([Given(cli), Env("APP_ENV")])` replaces the root's base name with the selected
-  name, in the root's directory, with the root's formats.
+  name, in the root's directory, searched like the root (its `N`).
 - A selected environment must have a file. When no candidate exists, the load fails with
   `InvalidSelection { key, reason: NoFile }`, since a misspelt `APP_ENV=prdo` must not silently
   load nothing. With no selection, the root behaves exactly like its `Files`.
@@ -989,8 +1061,8 @@ dev.caching.toml → dev.redis.toml`.
   and the run's final state becomes the stored plan. For `ProfilePlan` that state holds the frozen
   selection, so the selection is fixed by data, not by a flag on the manager.
 - **A reload runs the stored plan again.** `ConfigManager::reread`, called by
-  `StagedReload::prepare`, clones the stored plan. It runs the clone in `Phase::Reload` with the
-  manager's resolver chain and formats.
+  `StagedReload::prepare`, clones the stored `BoxedPlan<S>`. It runs the clone in
+  `Phase::Reload` with the manager's resolver chain, under the same `S`.
   - `ProfilePlan` keeps its selection unless `reselect_on_reload` is set.
   - Includes are always re-read, since they are data in files.
 - **Every source is requested again.** So a profile file created after the load is read, and an
@@ -1015,7 +1087,8 @@ pub(crate) struct State {
     pub(crate) bindings: Vec<Bound>,
 }
 
-impl Reloader {
+impl<S: FormatSet> Reloader<S> {           // `Reloader<S = Enabled>`, `StagedReload<S>`
+    pub fn new(manager: ConfigManager<S>) -> Self;
     pub fn sources(&self) -> Vec<Origin>;        // was Vec<PathBuf>
     pub fn watch_hints(&self) -> Vec<WatchHint>; // returns `State.watch`
 }
@@ -1086,6 +1159,8 @@ upwell names. The changes:
 | --- | --- | --- |
 | `toml` | on | `format::toml`, `Toml`, and `Toml` in `Enabled` |
 | `yaml` | off | `format::yaml`, `Yaml`, and `Yaml` in `Enabled` |
+| `json`, `json5`, `ron` | off | `Json`, `Json5`, `Ron`, each in `Enabled` |
+| `sonic-rs` | off | `SonicJson`, in `Enabled` ahead of `Json` |
 | `profiles` | off | `ProfilePlan`, `Select`, `Selector` |
 | `dirs`, `derive` | unchanged | unchanged |
 
@@ -1103,15 +1178,16 @@ the primitives every application uses, and none of them has a dependency.
 
 | Today | After | In aquifer? |
 | --- | --- | --- |
-| `ConfigManager<F>`, `Dynamic`, `into_dynamic()`, `format()`, the `FormatId` enum, `Format::{ID, parsers}` | `ConfigManager`; static `Format`, `FormatSet`, `Cons`/`Nil`, `Enabled`, `Formats`; `FormatId(&'static str)` | removed / replaced |
-| `ConfigManager::<Toml>::from_str(text)` | `ConfigManager::parse(Toml, text)` | renamed |
+| `ConfigManager<F>`, `Dynamic`, `into_dynamic()`, `format()`, the `FormatId` enum, `Format::{ID, parsers}` | `ConfigManager<S = Enabled>`; static `Format`, `FormatSet`, `Cons`/`Nil`, tuples, `Enabled`; `FormatId(&'static str)` | removed / replaced |
+| `ConfigManager::<Toml>::from_str(text)` | unchanged: the first format of the set parses it | kept |
 | `ConfigManager::empty()` | unchanged | kept |
 | `load_in(dir, profiles)` | `ProfilePlan::new(Files::new(dir, "application"), FilePattern::new("{base}-{name}")?).profiles(Select::all([Given(profiles), Env("UPWELL_PROFILES")]))` | **removed**; upwell's adapter configures the primitives |
 | `load_in_with_resolvers(dir, profiles, chain)` | the same plan with `builder().resolvers(chain)` | removed (adapter) |
 | `load_in_explicit(dir, profiles)` | the same plan with `Select::given(profiles)` | removed (adapter) |
 | `load_file(path, profiles)` | `ProfilePlan::new(Files::exact(path), pattern).profiles(Select::given(profiles))` | removed (adapter) |
 | `load_from(&dirs, profiles)`, `load_from_with_resolvers` | `builder().directories(&dirs).plan(…Files::new(dirs.config_dir(), …)…)` | removed (they consulted `UPWELL_PROFILES`) |
-| `with_resolvers`, `with_resolver`, `with_config`, `with_declared`, `register_binding`, `with_directories`, `get*`, `contains` | unchanged apart from `<F>` | kept |
+| any loader on `ConfigManager::<Toml>` (or another set) | the same plan through `builder().formats::<Toml>()` | removed with the loaders |
+| `with_resolvers`, `with_resolver`, `with_config`, `with_declared`, `register_binding`, `with_directories`, `get*`, `contains` | unchanged, generic over `S` | kept |
 | `sources() -> &[PathBuf]`, `Reloader::sources() -> Vec<PathBuf>` | `-> &[Origin]` / `Vec<Origin>`; plus `watch_hints()` | changed |
 | `format::toml::{from_str, from_toml}`, `format::yaml::{from_str, from_yaml}` | `Toml::parse(text)`, `Yaml::parse(text)`; the `from_*` normalizers become crate-private | changed |
 
@@ -1204,10 +1280,11 @@ Why this reproduces today's behaviour:
 - **What a reload freezes.** As today, a reload freezes the profile list (`UPWELL_PROFILES` is
   not consulted again), the format set and the resolver chain. It repeats the file search.
 - **Upwell's test sites change mechanically:**
-  - `ConfigManager::<Toml>::from_str(t)` becomes `ConfigManager::parse(Toml, t)`;
-  - `ConfigManager::<Toml>::empty()` becomes `ConfigManager::empty()`;
-  - `config_source<F>(ConfigManager<F>)` becomes `config_source(ConfigManager)`, and
-    `into_dynamic()` goes away.
+  - `ConfigManager::<Toml>::from_str(t)` and `ConfigManager::<Toml>::empty()` keep compiling;
+  - `ConfigManager::<Toml>::from_str(t).into_dynamic()` becomes `ConfigManager::from_str(t)`,
+    since `Toml` is the first format of `Enabled`;
+  - `config_source<F>(ConfigManager<F>)` becomes `config_source(ConfigManager)` (`Enabled`),
+    or stays generic as `config_source<S: FormatSet>(ConfigManager<S>)`.
 - **The only behaviour difference** is [name validation](#names).
 
 ## The baseline
@@ -1216,17 +1293,19 @@ The baseline keeps every table row. Only `tests/baseline/harness.rs` changes, as
 intended:
 
 - **`load_dir`** builds the adapter's plan above, with the existing `MapResolver` chain.
-  - The harness's `Formats::Toml` maps to `.formats::<(Toml,)>()`.
+  - The harness's `Formats::Toml` maps to `builder().formats::<Toml>()`.
   - The harness's `Formats::Dynamic` maps to the default `Enabled`.
-  - The harness enum is renamed `Searched` to avoid the name clash.
+  - The harness enum keeps its name: the table files name `Formats::Toml` and
+    `Formats::Dynamic`, and no table may change. With the crate's `Formats` gone there is no
+    clash.
 - **`load_exact` and `Reload::open_exact`** use `ProfilePlan::new(Files::exact(path), pattern)`
-  with `Select::given`. `Reload::in_memory` uses `ConfigManager::parse(Toml, text)`.
+  with `Select::given`. `Reload::in_memory` uses `ConfigManager::<Toml>::from_str(text)`.
 - **`Reload::sources`** maps `Origin::path()` to file names.
 - **`failure`** maps `ConfigError::MissingSource` to `Failure::Io`. The two rows that require an
   exact root keep their expected `Failure::Io`: the file is not there, and only the variant
   moved.
-- **The unit test `from_str_without_a_parser_is_an_unsupported_format`** is replaced by "an exact
-  file searched with `Nil` is `UnsupportedFormat`", since `parse` always has a format.
+- **The unit test `from_str_without_a_parser_is_an_unsupported_format`** stays:
+  `ConfigManager::<Nil>::from_str` has no format to parse with.
 - **The harness needs the `profiles` feature.** Its target is gated on it, and `just test` runs
   with all features.
 
@@ -1318,10 +1397,12 @@ targets `release/stable-api` once its base merges.
 | # | PR | Est. lines |
 | --- | --- | --- |
 | 1 | `feat(format): static format sets and an open FormatId` (#2) | ~550 |
+| 1b | `feat(format): json, json5, ron and sonic-rs` (#2) | ~500 |
 | 2 | `refactor(sources): a private plan engine` (#3) | ~600 |
 | 3 | `refactor(sources): Files, FilePattern and a private profile plan` (#3, #4) | ~450 |
-| 4 | `refactor(manager)!: drop the format type parameter` (#3) | ~500 |
-| 5 | `feat(sources): public sources, plans and the manager builder` (#3, #4) | ~650 |
+| 4 | `refactor(manager): split the manager module (move only)` (#3) | ~750 |
+| 5a | `feat(sources): public sources and plans` (#3, #4) | ~800 |
+| 5b | `feat(sources): composition plans and the manager builder` (#3, #4) | ~600 |
 | 6 | `feat(reload): origins and watch hints from plans` (#3, #7) | ~350 |
 | 7 | `feat(profiles): ProfilePlan behind the profiles feature` (#4) | ~700 |
 | 8 | `feat(profiles): includes as a dependency graph` (#4) | ~650 |
@@ -1330,6 +1411,20 @@ targets `release/stable-api` once its base merges.
 The previous draft's PR 1 (engine plus `Files`) is split into 2 and 3, and its PR 3 (public
 API, `F` removal and reload) into 4, 5 and 6. Each of those would have been about 1000–1600
 lines.
+
+**The rework onto the static set (owner, 2026-12-01).** The list below is the plan as first
+written. Wherever it says `AnyFormat`, `Formats`, `Formats::enabled()`, "drop `F`" or `parse`,
+read the rulings under [How formats compose](#3-how-formats-compose-and-how-f-goes-away)
+instead:
+
+- PR 1 ships the static set itself (no `AnyFormat`, no `Formats`), and PR 1b the extra formats.
+- PRs 2 and 3 run the engine as `run::<S, P>` and search `Files` with `S::extensions()`.
+- PR 4 is the move-only split of the manager module; `ConfigManager<S = Enabled>` stays.
+- PR 5 is split in two: 5a publishes the sources and plans, 5b adds `Chain`, `Sources`,
+  `BoxedPlan<S>`, `Plans<S>` and `ConfigManagerBuilder<P, S = Enabled>` and moves the
+  baseline harness to the builder.
+- PRs 6 to 8 take `S` from the manager or the run. PR 7 also removes the legacy loaders'
+  `PROFILES_KEY`, and adds `profiles` to the non-format features of `just features`.
 
 1. **Format sets.**
    - Adds `Format`, `FormatId`, `AnyFormat`, `FormatSet`, `Cons`, `Nil`, the tuple sets,
@@ -1468,8 +1563,8 @@ that stack #40 ships, with the includes rows completed by PR 8.
 | #3 | Cycle detection | Done (PR 8) in the include graph. Deliberately not engine-wide, because repeated sources are legitimate. |
 | #3 | Knows initial load versus reload | Done: `Phase` |
 | #3 | Static dispatch where cheap; `Vec<Box<dyn Source>>` fallback | Done: typestate builder; `Sources`, `Plans` |
-| #3 | Erase the plan once at the manager boundary | Done: `BoxedPlan`; formats likewise, through `Formats` |
-| #3 | Replace `F: Format` on the manager | Done |
+| #3 | Erase the plan once at the manager boundary | Done: `BoxedPlan<S>`; the format set stays a type (owner, 2026-12-01) |
+| #3 | Replace `F: Format` on the manager | Done: `ConfigManager<S: FormatSet = Enabled>` |
 | #4 | `Files`: directory plus stem, configurable | Done: `Files::new`, `named`, `exact`, `FilePattern` (owner, Q1) |
 | #4 | `ProfilePlan`: configurable naming and variable name | Done: `FilePattern`, `Selector::Env(key)` |
 | #4 | Environment (exactly one, `dev.toml` plus extras) distinct from additive profiles | Done (PR 8): `environment` selects the root; extras are its includes, listed by name rather than by directory |
