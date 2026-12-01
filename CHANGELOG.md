@@ -133,7 +133,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exist. The root's group loads first, then one group per profile, each the profile's
   include closure in depth-first post-order, so a file two profiles include merges again in
   the later one's group. The key is removed from the merged tree. Includes nest at most 8
-  levels deep by default, and one load includes at most 256 files. Every candidate of every
+  levels deep by default and at most 32 when raised (a larger depth is clamped, so a chain
+  too deep fails as `TooDeep`, never `RoundLimit`), and one load includes at most 256 files. Every candidate of every
   include is watched, present or not.
 - `ConfigError::Include { origin, reason }` and `IncludeError`: an include with no file (with
   the extensions searched), an invalid name, a key that is not a list, a cycle (including

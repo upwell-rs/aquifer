@@ -24,6 +24,10 @@ pub use self::select::{Select, Selector};
 /// How many levels of includes may sit below the root or a profile unless configured.
 const DEFAULT_DEPTH: usize = 8;
 
+/// The deepest [`ProfilePlan::include_depth`] takes: each level costs a round, and 32 levels
+/// plus the plan's own rounds stay well inside the engine's round limit (64).
+const MAX_INCLUDE_DEPTH: usize = 32;
+
 /// A root file, then the optional files of each selected profile beside it, in selection
 /// order, so a later profile wins a clash.
 ///
@@ -134,12 +138,17 @@ impl<N: Narrowing> ProfilePlan<N> {
         }
     }
 
-    /// How many levels of includes may sit below the root or a profile (default 8). One load
-    /// includes at most 256 distinct files. Each level is read in a round of its own, so a
-    /// depth near the engine's round limit (64) fails with [`ConfigError::RoundLimit`] first.
+    /// How many levels of includes may sit below the root or a profile: 8 by default, at
+    /// most 32. A larger value is clamped to 32. Each level is read in a round of its own, so a
+    /// depth of `d` takes about `d + 3` of the engine's 64 rounds; the clamp keeps every chain
+    /// that is too deep failing with [`IncludeError::TooDeep`](crate::IncludeError::TooDeep)
+    /// rather than [`ConfigError::RoundLimit`]. One load includes at most 256 distinct files.
     #[must_use]
     pub fn include_depth(self, depth: usize) -> Self {
-        Self { depth, ..self }
+        Self {
+            depth: depth.min(MAX_INCLUDE_DEPTH),
+            ..self
+        }
     }
 
     /// Selects the environment and the profiles again at every reload instead of keeping the

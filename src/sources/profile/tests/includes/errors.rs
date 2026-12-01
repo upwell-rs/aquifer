@@ -191,6 +191,29 @@ fn includes_nest_up_to_the_depth_and_no_further() {
     assert_eq!(layers(&raised).len(), 10);
 }
 
+#[test]
+fn a_depth_above_the_maximum_is_clamped_so_a_chain_too_deep_fails_as_too_deep() {
+    let at_most = TempDir::new().expect("create a temp dir");
+    chain(at_most.path(), 32);
+    let beyond = TempDir::new().expect("create a temp dir");
+    chain(beyond.path(), 33);
+
+    let thirty_two =
+        load(plan(at_most.path(), &[]).include_depth(1000)).expect("thirty-two levels load");
+    let thirty_three = load(plan(beyond.path(), &[]).include_depth(1000))
+        .err()
+        .expect("thirty-three levels fail");
+
+    assert_eq!(layers(&thirty_two).len(), 33);
+    assert_eq!(
+        include_error(thirty_three),
+        (
+            beyond.path().join("dev.n32.lists"),
+            IncludeError::TooDeep { limit: 32 }
+        )
+    );
+}
+
 /// A root including `count` files, all present.
 fn wide(dir: &Path, count: usize) -> PathBuf {
     let listed: Vec<String> = (0..count).map(|index| format!("f{index}")).collect();

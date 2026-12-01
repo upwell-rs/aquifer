@@ -583,7 +583,8 @@ The run returns:
 Notes:
 
 - **`MAX_ROUNDS = 64` (my call).** It is a constant, like `MAX_RESOLUTION_DEPTH`.
-  - `ProfilePlan` uses at most 3 + the include depth rounds: 11 at the default depth of 8.
+  - `ProfilePlan` uses at most 3 + the include depth rounds: 11 at the default depth of 8, 35
+    at the maximum of 32.
   - The cap exists so that a buggy third-party plan fails instead of spinning.
 - **Cycle detection lives where a plan can loop on data: the include graph** (see
   [Includes](#includes-a-dependency-graph)). The engine's own guarantee is termination through
@@ -877,7 +878,8 @@ impl<N: Narrowing> ProfilePlan<N> {
     pub fn profiles(self, select: Select) -> Self;
     /// Honour `key` in every loaded file: a name or an array of names, each a dependency.
     pub fn includes(self, key: impl Into<Cow<'static, str>>) -> Self;
-    /// How many levels of includes may sit below the root or a profile (default 8).
+    /// How many levels of includes may sit below the root or a profile (default 8, at most
+    /// 32: a larger value is clamped).
     pub fn include_depth(self, depth: usize) -> Self;
     /// Select again at every reload instead of keeping the load's selection.
     pub fn reselect_on_reload(self) -> Self;
@@ -1025,6 +1027,10 @@ dev.caching.toml → dev.redis.toml`.
 - **Depth.** A node first reached more than `include_depth` levels below the root or a profile
   fails with `Include { origin, reason: TooDeep { limit } }`. The default depth is 8 (my call);
   the previous draft's 4 was tight for redis → caching → … chains.
+  - **The depth is clamped to 32 (coordinator's ruling, 2026-12-01).** Each level costs a round,
+    so a depth of `d` takes about `d + 3` of the 64 rounds; with the clamp, a chain too deep
+    always fails as `TooDeep` before the engine's `RoundLimit`. The maximum is a private
+    constant: the docs name it, and `TooDeep { limit }` reports it.
 - **Count.** More than `MAX_INCLUDES = 256` distinct included files in one run fails with
   `TooMany { limit }` (my call). This bounds a wide, shallow graph that the depth cap does not.
 
