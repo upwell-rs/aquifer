@@ -5,11 +5,9 @@ mod load;
 mod read;
 mod tree;
 
-use std::path::PathBuf;
-
 use crate::format::Enabled;
-use crate::sources::BoxedPlan;
-use crate::{ConfigValue, Resolver, ResolverChain};
+use crate::sources::{BoxedPlan, Origin};
+use crate::{ConfigValue, Resolver, ResolverChain, WatchHint};
 
 use super::ConfigBinding;
 
@@ -59,7 +57,10 @@ pub struct ConfigManager<S = Enabled> {
     resolvers: ResolverChain,
     /// The load's plan in its final state; a reload runs it again with `S`.
     plan: BoxedPlan<S>,
-    sources: Vec<PathBuf>,
+    /// Each layer's origin, in merge order.
+    sources: Vec<Origin>,
+    /// What the load looked at: every requested source's hint, present or not, and the plan's.
+    watch: Vec<WatchHint>,
     /// The config types registered at property paths, whose defaults are seeded into the
     /// tree so one path's default may reference another.
     bindings: Vec<ConfigBinding>,
@@ -86,10 +87,17 @@ impl<S> ConfigManager<S> {
         self.root.get_path(path).is_some()
     }
 
-    /// The files this manager was loaded from, in merge order. A reload searches for them
-    /// again, so a [`Reloader`](crate::Reloader) reports the files of its committed tree.
-    pub fn sources(&self) -> &[PathBuf] {
+    /// Where each layer of the loaded tree came from, in merge order: files, in-memory
+    /// documents and custom sources. A reload runs the plan again, so a
+    /// [`Reloader`](crate::Reloader) reports the origins of its committed tree.
+    pub fn sources(&self) -> &[Origin] {
         &self.sources
+    }
+
+    /// What a watcher should observe so that a change triggers a reload: every source the load
+    /// requested, present or not, and what its plan watched, deduplicated.
+    pub fn watch_hints(&self) -> &[WatchHint] {
+        &self.watch
     }
 
     /// The merged tree as loaded.

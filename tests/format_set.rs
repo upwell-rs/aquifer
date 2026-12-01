@@ -6,6 +6,7 @@
 use std::fs;
 use std::path::Path;
 
+use aquifer::sources::Origin;
 use aquifer::{
     ConfigManager, ConfigValue, Cons, Enabled, Format, FormatId, Reloader, TemplateError,
 };
@@ -77,7 +78,10 @@ fn a_set_headed_by_a_custom_format_loads_its_files() {
         manager.get::<String>("name").expect("name is set"),
         "custom"
     );
-    assert_eq!(manager.sources(), [dir.path().join("application.test")]);
+    assert_eq!(
+        manager.sources(),
+        [Origin::File(dir.path().join("application.test"))]
+    );
 }
 
 #[test]
@@ -124,5 +128,8 @@ fn a_format_already_in_the_set_reads_its_files_once() {
 
     let manager = load::<Cons<aquifer::Toml, Enabled>>(dir.path());
 
-    assert_eq!(manager.sources(), [dir.path().join("application.toml")]);
+    assert_eq!(
+        manager.sources(),
+        [Origin::File(dir.path().join("application.toml"))]
+    );
 }

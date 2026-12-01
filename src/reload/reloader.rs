@@ -1,6 +1,5 @@
 //! The reloader: binding typed handles and staging reloads over a shared state.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use arc_swap::ArcSwap;
@@ -12,6 +11,7 @@ use super::live::Live;
 use super::staged::StagedReload;
 use super::state::{Bound, State};
 use crate::managed::config_with_snapshot;
+use crate::sources::Origin;
 use crate::{
     ConfigError, ConfigManager, ConfigOverlay, ConfigProperties, Enabled, FormatSet, ReloadCause,
     ReloadSummary, ReloadTarget, WatchHint,
@@ -21,8 +21,8 @@ use crate::{
 ///
 /// It keeps the manager's format set `S`, so a reload reads with the formats the manager
 /// was loaded with. `S` defaults to [`Enabled`](crate::Enabled), built from every active
-/// format feature; name a format, as in `Reloader<Toml>`, to pick a specific one. Cheap to clone; every clone drives the same state. See the
-/// [module docs](super).
+/// format feature; name a format, as in `Reloader<Toml>`, to pick a specific one. Cheap to
+/// clone; every clone drives the same state. See the [module docs](super).
 pub struct Reloader<S = Enabled> {
     shared: Arc<Shared<S>>,
 }
@@ -31,6 +31,9 @@ pub struct Reloader<S = Enabled> {
 pub(crate) struct Shared<S> {
     pub(crate) manager: ConfigManager<S>,
     pub(crate) state: ArcSwap<State>,
+    /// The hints of the last failed reload, watched beside the committed ones until a reload
+    /// commits. Never part of the committed state.
+    failed: ArcSwap<Vec<WatchHint>>,
 }
 
 impl<S> Clone for Reloader<S> {
@@ -41,12 +44,25 @@ impl<S> Clone for Reloader<S> {
     }
 }
 
+impl<S> Shared<S> {
+    /// Records the hints of a reload that failed.
+    pub(crate) fn record_failure(&self, watch: Vec<WatchHint>) {
+        self.failed.store(Arc::new(watch));
+    }
+
+    /// Forgets the last failed reload's hints, once a reload committed.
+    pub(crate) fn clear_failure(&self) {
+        self.failed.store(Arc::new(Vec::new()));
+    }
+}
+
 impl<S: FormatSet> Reloader<S> {
     /// Takes over a loaded manager. Its merged tree becomes generation `0`.
     pub fn new(manager: ConfigManager<S>) -> Self {
         let state = State {
             root: Arc::new(manager.root().clone()),
             sources: manager.sources().into(),
+            watch: manager.watch_hints().into(),
             generation: 0,
             bindings: Vec::new(),
         };
@@ -55,6 +71,7 @@ impl<S: FormatSet> Reloader<S> {
             shared: Arc::new(Shared {
                 manager,
                 state: ArcSwap::from_pointee(state),
+                failed: ArcSwap::from_pointee(Vec::new()),
             }),
         }
     }
@@ -121,11 +138,27 @@ impl<S: FormatSet> Reloader<S> {
         self.shared.manager.get_in(&state.root, path)
     }
 
-    /// The files the committed tree was read from, in merge order. A reload searches for
-    /// them again, so this follows the commits: a profile file created after load appears
+    /// Where each layer of the committed tree came from, in merge order. A reload runs the
+    /// plan again, so this follows the commits: a profile file created after load appears
     /// once a reload that read it commits.
-    pub fn sources(&self) -> Vec<PathBuf> {
+    pub fn sources(&self) -> Vec<Origin> {
         self.shared.state.load().sources.to_vec()
+    }
+
+    /// What a watcher should observe so that a change triggers a reload: every hint of the
+    /// committed run (each source it requested, present or not, and what its plan watched),
+    /// then those of the last failed reload that are not among them. A failed reload's hints
+    /// stay until a reload commits, so creating the file it missed triggers the next reload.
+    pub fn watch_hints(&self) -> Vec<WatchHint> {
+        let mut hints = self.shared.state.load().watch.to_vec();
+
+        for hint in self.shared.failed.load().iter() {
+            if !hints.contains(hint) {
+                hints.push(hint.clone());
+            }
+        }
+
+        hints
     }
 }
 
@@ -133,13 +166,13 @@ impl<S: FormatSet> ReloadTarget for Reloader<S> {
     type Error = ReloadError;
 
     fn watch_hints(&self) -> Vec<WatchHint> {
-        Reloader::sources(self)
-            .into_iter()
-            .map(WatchHint::File)
-            .collect()
+        Reloader::watch_hints(self)
     }
 
     fn trigger_reload(&self, _cause: ReloadCause) -> Result<ReloadSummary, ReloadError> {
         self.reload()
     }
 }
+
+#[cfg(test)]
+mod tests;

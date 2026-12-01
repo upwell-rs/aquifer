@@ -11,7 +11,7 @@ use std::sync::Arc;
 use super::origin::{Origin, Presence};
 use crate::format::{Enabled, Format, FormatSet, Nil};
 use crate::managed::ConfigError;
-use crate::{ConfigValue, TemplateError};
+use crate::{ConfigValue, TemplateError, WatchHint};
 
 /// The label of an in-memory document.
 const IN_MEMORY: &str = "<in-memory>";
@@ -32,6 +32,12 @@ pub trait Source: Send + Sync + 'static {
     fn presence(&self) -> Presence {
         Presence::Required
     }
+
+    /// What a watcher should observe so that a change to it triggers a reload, recorded
+    /// whether or not the source is present. Defaults to nothing.
+    fn watch(&self) -> Option<WatchHint> {
+        None
+    }
 }
 
 /// A shared source, so sources chosen at runtime can sit in one list.
@@ -46,6 +52,10 @@ impl<T: Source + ?Sized> Source for Arc<T> {
 
     fn presence(&self) -> Presence {
         (**self).presence()
+    }
+
+    fn watch(&self) -> Option<WatchHint> {
+        (**self).watch()
     }
 }
 
@@ -171,6 +181,11 @@ impl<S: FormatSet> Source for File<S> {
 
     fn presence(&self) -> Presence {
         self.presence
+    }
+
+    /// The file, even while it is absent, so a watcher sees it created.
+    fn watch(&self) -> Option<WatchHint> {
+        Some(WatchHint::File(self.path().to_path_buf()))
     }
 }
 

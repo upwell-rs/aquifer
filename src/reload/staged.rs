@@ -1,6 +1,5 @@
 //! A staged, not yet published reload.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde::de::DeserializeOwned;
@@ -10,7 +9,10 @@ use super::error::ReloadError;
 use super::reloader::Shared;
 use super::state::{Bound, State};
 use crate::managed::Discovered;
-use crate::{ConfigError, ConfigOverlay, ConfigValue, Enabled, FormatSet, ReloadSummary};
+use crate::sources::Origin;
+use crate::{
+    ConfigError, ConfigOverlay, ConfigValue, Enabled, FormatSet, ReloadSummary, WatchHint,
+};
 
 /// A binding whose value a staged reload changes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,7 +30,8 @@ pub struct StagedReload<S = Enabled> {
     shared: Arc<Shared<S>>,
     base: Arc<State>,
     root: Arc<ConfigValue>,
-    sources: Arc<[PathBuf]>,
+    sources: Arc<[Origin]>,
+    watch: Arc<[WatchHint]>,
     entries: Vec<Entry>,
     changed: Vec<Changed>,
 }
@@ -40,63 +43,49 @@ struct Entry {
 }
 
 impl<S: FormatSet> StagedReload<S> {
+    /// Re-reads the configuration and stages every binding. A failure, of the re-read or of a
+    /// binding, records the run's hints as the last failed reload's.
     pub(crate) fn prepare(
         shared: Arc<Shared<S>>,
         overlay: &ConfigOverlay,
     ) -> Result<Self, ReloadError> {
         let base = shared.state.load_full();
-        let Discovered { root, sources } = shared
-            .manager
-            .reread(overlay)
-            .map_err(|error| ReloadError::Load(Box::new(error)))?;
-        let generation = base.generation + 1;
-        let mut entries = Vec::with_capacity(base.bindings.len());
-        let mut changed = Vec::new();
+        let Discovered {
+            root,
+            sources,
+            watch,
+        } = match shared.manager.reread(overlay) {
+            Ok(discovered) => discovered,
+            Err(failed) => {
+                shared.record_failure(failed.watch);
 
-        for bound in &base.bindings {
-            let binding = &bound.binding;
-            let staged = binding
-                .stage(
-                    shared.manager.resolvers(),
-                    &root,
-                    generation,
-                    &bound.committed,
-                )
-                .map_err(|source| ReloadError::Bind {
-                    path: binding.path().to_string(),
-                    type_name: binding.type_name(),
-                    source: Box::new(source),
-                })?;
-            let Some(staged) = staged else {
-                continue;
-            };
-
-            if staged.changed {
-                changed.push(Changed {
-                    path: binding.path().to_string(),
-                    type_name: binding.type_name(),
-                });
+                return Err(ReloadError::Load(failed.error));
             }
+        };
+        let (entries, changed) = match stage_bindings(&shared, &base, &root) {
+            Ok(staged) => staged,
+            Err(error) => {
+                shared.record_failure(watch);
 
-            entries.push(Entry {
-                binding: Arc::clone(binding),
-                staged,
-            });
-        }
+                return Err(error);
+            }
+        };
 
         Ok(Self {
             shared,
             base,
             root: Arc::new(root),
             sources: sources.into(),
+            watch: watch.into(),
             entries,
             changed,
         })
     }
 
-    /// Whether committing would change nothing: the re-read tree and the files it was read
-    /// from are identical to the committed ones, and no binding changed (a binding also
-    /// changes when only a placeholder it consumed now resolves differently).
+    /// Whether committing would change nothing: the re-read tree and the origins of its layers
+    /// are identical to the committed ones, and no binding changed (a binding also changes
+    /// when only a placeholder it consumed now resolves differently). Watch hints are not
+    /// compared: an empty commit adopts new ones without a new generation.
     pub fn is_empty(&self) -> bool {
         self.changed.is_empty() && self.root == self.base.root && self.sources == self.base.sources
     }
@@ -136,12 +125,22 @@ impl<S: FormatSet> StagedReload<S> {
         Ok(summary)
     }
 
-    /// Swaps in the committed state and returns the publish steps still to run, so a test
-    /// can interleave another reload between the two halves of a commit.
+    /// Swaps in the committed state, forgets the last failed reload's hints, and returns the
+    /// publish steps still to run, so a test can interleave another reload between the two
+    /// halves of a commit.
     ///
     /// Every binding's record is published, changed or not, so a commit that returns also
     /// finishes publishing the records an earlier, still-publishing commit installed.
     pub(crate) fn install(self) -> Result<(ReloadSummary, Vec<Publish>), ReloadError> {
+        let shared = Arc::clone(&self.shared);
+        let installed = self.swap()?;
+
+        shared.clear_failure();
+
+        Ok(installed)
+    }
+
+    fn swap(self) -> Result<(ReloadSummary, Vec<Publish>), ReloadError> {
         if self.is_empty() {
             let summary = self.commit_unchanged()?;
 
@@ -163,6 +162,7 @@ impl<S: FormatSet> StagedReload<S> {
         let next = Arc::new(State {
             root: Arc::clone(&self.root),
             sources: Arc::clone(&self.sources),
+            watch: Arc::clone(&self.watch),
             generation,
             bindings,
         });
@@ -187,8 +187,19 @@ impl<S: FormatSet> StagedReload<S> {
             .collect()
     }
 
+    /// Commits a reload that changes no value: the generation stays, and the re-read hints
+    /// replace the committed ones when they differ, so a newly requested absent file is
+    /// watched.
     fn commit_unchanged(&self) -> Result<ReloadSummary, ReloadError> {
-        if !Arc::ptr_eq(&self.shared.state.load(), &self.base) {
+        let current = if self.watch == self.base.watch {
+            self.shared.state.load()
+        } else {
+            let next = Arc::new(self.base.with_watch(Arc::clone(&self.watch)));
+
+            self.shared.state.compare_and_swap(&self.base, next)
+        };
+
+        if !Arc::ptr_eq(&current, &self.base) {
             return Err(ReloadError::Stale);
         }
 
@@ -197,4 +208,49 @@ impl<S: FormatSet> StagedReload<S> {
             changed: 0,
         })
     }
+}
+
+/// Stages every binding of `base` against `root`: each live binding's staged value, and the
+/// bindings that changed.
+fn stage_bindings<S>(
+    shared: &Shared<S>,
+    base: &State,
+    root: &ConfigValue,
+) -> Result<(Vec<Entry>, Vec<Changed>), ReloadError> {
+    let generation = base.generation + 1;
+    let mut entries = Vec::with_capacity(base.bindings.len());
+    let mut changed = Vec::new();
+
+    for bound in &base.bindings {
+        let binding = &bound.binding;
+        let staged = binding
+            .stage(
+                shared.manager.resolvers(),
+                root,
+                generation,
+                &bound.committed,
+            )
+            .map_err(|source| ReloadError::Bind {
+                path: binding.path().to_string(),
+                type_name: binding.type_name(),
+                source: Box::new(source),
+            })?;
+        let Some(staged) = staged else {
+            continue;
+        };
+
+        if staged.changed {
+            changed.push(Changed {
+                path: binding.path().to_string(),
+                type_name: binding.type_name(),
+            });
+        }
+
+        entries.push(Entry {
+            binding: Arc::clone(binding),
+            staged,
+        });
+    }
+
+    Ok((entries, changed))
 }

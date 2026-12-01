@@ -1,6 +1,7 @@
 //! Engine tests: the run loop's rounds and presence policy, and probe-then-layer. The
 //! fixtures below are a scripted plan and sources that count their reads.
 
+mod hints;
 mod probes;
 mod reads;
 mod rounds;
@@ -13,11 +14,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use super::table;
 use crate::format::Nil;
 use crate::managed::ConfigError;
-use crate::sources::engine::{Run, run};
+use crate::sources::engine::{Failed, Run, run};
 use crate::sources::origin::{Origin, Presence};
 use crate::sources::source::Source;
 use crate::sources::{Flow, Phase, Plan, Requests, Round};
-use crate::{ConfigValue, ProviderError, Resolver, ResolverChain};
+use crate::{ConfigValue, ProviderError, Resolver, ResolverChain, WatchHint};
 
 /// What a scripted plan does in one round.
 type Step = dyn Fn(&Round<'_, Nil>, &mut Requests) -> Result<Flow, ConfigError> + Send + Sync;
@@ -74,6 +75,10 @@ impl Source for Counting {
 
         Ok(Some(self.value.clone()))
     }
+
+    fn watch(&self) -> Option<WatchHint> {
+        file_hint(&self.origin)
+    }
 }
 
 /// A source that is never there.
@@ -104,6 +109,17 @@ impl Source for Absent {
     fn presence(&self) -> Presence {
         self.presence
     }
+
+    fn watch(&self) -> Option<WatchHint> {
+        file_hint(&self.origin)
+    }
+}
+
+/// The hint a file at `origin` reports, so the fixtures are watched like files.
+fn file_hint(origin: &Origin) -> Option<WatchHint> {
+    origin
+        .path()
+        .map(|path| WatchHint::File(path.to_path_buf()))
 }
 
 /// A resolver that owns every key and fails.
@@ -116,6 +132,11 @@ impl Resolver for Failing {
 }
 
 pub(super) fn load<P: Plan<Nil>>(plan: P) -> Result<Run<P>, ConfigError> {
+    attempt(plan).map_err(ConfigError::from)
+}
+
+/// [`load`], keeping a failed run's hints.
+pub(super) fn attempt<P: Plan<Nil>>(plan: P) -> Result<Run<P>, Failed> {
     run::<Nil, P>(plan, Phase::Load, &ResolverChain::empty())
 }
 

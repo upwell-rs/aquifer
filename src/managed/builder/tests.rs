@@ -7,7 +7,7 @@ use tempfile::TempDir;
 use crate::managed::{ConfigError, ConfigManager, ConfigOverlay};
 use crate::sources::tests::{Lines, table, write};
 use crate::sources::{Files, Memory, Origin, Single};
-use crate::{MapResolver, ResolverChain};
+use crate::{MapResolver, ResolverChain, WatchHint};
 
 fn resolver(key: &str, value: &str) -> MapResolver {
     MapResolver(HashMap::from([(key.to_string(), value.to_string())]))
@@ -26,7 +26,19 @@ fn plans_layer_in_builder_order_so_the_last_wins() {
         .expect("the load succeeds");
 
     assert_eq!(manager.root(), &table(&[("name", "memory"), ("port", "1")]));
-    assert_eq!(manager.sources(), [file], "sources lists the files");
+    assert_eq!(
+        manager.sources(),
+        [
+            Origin::File(file.clone()),
+            Origin::Memory("<in-memory>".into())
+        ],
+        "sources lists every layer's origin"
+    );
+    assert_eq!(
+        manager.watch_hints(),
+        [WatchHint::File(file)],
+        "a document is not watched"
+    );
 }
 
 #[test]
@@ -42,7 +54,8 @@ fn formats_choose_what_plans_search() {
         .expect("the directory loads");
 
     assert_eq!(manager.root(), &table(&[("a", "lines")]));
-    assert_eq!(manager.sources(), [lines]);
+    assert_eq!(manager.sources(), [Origin::File(lines.clone())]);
+    assert_eq!(manager.watch_hints(), [WatchHint::File(lines)]);
 }
 
 #[test]
@@ -81,8 +94,17 @@ fn a_reload_runs_the_stored_plan_again() {
         .expect("the reread succeeds");
 
     assert!(manager.sources().is_empty());
+    assert_eq!(
+        manager.watch_hints(),
+        [WatchHint::File(created.clone())],
+        "the absent candidate is watched"
+    );
     assert_eq!(reread.root, table(&[("a", "1")]));
-    assert_eq!(reread.sources, [created], "the reload searches again");
+    assert_eq!(
+        reread.sources,
+        [Origin::File(created)],
+        "the reload searches again"
+    );
 }
 
 #[test]

@@ -8,11 +8,13 @@ use notify::event::{AccessKind, AccessMode, ModifyKind};
 
 use crate::WatchHint;
 
-/// The hinted files, absolute and canonical, as events may name them, and the directories on the
-/// way to them.
+/// The hinted files and directories, absolute and canonical, as events may name them, and the
+/// directories on the way to them.
 #[derive(Debug, Default)]
 pub(super) struct Filter {
     files: HashSet<PathBuf>,
+    /// Hinted directories: an event on any entry of one may change its listing.
+    listed: HashSet<PathBuf>,
     /// Directories that do not exist yet: any event on one may be the directory appearing.
     missing: HashSet<PathBuf>,
     /// Directories that exist: only their removal or renaming matters, since backends such as
@@ -25,29 +27,42 @@ impl Filter {
         let mut filter = Self::default();
 
         for hint in hints {
-            let WatchHint::File(path) = hint;
-            let path = absolute(path);
-
-            for form in [canonical(&path), path] {
-                for ancestor in form.ancestors().skip(1) {
-                    let dirs = if ancestor.exists() {
-                        &mut filter.present
-                    } else {
-                        &mut filter.missing
-                    };
-
-                    dirs.insert(ancestor.to_path_buf());
+            match hint {
+                WatchHint::File(path) => {
+                    for form in forms(path) {
+                        filter.on_the_way_to(form.ancestors().skip(1));
+                        filter.files.insert(form);
+                    }
                 }
 
-                filter.files.insert(form);
+                WatchHint::Dir(path) => {
+                    for form in forms(path) {
+                        filter.on_the_way_to(form.ancestors());
+                        filter.listed.insert(form);
+                    }
+                }
             }
         }
 
         filter
     }
 
-    /// Whether `event` touches a hinted file, lies on the path to one that does not exist yet,
-    /// or names no path at all (a rescan). Reads of a file are ignored.
+    /// Records `dirs`, the directories on the way to a hint, as present or missing.
+    fn on_the_way_to<'a>(&mut self, dirs: impl Iterator<Item = &'a Path>) {
+        for dir in dirs {
+            let set = if dir.exists() {
+                &mut self.present
+            } else {
+                &mut self.missing
+            };
+
+            set.insert(dir.to_path_buf());
+        }
+    }
+
+    /// Whether `event` touches a hinted file or an entry of a hinted directory, lies on the path
+    /// to one that does not exist yet, or names no path at all (a rescan). Reads of a file are
+    /// ignored.
     pub(super) fn matches(&self, event: &notify::Event) -> bool {
         if matches!(
             event.kind,
@@ -57,10 +72,11 @@ impl Filter {
         }
 
         event.paths.is_empty()
-            || event
-                .paths
-                .iter()
-                .any(|path| self.files.contains(path) || self.on_the_way(event.kind, path))
+            || event.paths.iter().any(|path| {
+                self.files.contains(path)
+                    || path.parent().is_some_and(|dir| self.listed.contains(dir))
+                    || self.on_the_way(event.kind, path)
+            })
     }
 
     /// Whether `event` names a directory on the path to a hinted file (not the file itself):
@@ -84,26 +100,31 @@ fn removes_or_moves(kind: EventKind) -> bool {
     )
 }
 
-/// The directories to watch for `hints`: each file's directory, or the nearest ancestor that
-/// exists when that directory does not exist yet.
+/// The directories to watch for `hints`: each file's directory and each hinted directory, or
+/// the nearest ancestor that exists while one does not exist yet.
 pub(super) fn watch_dirs(hints: &[WatchHint]) -> HashSet<PathBuf> {
     hints
         .iter()
-        .map(|hint| {
-            let WatchHint::File(path) = hint;
-
-            nearest_existing_dir(&absolute(path))
+        .map(|hint| match hint {
+            WatchHint::File(path) => nearest_existing_dir(absolute(path).ancestors().skip(1)),
+            WatchHint::Dir(path) => nearest_existing_dir(absolute(path).ancestors()),
         })
         .collect()
+}
+
+/// `path` as events may name it: absolute with its symlinks resolved, and absolute as given.
+fn forms(path: &Path) -> [PathBuf; 2] {
+    let path = absolute(path);
+
+    [canonical(&path), path]
 }
 
 fn absolute(path: &Path) -> PathBuf {
     std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
-fn nearest_existing_dir(file: &Path) -> PathBuf {
-    file.ancestors()
-        .skip(1)
+fn nearest_existing_dir<'a>(mut candidates: impl Iterator<Item = &'a Path>) -> PathBuf {
+    candidates
         .find(|dir| dir.is_dir())
         .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
 }

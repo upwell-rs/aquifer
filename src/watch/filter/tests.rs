@@ -117,3 +117,62 @@ fn a_missing_directory_falls_back_to_its_nearest_existing_ancestor() {
         HashSet::from([dir.path().join("a")])
     );
 }
+
+fn listed(path: &Path) -> WatchHint {
+    WatchHint::Dir(path.to_path_buf())
+}
+
+#[test]
+fn an_entry_of_a_hinted_directory_matches_and_one_of_another_directory_does_not() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let conf_d = dir.path().join("conf.d");
+    let other = dir.path().join("other");
+    fs::create_dir_all(&conf_d).expect("create conf.d");
+    fs::create_dir_all(&other).expect("create other");
+
+    let filter = Filter::new(&[listed(&conf_d)]);
+
+    let created = event(
+        EventKind::Create(CreateKind::File),
+        &conf_d.join("10-db.toml"),
+    );
+    let elsewhere = event(
+        EventKind::Create(CreateKind::File),
+        &other.join("10-db.toml"),
+    );
+
+    assert!(
+        filter.matches(&created),
+        "an entry appearing changes the listing"
+    );
+    assert!(
+        !filter.hits_ancestor(&created),
+        "an entry is not on the way to the directory"
+    );
+    assert!(!filter.matches(&elsewhere));
+}
+
+#[test]
+fn a_missing_hinted_directory_matches_when_it_appears_and_asks_to_rearm() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let conf_d = dir.path().join("conf.d");
+
+    let filter = Filter::new(&[listed(&conf_d)]);
+
+    let appeared = event(EventKind::Create(CreateKind::Folder), &conf_d);
+
+    assert!(filter.matches(&appeared) && filter.hits_ancestor(&appeared));
+}
+
+#[test]
+fn a_directory_is_watched_itself_or_through_its_nearest_existing_ancestor() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let conf_d = dir.path().join("conf.d");
+
+    let absent = watch_dirs(&[listed(&conf_d)]);
+    fs::create_dir_all(&conf_d).expect("create conf.d");
+    let present = watch_dirs(&[listed(&conf_d)]);
+
+    assert_eq!(absent, HashSet::from([dir.path().to_path_buf()]));
+    assert_eq!(present, HashSet::from([conf_d]));
+}

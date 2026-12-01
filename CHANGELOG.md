@@ -102,6 +102,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ConfigManager<S>`, which keeps its plan and runs it again with `S` at every reload.
   `Chain`, `Sources`, `Plans<S = Enabled>` and `BoxedPlan<S = Enabled>` compose plans; only
   the plan is erased in a `BoxedPlan`, never the set.
+- Watch hints from plans (#3, #7). `Source::watch` says what to watch for a source (a `File`
+  is watched whether or not it exists), `Requests::watch` adds what a plan looked at itself,
+  and `WatchHint::Dir` names a directory whose listing matters, which `NotifyWatcher` watches
+  directly. `ConfigManager::watch_hints()` and `Reloader::watch_hints()` list them. A
+  reloader now watches every file its plan requested, present or not, so an optional file
+  created after load triggers a reload. A failed reload's hints are watched beside the
+  committed ones until a reload commits, so creating the file a reload missed triggers the
+  next one.
 
 ### Changed
 
@@ -139,6 +147,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   still work, with the manager's set. Without profiles, load with
   `ConfigManager::load(Files::new(dir, "application"))` or the builder instead; the plan that
   replaces profile loading comes with the `profiles` feature (#3, #4).
+- **Breaking:** `ConfigManager::sources()` returns `&[Origin]` and `Reloader::sources()`
+  returns `Vec<Origin>` instead of file paths: one origin per merged layer, in merge order. An
+  in-memory document now appears as `Origin::Memory("<in-memory>")` instead of being left out.
+  To migrate, read `origin.path()` where you read a path (#3).
 - A profile name must match `[A-Za-z0-9_-][A-Za-z0-9_.-]*`. A name that does not (one with a
   `/`, a space, a leading `.`, or an empty one) is skipped with a warning naming its position
   instead of being joined into a file path, so a profile can no longer read a file outside its
