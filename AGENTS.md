@@ -54,9 +54,10 @@ hand, run `/plugin marketplace add retrokiller543/rustsmith`, then `/plugin inst
 Releases run through [release-flow](https://github.com/retrokiller543/release-flow)
 (`.github/workflows/release.yaml`, `release-plz.toml`); the README there describes the flow.
 
-- **Changelog by hand.** Every user-visible change adds its entry to `CHANGELOG.md` under
-  `## [Unreleased]`, in the same PR. A release PR only adds the version heading above those
-  entries; it never writes entries from commit messages.
+- **Generated changelog.** release-plz writes `CHANGELOG.md` from the conventional squash-commit
+  titles when a release PR is opened, so pull requests never edit it: give each one a clear
+  `type(scope)!: summary (#issue)` title instead. A stable release folds the sections of its
+  pre-releases into its own (release-flow).
 - **Versions.** The workspace stays at `0.0.0` until the first release, which runs *Release* on
   the release branch with `version: 0.1.0` and `pre: pre`. Never edit the version by hand: the
   release PR sets it, and merging it publishes.
