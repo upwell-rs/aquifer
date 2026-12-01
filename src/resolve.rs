@@ -5,6 +5,10 @@ use crate::error::{TemplateError, TemplateErrorKind};
 use crate::provider::ProviderError;
 use crate::value::{ConfigStr, ConfigValue, Placeholder, Segment, lookup_path};
 
+mod dependency;
+
+pub(crate) use dependency::ResolvedDependency;
+
 /// Maximum nesting depth for transitive placeholder resolution. Cycle detection
 /// catches references that repeat; this caps a non-repeating *linear* chain so it
 /// fails with a clear error instead of overflowing the stack.
@@ -88,14 +92,6 @@ impl ResolverChain {
     }
 }
 
-/// One placeholder result observed by the exact typed deserialization pass that
-/// produced a config value.
-#[derive(Clone, PartialEq)]
-pub(crate) struct ResolvedDependency {
-    pub(crate) placeholder: Placeholder,
-    pub(crate) value: String,
-}
-
 /// Per-deserialization resolution context: the root tree (for property-path
 /// references), resolver chain, aggregate work counters, and an in-flight key stack.
 ///
@@ -127,11 +123,10 @@ impl<'cfg, 'r> ResolveCtx<'cfg, 'r> {
         self.resolved_dependencies
     }
 
+    /// Records that `placeholder` resolved to `value`, keeping only a hash of the value.
     fn record_resolved(&mut self, placeholder: &Placeholder, value: &str) {
-        self.resolved_dependencies.push(ResolvedDependency {
-            placeholder: placeholder.clone(),
-            value: value.to_string(),
-        });
+        self.resolved_dependencies
+            .push(ResolvedDependency::new(placeholder, value));
     }
 
     fn consume_step(&mut self) -> Result<(), TemplateError> {

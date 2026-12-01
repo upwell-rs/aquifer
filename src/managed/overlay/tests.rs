@@ -97,3 +97,17 @@ fn out_of_range_numbers_are_rejected_instead_of_converted() {
 
     assert!(overlay.is_empty());
 }
+
+#[test]
+fn debug_lists_the_assigned_paths_but_not_their_values() {
+    let mut overlay = ConfigOverlay::default();
+
+    overlay
+        .set("db.password", "hunter2")
+        .expect("valid assignment");
+
+    let printed = format!("{overlay:?}");
+
+    assert!(printed.contains("db.password"), "{printed}");
+    assert!(!printed.contains("hunter2"), "{printed}");
+}

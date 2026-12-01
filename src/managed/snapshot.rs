@@ -10,15 +10,19 @@ use crate::resolve::{ResolveCtx, ResolvedDependency};
 use crate::{ConfigValue, ResolverChain};
 
 /// The dependency-aware view of one config binding at its last successful commit.
+///
+/// `raw` is the binding's unresolved subtree, a copy of part of the committed tree the
+/// reloader keeps anyway. `resolved` holds each consumed placeholder with a keyed hash of its
+/// value, never the value: a resolver's answer, often a credential, is not retained.
 #[derive(Clone, Default, PartialEq)]
 pub(crate) struct ConfigSnapshot {
     raw: Option<ConfigValue>,
     resolved: Vec<ResolvedDependency>,
 }
 
-/// Deserializes a binding and captures the placeholder values observed by that
-/// exact pass. A second resolution pass could observe different values from a
-/// mutable resolver, so the value and its dependency fingerprint stay together.
+/// Deserializes a binding and captures a fingerprint of each placeholder value observed by
+/// that exact pass. A second resolution pass could observe different values from a mutable
+/// resolver, so the value and its dependency fingerprint stay together.
 pub(crate) fn config_with_snapshot<T: ConfigProperties>(
     resolvers: &ResolverChain,
     base: &ConfigValue,
@@ -111,6 +115,9 @@ pub(crate) fn snapshot_matches<T: ConfigProperties>(
 
     committed.resolved.iter().all(|dependency| {
         ctx.resolve_placeholder(&dependency.placeholder)
-            .is_ok_and(|value| value == dependency.value)
+            .is_ok_and(|value| dependency.matches(&value))
     })
 }
+
+#[cfg(test)]
+mod tests;

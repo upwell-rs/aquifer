@@ -34,6 +34,7 @@ toml = "1.1"
 tracing = "0.1"
 trybuild = "1"
 windows-sys = "0.61"
+zeroize = "1.8"
 
 [workspace.lints.rust]
 unsafe_code = "warn"
@@ -80,6 +81,8 @@ tokio = ["dep:tokio"]
 dirs = ["dep:etcetera", "dep:libc", "dep:windows-sys"]
 # `#[derive(Config)]`: a config type's static schema and defaults as constants.
 derive = ["dep:aquifer-macros"]
+# `Zeroize` for `Secret<T>`, and `Secret<Zeroizing<T>>` that wipes its value on drop, via `zeroize`.
+zeroize = ["dep:zeroize"]
 
 [dependencies]
 aquifer-macros = { workspace = true, optional = true }
@@ -96,6 +99,7 @@ sonic-rs = { workspace = true, optional = true }
 etcetera = { workspace = true, optional = true }
 notify = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true, features = ["rt", "signal", "sync", "time"] }
+zeroize = { workspace = true, optional = true, features = ["serde"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true, optional = true }

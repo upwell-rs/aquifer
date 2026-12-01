@@ -206,6 +206,22 @@ fn a_changed_placeholder_value_marks_its_binding_changed() {
 }
 
 #[test]
+fn an_unchanged_placeholder_value_leaves_its_binding_unchanged() {
+    let port = Arc::new(Mutex::new("1".to_string()));
+    let resolvers = ResolverChain(vec![Box::new(PortResolver(Arc::clone(&port)))]);
+    let fixture = Fixture::with_resolvers("[server]\nport = \"${PORT}\"\n", resolvers);
+    let server = fixture
+        .reloader
+        .bind::<Server>("server")
+        .expect("bind server");
+
+    let summary = fixture.reloader.reload().expect("reload");
+
+    assert_eq!(summary.changed, 0);
+    assert_eq!(server.generation(), 0);
+}
+
+#[test]
 fn a_failing_binding_aborts_the_stage_and_publishes_nothing() {
     let fixture = Fixture::new("[server]\nport = 1\n[client]\nport = 1\n");
     let server = fixture
