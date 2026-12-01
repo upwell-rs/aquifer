@@ -1,7 +1,7 @@
 //! JSON, JSON5, RON and sonic-rs JSON, each behind its feature: the same document in each reads
 //! into the same tree.
 
-use super::builtin::assert_syntax_source;
+use super::builtin::assert_syntax_error_of;
 use crate::ConfigValue;
 use crate::format::{Format, FormatSet};
 
@@ -42,10 +42,10 @@ mod json {
     }
 
     #[test]
-    fn a_json_syntax_error_keeps_the_parser_error_in_the_source_chain() {
+    fn a_json_syntax_error_is_a_syntax_error_of_its_format() {
         let error = Json::parse("{\"a\": ").expect_err("the document does not parse");
 
-        assert_syntax_source::<serde_json::Error>(error);
+        assert_syntax_error_of(Json::ID, &error);
     }
 
     #[test]
@@ -71,10 +71,10 @@ mod json5 {
     }
 
     #[test]
-    fn a_json5_syntax_error_keeps_the_parser_error_in_the_source_chain() {
+    fn a_json5_syntax_error_is_a_syntax_error_of_its_format() {
         let error = Json5::parse("{a: ").expect_err("the document does not parse");
 
-        assert_syntax_source::<::json5::Error>(error);
+        assert_syntax_error_of(Json5::ID, &error);
     }
 
     #[test]
@@ -112,10 +112,10 @@ mod ron {
     }
 
     #[test]
-    fn a_ron_syntax_error_keeps_the_parser_error_in_the_source_chain() {
+    fn a_ron_syntax_error_is_a_syntax_error_of_its_format() {
         let error = Ron::parse("(a: ").expect_err("the document does not parse");
 
-        assert_syntax_source::<::ron::error::SpannedError>(error);
+        assert_syntax_error_of(Ron::ID, &error);
     }
 
     #[test]
@@ -138,10 +138,10 @@ mod sonic {
     }
 
     #[test]
-    fn a_sonic_syntax_error_keeps_the_parser_error_in_the_source_chain() {
+    fn a_sonic_syntax_error_is_a_syntax_error_of_its_format() {
         let error = SonicJson::parse("{\"a\": ").expect_err("the document does not parse");
 
-        assert_syntax_source::<sonic_rs::Error>(error);
+        assert_syntax_error_of(SonicJson::ID, &error);
     }
 
     #[test]
@@ -159,5 +159,8 @@ fn enabled_parses_json_with_sonic_when_both_are_on() {
     let parsed =
         crate::Enabled::parse_by_extension("json", "{\"a\": ").expect("`.json` is claimed");
 
-    assert_syntax_source::<sonic_rs::Error>(parsed.expect_err("the document does not parse"));
+    assert_syntax_error_of(
+        crate::SonicJson::ID,
+        &parsed.expect_err("the document does not parse"),
+    );
 }

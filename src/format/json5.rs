@@ -3,7 +3,7 @@
 use super::render::limits::{Ints, Limits};
 use super::render::node::render_with;
 use super::tree::Raw;
-use super::{Format, FormatId, Render, RenderError};
+use super::{Format, FormatId, Render, RenderError, SyntaxError};
 use crate::error::{TemplateError, TemplateErrorKind};
 use crate::value::ConfigValue;
 
@@ -17,7 +17,14 @@ impl Format for Json5 {
     const EXTENSIONS: &'static [&'static str] = &["json5"];
 
     fn parse(text: &str) -> Result<ConfigValue, TemplateError> {
-        let raw: Raw = json5::from_str(text).map_err(|e| TemplateErrorKind::Syntax(Box::new(e)))?;
+        let raw: Raw = json5::from_str(text).map_err(|error| {
+            let syntax = match error.position() {
+                Some(at) => SyntaxError::at(Self::ID, at.line + 1, at.column + 1),
+                None => SyntaxError::new(Self::ID),
+            };
+
+            TemplateErrorKind::Syntax(syntax)
+        })?;
 
         raw.into_value()
     }

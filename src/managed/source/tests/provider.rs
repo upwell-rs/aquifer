@@ -7,6 +7,7 @@ use std::fs;
 
 use super::super::ConfigManager;
 use crate::Toml;
+use crate::format::{Location, SyntaxError};
 use crate::managed::ConfigError;
 use crate::{Files, MapResolver, ProviderError, Resolver, ResolverChain};
 use tempfile::Builder;
@@ -88,13 +89,32 @@ fn a_failing_resolver_fails_get_with_a_substitution_error_naming_the_variant() {
     }
 }
 
+/// The whole chain a caller would log (#58): a typed `SyntaxError` with the location, and no
+/// link that quotes the file, whose broken line holds a secret.
 #[test]
-fn a_toml_syntax_error_keeps_the_parser_error_in_the_source_chain() {
+fn a_toml_syntax_error_reaches_the_caller_without_quoting_the_file() {
+    let planted = "hunter2-planted";
     let resolvers = ResolverChain(vec![Box::new(MapResolver(HashMap::new()))]);
 
-    let result = manager_with("[app\nvalue = ", resolvers);
+    let result = manager_with(&format!("[app]\npassword = {planted}\n"), resolvers);
 
     let error = result.err().expect("the file does not parse");
     assert!(matches!(error, ConfigError::Parse { .. }), "{error:?}");
-    assert!(find_source::<toml::de::Error>(&error).is_some());
+
+    let syntax = find_source::<SyntaxError>(&error).expect("a SyntaxError in the chain");
+    assert_eq!(
+        syntax.location(),
+        Some(Location {
+            line: 2,
+            column: 12
+        })
+    );
+
+    let mut current: Option<&dyn Error> = Some(&error);
+    while let Some(link) = current {
+        assert!(!link.to_string().contains(planted), "{link}");
+
+        current = link.source();
+    }
+    assert!(!format!("{error:?}").contains(planted), "{error:?}");
 }

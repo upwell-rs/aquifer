@@ -1,6 +1,7 @@
 use serde::de::{Expected, Unexpected};
 use thiserror::Error;
 
+use crate::format::SyntaxError;
 use crate::provider::ProviderError;
 
 /// An error from config parsing, placeholder resolution, or typed deserialization.
@@ -153,9 +154,11 @@ pub enum TemplateErrorKind {
         source: ProviderError,
     },
 
-    /// A format parser rejected the source text; the parser's typed error is the source.
-    #[error("syntax error: {0}")]
-    Syntax(#[source] Box<dyn std::error::Error + Send + Sync + 'static>),
+    /// A format parser rejected the source text: where, and a fixed description when the
+    /// format has one, never the text itself. The [`SyntaxError`] is also the source, so a
+    /// caller walking the chain finds it.
+    #[error("{0}")]
+    Syntax(#[source] SyntaxError),
 
     #[error("{0}")]
     Message(String),
