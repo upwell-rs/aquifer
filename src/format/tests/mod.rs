@@ -21,6 +21,15 @@ mod render;
 mod serde_formats;
 mod set;
 #[cfg(any(
+    feature = "toml",
+    feature = "yaml",
+    feature = "json",
+    feature = "json5",
+    feature = "ron",
+    feature = "sonic-rs"
+))]
+mod syntax;
+#[cfg(any(
     feature = "json",
     feature = "json5",
     feature = "ron",

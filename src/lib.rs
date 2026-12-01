@@ -150,7 +150,7 @@ pub use format::Toml;
 pub use format::Yaml;
 pub use format::{
     Cons, Enabled, Format, FormatId, FormatSet, Nil, Render, RenderError, RenderErrorKind,
-    RenderSet,
+    RenderSet, SyntaxError,
 };
 pub use managed::{
     ConfigBinding, ConfigDefaults, ConfigError, ConfigManager, ConfigManagerBuilder, ConfigOverlay,

@@ -3,7 +3,7 @@
 use super::render::limits::{Ints, Limits};
 use super::render::node::render_with;
 use super::tree::Raw;
-use super::{Format, FormatId, Render, RenderError};
+use super::{Format, FormatId, Render, RenderError, SyntaxError};
 use crate::error::{TemplateError, TemplateErrorKind};
 use crate::value::ConfigValue;
 
@@ -18,8 +18,9 @@ impl Format for SonicJson {
     const EXTENSIONS: &'static [&'static str] = &["json"];
 
     fn parse(text: &str) -> Result<ConfigValue, TemplateError> {
-        let raw: Raw =
-            sonic_rs::from_str(text).map_err(|e| TemplateErrorKind::Syntax(Box::new(e)))?;
+        let raw: Raw = sonic_rs::from_str(text).map_err(|error| {
+            TemplateErrorKind::Syntax(SyntaxError::at(Self::ID, error.line(), error.column()))
+        })?;
 
         raw.into_value()
     }
