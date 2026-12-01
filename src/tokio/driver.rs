@@ -155,8 +155,8 @@ async fn run_loop(runner: Arc<dyn Runner>, inbox: Arc<AsyncInbox>, registry: Arc
             }
 
             Step::Run(pending) => {
-                let committed = runner.reload(pending.cause, pending.coalesced).await;
-                let follow_up = committed.then_some(pending.cause);
+                let finished = runner.reload(pending.cause, pending.coalesced).await;
+                let follow_up = finished.then_some(pending.cause);
 
                 registry.rearm_and_follow_up(&*inbox, runner.hints(), false, follow_up);
             }

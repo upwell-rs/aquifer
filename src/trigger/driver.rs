@@ -152,8 +152,8 @@ fn run_loop(runner: &dyn Runner, inbox: &SyncInbox, registry: &Registry) {
             }
 
             Step::Run(pending) => {
-                let committed = runner.reload(pending.cause, pending.coalesced);
-                let follow_up = committed.then_some(pending.cause);
+                let finished = runner.reload(pending.cause, pending.coalesced);
+                let follow_up = finished.then_some(pending.cause);
 
                 registry.rearm_and_follow_up(inbox, runner.hints(), false, follow_up);
             }

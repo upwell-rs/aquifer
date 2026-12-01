@@ -4,8 +4,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::*;
-use crate::trigger::ReloadCause;
 use crate::trigger::testing::{Hook, Probe, ProbeTarget, file, wait_until};
+use crate::trigger::{ReloadCause, WatchHint};
 
 const BURST: usize = 100;
 
@@ -242,14 +242,21 @@ fn a_rearm_request_re_arms_without_a_reload() {
     assert!(!requests.rearm(), "a stopped driver refuses");
 }
 
-/// Runs one reload that `break_reload` makes fail and that changes the hints, then checks that
-/// the watcher was re-armed and that no follow-up reload ran.
-fn assert_rearms_after_a_broken_reload(break_reload: fn(&Probe)) {
+/// Long enough for a follow-up reload that should not run to have run.
+const SETTLE: Duration = Duration::from_millis(300);
+
+/// A driver watching `a.toml`, whose first reload `break_reload` breaks and leaves the hints
+/// at `after`. Fires one event, waits for `attempts` reloads, then lets any extra one run.
+fn after_a_broken_reload(
+    break_reload: fn(&Probe),
+    after: Vec<WatchHint>,
+    attempts: usize,
+) -> (Arc<Probe>, Hook) {
     let probe = Probe::new();
     let watcher = Hook::default();
 
     probe.set_hints(vec![file("a.toml")]);
-    probe.set_hints_after_reload(vec![file("a.toml"), file("b.toml")]);
+    probe.set_hints_after_reload(after);
     break_reload(&probe);
 
     let handle = driver(&probe)
@@ -258,25 +265,62 @@ fn assert_rearms_after_a_broken_reload(break_reload: fn(&Probe)) {
         .expect("start");
 
     watcher.fire(1);
-    wait_until("the watcher to be re-armed", || watcher.arms().len() == 2);
-    std::thread::sleep(Duration::from_millis(300));
+    probe.wait_for_attempts(attempts);
+    std::thread::sleep(SETTLE);
     handle.stop();
 
+    (probe, watcher)
+}
+
+#[test]
+fn a_failed_reload_with_new_hints_re_arms_and_follows_up_once() {
+    let new = vec![file("a.toml"), file("b.toml")];
+
+    let (probe, watcher) = after_a_broken_reload(Probe::fail_on_first_reload, new.clone(), 2);
+
     assert_eq!(
-        watcher.arms()[1],
-        [file("a.toml"), file("b.toml")],
+        watcher.arms(),
+        [vec![file("a.toml")], new],
         "armed with the new hints"
     );
-    assert_eq!(probe.attempts(), 1, "no follow-up reload after a failure");
+    assert_eq!(probe.attempts(), 2, "the failure and one follow-up");
+    assert_eq!(probe.committed(), 1, "the follow-up committed");
+}
+
+#[test]
+fn a_failed_reload_with_unchanged_hints_re_arms_without_a_follow_up() {
+    let (probe, watcher) = after_a_broken_reload(Probe::fail_every_reload, vec![file("a.toml")], 1);
+
+    assert_eq!(watcher.arms().len(), 1, "only the initial arm");
+    assert_eq!(
+        probe.attempts(),
+        1,
+        "no follow-up when the hints did not change"
+    );
+}
+
+#[test]
+fn a_failed_follow_up_with_unchanged_hints_does_not_loop() {
+    let new = vec![file("a.toml"), file("b.toml")];
+
+    let (probe, watcher) = after_a_broken_reload(Probe::fail_every_reload, new, 2);
+
+    assert_eq!(
+        watcher.arms().len(),
+        2,
+        "re-armed once, by the first failure"
+    );
+    assert_eq!(probe.attempts(), 2, "one follow-up, then nothing");
     assert_eq!(probe.committed(), 0);
 }
 
 #[test]
-fn a_failed_reload_re_arms_without_a_follow_up() {
-    assert_rearms_after_a_broken_reload(Probe::fail_on_first_reload);
-}
-
-#[test]
 fn a_panicking_reload_re_arms_without_a_follow_up() {
-    assert_rearms_after_a_broken_reload(Probe::panic_on_first_reload);
+    let new = vec![file("a.toml"), file("b.toml")];
+
+    let (probe, watcher) = after_a_broken_reload(Probe::panic_on_first_reload, new.clone(), 1);
+
+    assert_eq!(watcher.arms()[1], new, "armed with the new hints");
+    assert_eq!(probe.attempts(), 1, "no follow-up reload after a panic");
+    assert_eq!(probe.committed(), 0);
 }

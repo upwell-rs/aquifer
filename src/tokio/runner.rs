@@ -16,7 +16,8 @@ pub(crate) type Reload<'a> = Pin<Box<dyn Future<Output = bool> + Send + 'a>>;
 
 /// A target erased from its error type, as the driver task runs it.
 pub(crate) trait Runner: Send + Sync {
-    /// Runs one reload and logs its outcome. Resolves to whether it committed.
+    /// Runs one reload and logs its outcome. Resolves to whether it finished, committed or
+    /// failed; a panic or a cancelled task is `false`.
     fn reload(&self, cause: ReloadCause, coalesced: u32) -> Reload<'_>;
 
     /// The target's hints, or `None` when it panicked reading them.
@@ -61,7 +62,7 @@ impl<T: AsyncReloadTarget> Runner for Spawned<T> {
     }
 }
 
-/// Logs how a reload task ended. Returns whether the reload committed.
+/// Logs how a reload task ended. Returns whether the reload finished, committed or failed.
 fn finish<E: Display>(
     cause: ReloadCause,
     coalesced: u32,
@@ -77,7 +78,7 @@ fn finish<E: Display>(
         Ok(Err(error)) => {
             report::failed(cause, &error);
 
-            false
+            true
         }
 
         Err(error) if error.is_panic() => {

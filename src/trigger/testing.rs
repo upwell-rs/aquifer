@@ -36,6 +36,7 @@ struct ProbeState {
     causes: Vec<ReloadCause>,
     panic_first: bool,
     fail_first: bool,
+    fail_always: bool,
     hints: Vec<WatchHint>,
     hints_after_reload: Option<Vec<WatchHint>>,
     gate: Option<bool>,
@@ -59,6 +60,10 @@ impl Probe {
 
     pub(crate) fn fail_on_first_reload(&self) {
         lock(&self.state).fail_first = true;
+    }
+
+    pub(crate) fn fail_every_reload(&self) {
+        lock(&self.state).fail_always = true;
     }
 
     pub(crate) fn set_hints(&self, hints: Vec<WatchHint>) {
@@ -147,7 +152,7 @@ impl Probe {
             panic!("reload panicked");
         }
 
-        if std::mem::take(&mut state.fail_first) {
+        if std::mem::take(&mut state.fail_first) || state.fail_always {
             self.changed.notify_all();
 
             return Err("reload failed".into());

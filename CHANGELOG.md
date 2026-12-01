@@ -38,8 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   request during a reload causes exactly one more, a panicking reload is contained
   (`catch_unwind`) and logged without its payload, and watchers are re-armed with the
   target's `watch_hints()` after every reload attempt, committed, failed or panicked, with
-  one follow-up reload when they changed after a commit (never after a failure, so a broken
-  config cannot loop).
+  one follow-up reload when they changed after a commit or a failure, so a file created
+  before the watcher holds its new hint, such as a missing include, is still read. Only
+  changed hints follow up, so a broken config cannot loop; a panic never does.
   Debounce belongs to the registration: 250 ms by default for watchers, none for triggers.
   Starting returns a `#[must_use]` `DriverHandle` (`requests`, `rearm`, `stop`); dropping it
   stops everything. Also `WatchHint`, `AsyncReloadTarget` and the `#[non_exhaustive]`
