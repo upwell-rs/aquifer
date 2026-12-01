@@ -7,6 +7,7 @@ use tracing::{debug, warn};
 use super::files::Files;
 use super::pattern::FilePattern;
 use super::plan::{Flow, Phase, Plan, Requests, Round};
+use crate::format::FormatSet;
 use crate::managed::ConfigError;
 
 /// Where profile names come from.
@@ -39,7 +40,7 @@ impl Select {
         Self::all([Selector::Given(names.into_iter().map(Into::into).collect())])
     }
 
-    fn names(&self, round: &Round<'_>) -> Result<Vec<String>, ConfigError> {
+    fn names<S: FormatSet>(&self, round: &Round<'_, S>) -> Result<Vec<String>, ConfigError> {
         let mut names = Vec::new();
 
         for selector in self.selectors.iter().rev() {
@@ -97,14 +98,10 @@ impl ProfilePlan {
         &self.selected
     }
 
-    fn request_profiles(
-        &self,
-        round: &Round<'_>,
-        requests: &mut Requests,
-    ) -> Result<(), ConfigError> {
+    fn request_profiles<S: FormatSet>(&self, requests: &mut Requests) -> Result<(), ConfigError> {
         for name in &self.selected {
             match self.root.profile(&self.pattern, name) {
-                Ok(files) => files.request(round.formats(), requests)?,
+                Ok(files) => files.request::<S>(requests)?,
                 Err(invalid) => {
                     warn!(target: "aquifer", position = invalid.position, "skipping an invalid profile name");
                 }
@@ -115,10 +112,14 @@ impl ProfilePlan {
     }
 }
 
-impl Plan for ProfilePlan {
-    fn round(&mut self, round: &Round<'_>, requests: &mut Requests) -> Result<Flow, ConfigError> {
+impl<S: FormatSet> Plan<S> for ProfilePlan {
+    fn round(
+        &mut self,
+        round: &Round<'_, S>,
+        requests: &mut Requests,
+    ) -> Result<Flow, ConfigError> {
         if round.index() > 0 {
-            self.request_profiles(round, requests)?;
+            self.request_profiles::<S>(requests)?;
 
             return Ok(Flow::Done);
         }
@@ -128,7 +129,7 @@ impl Plan for ProfilePlan {
             debug!(target: "aquifer", profiles = ?self.selected, "loading config");
         }
 
-        self.root.request(round.formats(), requests)?;
+        self.root.request::<S>(requests)?;
 
         Ok(if self.selected.is_empty() {
             Flow::Done

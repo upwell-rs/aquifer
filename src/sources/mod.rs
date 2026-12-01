@@ -13,7 +13,7 @@ pub(crate) use files::Files;
 pub(crate) use pattern::FilePattern;
 pub(crate) use plan::{Flow, Nothing, Phase, Plan, Requests, Round, Single};
 pub(crate) use profile::{ProfilePlan, Select, Selector};
-pub(crate) use source::{IN_MEMORY, Memory};
+pub(crate) use source::Memory;
 
 #[cfg(test)]
 pub(crate) mod tests;

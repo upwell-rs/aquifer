@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 use super::{ProfilePlan, Select, Selector};
-use crate::format::Formats;
 use crate::managed::ConfigError;
 use crate::sources::engine::{Run, RunError, run};
 use crate::sources::tests::{Lines, table, write};
@@ -40,7 +39,7 @@ fn execute(
     phase: Phase,
     resolvers: &ResolverChain,
 ) -> Result<Run<ProfilePlan>, RunError> {
-    run(plan, phase, &Formats::of::<(Lines,)>(), resolvers)
+    run::<Lines, _>(plan, phase, resolvers)
 }
 
 fn paths(run: &Run<ProfilePlan>) -> Vec<PathBuf> {

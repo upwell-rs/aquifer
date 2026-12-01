@@ -5,14 +5,14 @@ use serde::de::DeserializeOwned;
 use tracing::{debug, info, instrument, trace};
 
 use crate::condition::ResolvedConfig;
-use crate::format::{Enabled, FormatSet, Formats};
-use crate::resolve::{ResolveCtx, ResolvedDependency};
+use crate::format::{Enabled, FormatSet};
 use crate::sources::{
-    FilePattern, Files, IN_MEMORY, Memory, Nothing, Phase, ProfilePlan, Select, Selector, Single,
+    FilePattern, Files, Memory, Nothing, Phase, ProfilePlan, Select, Selector, Single,
 };
 use crate::{ConfigValue, Resolver, ResolverChain, from_value_in};
 
 use super::discovery::{self, Discovered, Discovery};
+use super::snapshot::config_with_snapshot;
 use super::{ConfigBinding, ConfigError, ConfigOverlay, ConfigProperties};
 
 /// The resolver key whose comma-separated names come before the explicit profiles of an
@@ -26,11 +26,7 @@ fn profiles_plan(root: Files, select: Select) -> ProfilePlan {
     ProfilePlan::new(root, pattern).profiles(select)
 }
 
-/// Every enabled format: an alias of [`Enabled`], kept until the manager loses its format
-/// parameter.
-pub type Dynamic = Enabled;
-
-/// The merged configuration tree, read with the formats of the set `F`.
+/// The merged configuration tree, read with the formats of the set `S`.
 ///
 /// The set is a static choice: a file's format is found by recursing through `S`'s types,
 /// and a [`Reloader`](crate::Reloader) keeps `S`, so a reload reads with the same set. By
@@ -130,15 +126,13 @@ impl<S: FormatSet> ConfigManager<S> {
     }
 
     fn load_in_profiles(plan: ProfilePlan, resolvers: ResolverChain) -> Result<Self, ConfigError> {
-        let formats = Formats::of::<F>();
-        let (discovered, plan) = discovery::read(plan, Phase::Load, &formats, &resolvers)?;
+        let (discovered, plan) = discovery::read::<S, _>(plan, Phase::Load, &resolvers)?;
 
         info!(target: "aquifer", sources = discovered.sources.len(), profiles = plan.selected().len(), "config loaded");
 
         Ok(Self::wrap_with_resolvers(
             discovered,
             Discovery::Profiles(plan),
-            formats,
             resolvers,
         ))
     }

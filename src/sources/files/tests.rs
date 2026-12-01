@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 use super::Files;
-use crate::format::{Format, FormatId, Formats};
+use crate::format::{Format, FormatId};
 use crate::managed::ConfigError;
 use crate::sources::engine::{Run, RunError, run};
 use crate::sources::tests::{Lines, table, write};
@@ -22,16 +22,15 @@ impl Format for Other {
     }
 }
 
-fn both() -> Formats {
-    Formats::of::<(Lines, Other)>()
-}
+/// The set every test here runs with: `.lines`, then `.other`.
+type Both = (Lines, Other);
 
 fn dashed() -> FilePattern {
     FilePattern::new("{base}-{name}").expect("the template is valid")
 }
 
 fn load(files: Files) -> Result<Run<Files>, RunError> {
-    run(files, Phase::Load, &both(), &ResolverChain::empty())
+    run::<Both, _>(files, Phase::Load, &ResolverChain::empty())
 }
 
 fn merged(files: Files) -> (ConfigValue, Vec<PathBuf>) {

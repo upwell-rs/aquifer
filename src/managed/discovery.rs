@@ -12,9 +12,8 @@ use crate::sources::engine::{self, Run, RunError};
 use crate::sources::{Flow, Memory, Nothing, Phase, Plan, ProfilePlan, Requests, Round, Single};
 use crate::{ConfigValue, ResolverChain};
 
-/// How a manager's tree is read.
-#[derive(Clone)]
-pub(super) enum Discovery {
+/// How a manager reading with the format set `S` finds its tree.
+pub(super) enum Discovery<S> {
     /// Nothing, for an empty manager.
     Nothing(Nothing),
     /// One in-memory document, parsed again at each reload.
@@ -28,7 +27,7 @@ impl<S> Clone for Discovery<S> {
         match self {
             Self::Nothing(plan) => Self::Nothing(*plan),
             Self::Memory(plan) => Self::Memory(plan.clone()),
-            Self::Files(plan) => Self::Files(plan.clone()),
+            Self::Profiles(plan) => Self::Profiles(plan.clone()),
         }
     }
 }

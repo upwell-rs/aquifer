@@ -8,7 +8,7 @@ use super::origin::Presence;
 use super::pattern::{FilePattern, InvalidName};
 use super::plan::{Flow, Plan, Requests, Round};
 use super::source::File;
-use crate::format::Formats;
+use crate::format::FormatSet;
 use crate::managed::ConfigError;
 
 /// Config files found by name, as a one-round plan.
@@ -110,18 +110,16 @@ impl Files {
         })
     }
 
-    /// Requests these files into `requests`, each layered as it is read.
-    pub(crate) fn request(
-        &self,
-        formats: &Formats,
-        requests: &mut Requests,
-    ) -> Result<(), ConfigError> {
+    /// Requests these files into `requests`, each layered as it is read: a search tries every
+    /// extension of `S` in search order, and each file is parsed by the format of `S` that
+    /// claims its extension.
+    pub(crate) fn request<S: FormatSet>(&self, requests: &mut Requests) -> Result<(), ConfigError> {
         match &self.kind {
             Kind::Search { dir, base } => {
-                for (extension, format) in formats.extensions() {
+                for extension in S::extensions() {
                     let path = dir.join(format!("{base}.{extension}"));
 
-                    requests.push(File::with_format(path, format).optional());
+                    requests.push(File::<S>::by_extension(path)?.optional());
                 }
             }
 
@@ -130,7 +128,7 @@ impl Files {
                     return Err(ConfigError::UnsupportedFormat { path: path.clone() });
                 }
 
-                let file = File::by_extension(path, formats)?;
+                let file = File::<S>::by_extension(path)?;
 
                 requests.push(match presence {
                     Presence::Required => file,
@@ -143,9 +141,13 @@ impl Files {
     }
 }
 
-impl Plan for Files {
-    fn round(&mut self, round: &Round<'_>, requests: &mut Requests) -> Result<Flow, ConfigError> {
-        self.request(round.formats(), requests)?;
+impl<S: FormatSet> Plan<S> for Files {
+    fn round(
+        &mut self,
+        _round: &Round<'_, S>,
+        requests: &mut Requests,
+    ) -> Result<Flow, ConfigError> {
+        self.request::<S>(requests)?;
 
         Ok(Flow::Done)
     }

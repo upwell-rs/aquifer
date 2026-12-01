@@ -15,6 +15,12 @@ base, or one exact file, with the exact-root narrowing) and `profile` (`ProfileP
 
 **Tech Stack:** Rust 2024, MSRV 1.91; `thiserror` (existing); no new dependency.
 
+> **Reworked onto the static format set (owner review of the stack, 2026-12-01).**
+> `Files::request::<S>(requests)` searches `S::extensions()` and builds each file with
+> `File::<S>::by_extension`. `Files` and `ProfilePlan` implement `Plan<S>` for every set `S`, so
+> the run's set flows in as a type. The task text below still passes `&Formats`; read it with
+> this substitution.
+
 **Spec:** `docs/superpowers/specs/2026-11-30-sources-and-plans-design.md` (sections Loading
 primitives: `Files` and `FilePattern`, ProfilePlan (Rounds, Selection rules, Names), Edge
 cases, The baseline, Implementation PRs item 3).
