@@ -18,19 +18,13 @@ test:
     cargo nextest run --workspace --all-features --locked
     cargo nextest run --workspace --locked
 
-# Lint and test every combination of the format features (each one changes `Enabled`), then
-# every other feature on its own, as the CI feature job does. A feature name applies to every
-# workspace crate that declares it.
+# Lint and test with no features, then every non-format feature on its own, as the CI feature
+# job does. The format features run only with none (here) and all of them (`just test`,
+# `just lint`). A feature name applies to every workspace crate that declares it.
 features:
     #!/usr/bin/env bash
     set -euo pipefail
-    combinations=("")
-    for feature in toml yaml; do
-        for combination in "${combinations[@]}"; do
-            combinations+=("${combination:+$combination,}$feature")
-        done
-    done
-    for feature in "${combinations[@]}" watch tokio dirs derive; do
+    for feature in "" watch tokio dirs derive; do
         echo "--- features: ${feature:-none}"
         cargo clippy --workspace --no-default-features ${feature:+--features "$feature"} --all-targets --locked -- -D warnings
         cargo nextest run --workspace --no-default-features ${feature:+--features "$feature"} --locked

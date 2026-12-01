@@ -9,6 +9,8 @@
 > every `Format` a set of one, and `ConfigManager<S = Enabled>`, `Reloader<S = Enabled>` and
 > `StagedReload<S = Enabled>` keep the set. Reload bindings stage with the `ResolverChain`.
 > Duplicates are dropped per extension, not per id. See the spec's approach 3 note.
+> Task 3's powerset was later trimmed: the format features run only with none and with all
+> (the owner's decision), and `just features` adds each non-format feature alone.
 
 **Goal:** Formats become stateless types with an open `FormatId`, composed as static sets
 (`Cons<MyFormat, Enabled>`) and converted once into a runtime `Formats` list.

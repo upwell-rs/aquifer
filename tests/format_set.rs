@@ -1,7 +1,7 @@
 //! A third-party format composed with the built-in ones as `Cons<TestFormat, Enabled>`.
 //!
-//! `just features` runs this file with no features, with each feature alone and with all of
-//! them, so the set compiles and loads whatever `Enabled` holds.
+//! It runs with no features (`just features`, where `Enabled` is `Nil`), with the default
+//! features and with all of them, so the set compiles and loads whatever `Enabled` holds.
 
 use std::fs;
 use std::path::Path;

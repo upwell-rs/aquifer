@@ -308,8 +308,7 @@ pub trait Render: Format {
     compiles: the search skips an extension already claimed, so the type system need not reject
     the duplicate.
   - An integration test (`tests/format_set.rs`) defines `type Mine = Cons<TestFormat, Enabled>`
-    and loads through it. `just features` builds it with no features, with each feature alone,
-    and with all features.
+    and loads through it. It runs with no features, the default features and all features.
   - The one thing that grows with a feature is what a search through `Enabled` finds. With `yaml`
     on, it also finds `.yaml` files, which is the feature's purpose and today's `Dynamic`
     behaviour. Code that wants a fixed search names its set, such as `(Toml,)`.
@@ -1088,10 +1087,10 @@ upwell names. The changes:
 
 The `watch` and `tokio` features come from #7 (#32).
 
-`just features` builds no features, then each feature alone. #11 also asks for the powerset of
-the small features. That matters here, because `Enabled` changes with `toml` and `yaml`, so PR 1
-adds the powerset of `toml`, `yaml` and `profiles` (8 builds) to the recipe. `cargo-hack` is the
-tool #11 names; a shell loop does the same without a new tool.
+`just features` builds no features, then each non-format feature alone. The format features
+run only with none and with all of them (`just test`, `just lint`), the owner's decision on #38:
+a combination that fails is expected to come in as an issue. PR 1 first added the powerset of the
+format features; that was trimmed once the formats grew to six.
 
 `FilePattern`, `Files`, the format-set machinery and the error variants are not gated. They are
 the primitives every application uses, and none of them has a dependency.
@@ -1292,7 +1291,7 @@ New tests come with the PRs that add the behaviour:
 - **#9.** No origin, hint, selection error or log carries a value. Profile names are logged only
   at `debug`, as today.
 - **#11.** No companion crate is needed: formats and profiles are features (owner, Q2 and Q3).
-  The feature powerset is covered under [Features](#features).
+  The feature matrix is covered under [Features](#features).
   The `AGENTS.md` line "Heavy dependencies go to companion crates" and its examples
   (`aquifer-toml`, `aquifer-yaml`, `aquifer-profiles`) are updated in PR 1 to say that formats
   and profiles are features.
@@ -1333,7 +1332,7 @@ lines.
      `impl_set!`, `Enabled` and `Formats`.
    - `format::toml` and `format::yaml` become the feature-gated homes of `Toml` and `Yaml`.
    - `format()` and the `FormatId` enum go.
-   - Also updates `AGENTS.md`, `tests/format_set.rs` and the `just features` powerset.
+   - Also updates `AGENTS.md` and `tests/format_set.rs`.
    - *Compiles because:* `ConfigManager<F>` keeps its parameter, temporarily bound by
      `FormatSet`. `Toml` and `Yaml` get concrete `FormatSet` impls, and `Dynamic` becomes an
      alias of `Enabled`, so `ConfigManager::<Toml>` and `ConfigManager::<Dynamic>` still compile.
