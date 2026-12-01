@@ -1,5 +1,5 @@
 # Run every gate CI runs.
-check: fmt-check lint test features test-doc deny msrv package
+check: fmt-check lint test features test-doc doc deny msrv package
 
 # Format the workspace.
 fmt:
@@ -33,6 +33,12 @@ features:
 # Doctests (nextest does not run them).
 test-doc:
     cargo test --workspace --all-features --doc --locked
+
+# Rustdoc with warnings denied, without features and with every feature, so a doc link to a
+# feature-gated item cannot break either build.
+doc:
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked --no-default-features
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked --all-features
 
 # Package and verify every published crate as `cargo publish` would, against each other's packages.
 package:

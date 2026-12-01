@@ -2,7 +2,7 @@
 //!
 //! A [`Format`] is a stateless type that parses source text into the shared
 //! [`ConfigValue`] tree, parsing `${…}` placeholders in every string leaf so everything
-//! downstream is format-agnostic. Formats compose into a [`FormatSet`], a type-level list such
+//! downstream is format-agnostic. Several compose into a [`FormatSet`], a type-level list such
 //! as `Cons<MyFormat, Enabled>`, and a lookup by extension recurses through that list's types:
 //! the format is a static choice, with no runtime list of formats.
 

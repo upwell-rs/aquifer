@@ -5,7 +5,15 @@
 //! [`from_value`] deserializer that resolves placeholders *while* deserializing. The
 //! [`ConfigManager`] discovers, merges and reads config files, and the [`Reloader`] re-reads
 //! them and publishes changed values into typed [`Live`] handles. With the `dirs` feature,
-//! [`Directories`] locates the application's directories for `${@config}`, `${@runtime}`, ...
+#![cfg_attr(
+    feature = "dirs",
+    doc = "[`Directories`] locates the application's directories for `${@config}`, `${@runtime}`, ..."
+)]
+// Without `dirs` the type does not exist, so the sentence names it without linking to it.
+#![cfg_attr(
+    not(feature = "dirs"),
+    doc = "`Directories` locates the application's directories for `${@config}`, `${@runtime}`, ..."
+)]
 //!
 //! Automatic reloads are pluggable: a [`Trigger`] or [`Watcher`] requests them and a
 //! [`ReloadDriver`] runs them one at a time, on its own thread with only `std`. The `watch`
@@ -57,6 +65,7 @@ mod provider;
 pub mod reload;
 mod resolve;
 pub mod schema;
+mod sources;
 #[cfg(feature = "tokio")]
 pub mod tokio;
 mod trigger;
