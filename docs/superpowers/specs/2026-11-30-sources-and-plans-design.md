@@ -149,8 +149,12 @@ window in which a file's include list and its merged content disagree.
 >    `File::by_extension` and the include graph need. This reverses "no format type in DI"
 >    (#3), which the owner accepted.
 > 3. **A single format is a set of one** (a blanket `impl<F: Format> FormatSet for F`), so
->    `ConfigManager<Toml>` works. With one format feature on, `Enabled` is `Cons<Toml, Nil>`,
->    not literally `Toml`; it reads exactly what `Toml` reads.
+>    `ConfigManager<Toml>` works. With exactly one format feature on, `Enabled` is that format
+>    itself (`Toml` with the default features), so `ConfigManager<Toml>` and `ConfigManager`
+>    are the same type. Each alias step has three cfg arms, carrying the earlier steps'
+>    features: its format ahead of the previous step, its format alone when it is the first
+>    one on, or the previous step. The chain therefore ends in the last enabled format, not in
+>    `Nil`. The formats PR made this change (the owner's follow-up on `source.rs:27`).
 > 4. **More formats**, each an optional dependency behind its own feature, off by default:
 >    `json` (`serde_json`), `json5`, `ron`, and `sonic-rs` as a separate `SonicJson` format that
 >    also claims `.json` and precedes `Json` in `Enabled`. They land in the PR after #38.

@@ -163,25 +163,59 @@ tuple_set!(4; (A, B, C, D) => Cons<A, Cons<B, Cons<C, Cons<D, Nil>>>>);
 tuple_set!(5; (A, B, C, D, E) => Cons<A, Cons<B, Cons<C, Cons<D, Cons<E, Nil>>>>>);
 tuple_set!(6; (A, B, C, D, E, F) => Cons<A, Cons<B, Cons<C, Cons<D, Cons<E, Cons<F, Nil>>>>>>);
 
-/// Defines `$ident` as `$ty` ahead of `$prev` when feature `$feature` is on, else as `$prev`.
-macro_rules! impl_set {
-    ($ident:ident = ($feature:literal, $ty:ty); prev = $prev:ty) => {
-        #[cfg(feature = $feature)]
+/// Defines the steps of [`Enabled`], from its tail towards its head. `$earlier` carries the
+/// features of the steps already defined. A step is its format ahead of the previous step when
+/// an earlier feature is on, the format alone when it is the first one on, and the previous step
+/// when its feature is off; with no feature on so far, the step is not defined, and nothing
+/// names it. The chain therefore ends in the last enabled format, not in [`Nil`], and the
+/// final `Chain` is the last step, or [`Nil`] with no format feature on.
+macro_rules! enabled_chain {
+    ([$($earlier:literal),*] $prev:ident;) => {
+        #[cfg(any($(feature = $earlier),*))]
+        type Chain = $prev;
+        #[cfg(not(any($(feature = $earlier),*)))]
+        type Chain = Nil;
+    };
+    (
+        [$($earlier:literal),*] $prev:ident;
+        $ident:ident = ($feature:literal, $ty:ty) $(, $($rest:tt)*)?
+    ) => {
+        #[cfg(all(feature = $feature, any($(feature = $earlier),*)))]
         type $ident = Cons<$ty, $prev>;
-        #[cfg(not(feature = $feature))]
+        #[cfg(all(feature = $feature, not(any($(feature = $earlier),*))))]
+        type $ident = $ty;
+        #[cfg(all(not(feature = $feature), any($(feature = $earlier),*)))]
         type $ident = $prev;
+
+        enabled_chain!([$($earlier,)* $feature] $ident; $($($rest)*)?);
     };
 }
 
-type Set0 = Nil;
+enabled_chain!([] Nil;
+    Set1 = ("ron", super::ron::Ron),
+    Set2 = ("json5", super::json5::Json5),
+    Set3 = ("json", super::json::Json),
+    Set4 = ("sonic-rs", super::sonic::SonicJson),
+    Set5 = ("yaml", super::yaml::Yaml),
+    Set6 = ("toml", super::toml::Toml)
+);
 
-impl_set!(Set1 = ("yaml", super::yaml::Yaml); prev = Set0);
-impl_set!(Set2 = ("toml", super::toml::Toml); prev = Set1);
-
-/// Every built-in format whose feature is enabled: `Toml`, then `Yaml`. The default set of
-/// [`ConfigManager`](crate::ConfigManager) and [`Reloader`](crate::Reloader).
+/// The default format set of [`ConfigManager`](crate::ConfigManager) and
+/// [`Reloader`](crate::Reloader): every active format feature, in this order: `Toml`, `Yaml`,
+/// `SonicJson`, `Json`, `Json5`, `Ron`.
 ///
-/// It grows when a format feature turns on, and is [`Nil`] with none, so a set built on it,
-/// such as `Cons<MyFormat, Enabled>`, compiles under every combination of features. With one
-/// format feature on, it is `Cons<Toml, Nil>`, which reads exactly what `Toml` reads.
-pub type Enabled = Set2;
+/// `SonicJson` precedes `Json`, so with both `sonic-rs` and `json` on, `.json` files parse
+/// with `sonic-rs`.
+///
+/// To read one specific format, or a fixed choice of formats, name it instead:
+/// `ConfigManager<Toml>`, or a set such as `Cons<Toml, Json>`. Don't rely on `Enabled` for
+/// that, since turning on another format feature, possibly through a dependency, changes it.
+///
+/// Its shape follows the active features: [`Nil`] with none, the format itself with exactly
+/// one, and a [`Cons`] list ending in the last format with two or more, such as
+/// `Cons<Toml, Yaml>`. So with a single format feature on, `ConfigManager` and
+/// `ConfigManager<Toml>` are the same type.
+///
+/// A set built on it, such as `Cons<MyFormat, Enabled>`, compiles under every combination of
+/// features.
+pub type Enabled = Chain;

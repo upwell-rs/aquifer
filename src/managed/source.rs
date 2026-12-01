@@ -18,9 +18,11 @@ const IN_MEMORY: &str = "<in-memory>";
 /// The merged configuration tree, read with the formats of the set `S`.
 ///
 /// The set is a static choice: a file's format is found by recursing through `S`'s types,
-/// and a [`Reloader`](crate::Reloader) keeps `S`, so a reload reads with the same set. It
-/// defaults to [`Enabled`], every built-in format whose feature is on; `ConfigManager<Toml>`
-/// reads TOML alone.
+/// and a [`Reloader`](crate::Reloader) keeps `S`, so a reload reads with the same set. By
+/// default it is [`Enabled`], built from every active format feature. To pick a specific
+/// format, name it: `ConfigManager<Toml>` reads TOML alone, whatever other format features a
+/// dependency turns on. With a single format feature on, `ConfigManager` and
+/// `ConfigManager<Toml>` are the same type.
 pub struct ConfigManager<S = Enabled> {
     root: ConfigValue,
     resolvers: ResolverChain,

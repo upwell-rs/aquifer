@@ -1,10 +1,31 @@
 //! Format tests. The test formats below parse any text to their own id, so a test can tell
 //! which format of a set parsed a document.
 
-#[cfg(any(feature = "toml", feature = "yaml"))]
+#[cfg(any(
+    feature = "toml",
+    feature = "yaml",
+    feature = "json",
+    feature = "json5",
+    feature = "ron",
+    feature = "sonic-rs"
+))]
 mod builtin;
 mod dispatch;
+#[cfg(any(
+    feature = "json",
+    feature = "json5",
+    feature = "ron",
+    feature = "sonic-rs"
+))]
+mod serde_formats;
 mod set;
+#[cfg(any(
+    feature = "json",
+    feature = "json5",
+    feature = "ron",
+    feature = "sonic-rs"
+))]
+mod tree;
 
 use super::{Format, FormatId, FormatSet};
 use crate::{ConfigValue, TemplateError};

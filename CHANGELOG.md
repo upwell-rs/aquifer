@@ -67,6 +67,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   features. `ConfigManager<S>`, `Reloader<S>` and `StagedReload<S>` load and reload with any
   set and default to `Enabled`; `ConfigManager<Toml>` reads TOML alone, and
   `ConfigManager::<Cons<MyFormat, Enabled>>` puts a custom format first.
+- JSON, JSON5 and RON formats, and a SIMD JSON parser, each behind its own feature, off by
+  default (#2): `json` adds `Json` (`.json`, via `serde_json`), `json5` adds `Json5` (`.json5`),
+  `ron` adds `Ron` (`.ron`), and `sonic-rs` adds `SonicJson` (`.json`, via `sonic-rs`). Each
+  joins `Enabled`, in the order `Toml`, `Yaml`, `SonicJson`, `Json`, `Json5`, `Ron`, so with
+  both `sonic-rs` and `json` on, `.json` files parse with `sonic-rs`. A syntax error keeps the
+  parser's typed error as its source.
+- `Enabled` is built from every active format feature. With exactly one on, it is that format
+  itself, so with the default features `ConfigManager` and `ConfigManager<Toml>` are the same
+  type; with two or more, it is a `Cons` list ending in the last one. To pick a specific
+  format, name it, as in `ConfigManager<Toml>` (#2).
 
 ### Changed
 

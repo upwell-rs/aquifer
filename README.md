@@ -61,10 +61,20 @@ also declares where the type lives, for `get_declared` and the other `*_declared
 |---|---|---|
 | `toml` | yes | `format::toml` and `Toml`, which joins the `Enabled` format set. |
 | `yaml` | no | `format::yaml` and `Yaml` (`serde_yaml_ng`), which joins the `Enabled` format set. |
+| `json` | no | `format::json` and `Json` (`.json`, `serde_json`), which joins the `Enabled` format set. |
+| `json5` | no | `format::json5` and `Json5` (`.json5`, `json5`), which joins the `Enabled` format set. |
+| `ron` | no | `format::ron` and `Ron` (`.ron`, `ron`), which joins the `Enabled` format set. |
+| `sonic-rs` | no | `format::sonic` and `SonicJson` (`.json`, `sonic-rs`), which joins the `Enabled` format set ahead of `Json`: with both on, `.json` files parse with `sonic-rs`. |
 | `watch` | no | `watch::NotifyWatcher` and `Reloader::watch()`: reload when a config file changes (`notify`), with no async runtime. |
 | `tokio` | no | `aquifer::tokio`: `ReloadDriver` on a tokio runtime and a `SIGHUP` trigger (`tokio`). |
 | `dirs` | yes | Application directories with native or XDG layouts (`etcetera`). |
 | `derive` | yes | `#[derive(Config)]` with static schema and defaults (`aquifer-macros`). |
+
+By default, `ConfigManager` and `Reloader` read with `Enabled`, the format set built from every
+active format feature, in the order of the table above. To read one specific format, name it:
+`ConfigManager<Toml>`, or a set such as `Cons<Toml, Json>`. Don't rely on `Enabled` for that,
+since turning on another format feature, possibly through a dependency, changes it. With a
+single format feature on, `ConfigManager` and `ConfigManager<Toml>` are the same type.
 
 Reloads can be requested by anything that implements `Trigger` or `Watcher`, and a
 `ReloadDriver` (std-only, on its own thread; or the tokio one) runs them one at a time with

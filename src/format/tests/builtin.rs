@@ -2,10 +2,12 @@
 
 use std::error::Error;
 
+#[cfg(any(feature = "toml", feature = "yaml"))]
 use crate::format::{Format, FormatSet};
 use crate::{TemplateError, TemplateErrorKind};
 
-fn assert_syntax_source<E: Error + 'static>(error: TemplateError) {
+/// Asserts `error` is a syntax error whose source chain holds the parser's typed `E`.
+pub(super) fn assert_syntax_source<E: Error + 'static>(error: TemplateError) {
     let kind = match &error {
         TemplateError::Bare(kind) | TemplateError::At { kind, .. } => kind,
     };
