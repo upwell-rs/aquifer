@@ -1121,7 +1121,9 @@ impl<S: FormatSet> Reloader<S> {           // `Reloader<S = Enabled>`, `StagedRe
 - **#7's side is not redesigned here.** These parts belong to #7:
   - both drivers re-arm after every reload attempt (`Ok`, `Err` or a caught panic) when the hints
     changed;
-  - a follow-up reload is queued after a success only, so a broken config cannot loop;
+  - a follow-up reload is queued after a commit or a failure whose hints changed the armed
+    set, never after a panic. A follow-up that leaves the set unchanged queues nothing, so a
+    broken config cannot loop (coordinator's ruling, 2026-12-01; PR 9);
   - `ReloadRequests::rearm()`, which `NotifyWatcher` calls when a watched ancestor directory
     changes, so a directory created later is picked up even when the hints do not change.
 
@@ -1412,6 +1414,7 @@ targets `release/stable-api` once its base merges.
 | 6 | `feat(reload): origins and watch hints from plans` (#3, #7) | ~350 |
 | 7 | `feat(profiles): ProfilePlan behind the profiles feature` (#4) | ~700 |
 | 8 | `feat(profiles): includes as a dependency graph` (#4) | ~650 |
+| 9 | `fix(reload): follow up a failed reload whose watch hints changed` (#7), stack PR 11 | ~20 |
 | later | `feat(format): Render` (#2) | ~300 |
 
 The previous draft's PR 1 (engine plus `Files`) is split into 2 and 3, and its PR 3 (public
@@ -1547,6 +1550,14 @@ instead:
        the file whose include would be the 257th.
      - `Missing` is checked once discovery ends, so a missing include still has its
        candidates watched, and a later reload that creates one succeeds.
+
+9. **A follow-up after a failed reload (#7).** Added after the stack's review, on top of PR 8 (stack PR 11).
+    - Until then a failed reload re-armed with its hints but queued no follow-up, so a file
+      created between the failure and the re-arm, such as the missing include that made the
+      reload fail, was never seen.
+    - Both drivers now follow up once after a failure, as after a commit, when the armed hint
+      set changed. A failed follow-up with unchanged hints queues nothing, so it cannot loop.
+      A panic still re-arms without a follow-up: a panicking target is a bug, not data.
 
 Environments need no PR of their own: selecting the root is a few lines in PR 7, and extras are
 includes (PR 8).

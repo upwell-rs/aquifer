@@ -212,13 +212,17 @@ mod reloader {
         handle.stop();
     }
 
-    /// A [`NotifyWatcher`] that shares the hints it was last armed with, so a test can wait
-    /// until the watch itself, not just the reloader, covers a file.
+    /// How long [`SlowArm`] takes to arm: far longer than the driver needs to get from a
+    /// failed reload to the re-arm, so a file the test creates at once lands in that gap.
     #[cfg(feature = "profiles")]
-    struct Armed(NotifyWatcher, Arc<std::sync::Mutex<Vec<WatchHint>>>);
+    const ARM_DELAY: Duration = Duration::from_millis(200);
+
+    /// A [`NotifyWatcher`] that takes [`ARM_DELAY`] to arm.
+    #[cfg(feature = "profiles")]
+    struct SlowArm(NotifyWatcher);
 
     #[cfg(feature = "profiles")]
-    impl Trigger for Armed {
+    impl Trigger for SlowArm {
         fn start(&mut self, requests: ReloadRequests) -> Result<(), TriggerError> {
             self.0.start(requests)
         }
@@ -229,23 +233,23 @@ mod reloader {
     }
 
     #[cfg(feature = "profiles")]
-    impl Watcher for Armed {
+    impl Watcher for SlowArm {
         fn arm(&mut self, hints: &[WatchHint]) -> Result<(), TriggerError> {
-            let armed = self.0.arm(hints);
+            std::thread::sleep(ARM_DELAY);
 
-            *self.1.lock().expect("lock") = hints.to_vec();
-
-            armed
+            self.0.arm(hints)
         }
     }
 
+    /// A reload fails because an added include has no file yet, and the file appears before
+    /// the watcher holds its hint. The event is lost; the follow-up reload after the re-arm
+    /// reads the file.
     #[cfg(feature = "profiles")]
     #[test]
-    fn creating_a_newly_included_file_reloads() {
+    fn a_newly_included_file_created_before_the_watcher_re_arms_reloads() {
         let dir = tempfile::tempdir().expect("temp dir");
         let root = dir.path().join("application.toml");
         let redis = dir.path().join("application.redis.toml");
-        let armed = Arc::new(std::sync::Mutex::new(Vec::new()));
 
         fs::write(&root, "[server]\nport = 1\n").expect("write");
 
@@ -255,16 +259,13 @@ mod reloader {
         let reloader = Reloader::new(ConfigManager::load(plan).expect("load"));
         let server = reloader.bind::<Server>("server").expect("bind");
         let handle = ReloadDriver::new(reloader.clone())
-            .watcher(Armed(NotifyWatcher::new(), Arc::clone(&armed)))
+            .watcher(SlowArm(NotifyWatcher::new()))
             .start()
             .expect("watch");
 
         fs::write(&root, "include = \"redis\"\n").expect("add an include");
-        // The failed reload's hints reach the reloader before the driver re-arms the watcher
-        // with them, and no follow-up reload covers that gap after a failure. Creating the file
-        // inside it loses the event, so wait for the watcher, not the reloader.
-        crate::trigger::testing::wait_until("the missing include to be watched", || {
-            armed.lock().expect("lock").contains(&hint(&redis))
+        crate::trigger::testing::wait_until("the reload to fail on the missing include", || {
+            reloader.watch_hints().contains(&hint(&redis))
         });
         fs::write(&redis, "[server]\nport = 3\n").expect("create the include");
 

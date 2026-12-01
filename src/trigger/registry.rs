@@ -98,10 +98,11 @@ impl Registry {
     }
 
     /// [`rearm`](Self::rearm)s, and when the hints changed and `follow_up` is set queues one
-    /// reload at once. It covers the gap between the commit and the new watch, so a file
-    /// written in that gap is not missed. A follow-up that changes nothing commits nothing and
-    /// re-arms nothing, so the chain ends. After a failed reload `follow_up` is unset: a broken
-    /// config must not loop, and the next file event reloads as usual.
+    /// reload at once. It covers the gap between the reload and the new watch, so a file
+    /// written in that gap is not missed: after a commit, and after a failure whose hints
+    /// changed, such as an include that has no file yet. Only changed hints follow up, so the
+    /// chain ends: a follow-up that leaves the armed set as it was, committed or failed, queues
+    /// nothing, and a broken config cannot loop. After a panic `follow_up` is unset.
     pub(crate) fn rearm_and_follow_up(
         &self,
         inbox: &dyn Inbox,
