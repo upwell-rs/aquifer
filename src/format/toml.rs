@@ -2,7 +2,9 @@
 
 use toml::Value as TomlValue;
 
-use super::{Format, FormatId};
+use super::render::limits::{Ints, Limits};
+use super::render::node::render_with;
+use super::{Format, FormatId, Render, RenderError};
 use crate::error::{TemplateError, TemplateErrorKind};
 use crate::value::{ConfigStr, ConfigValue};
 
@@ -55,4 +57,20 @@ fn from_toml(value: TomlValue) -> Result<ConfigValue, TemplateError> {
     };
 
     Ok(normalized)
+}
+
+/// TOML has no null, reads integers as `i64`, writes `inf` and `nan`, and is a table at its
+/// root.
+const LIMITS: Limits = Limits {
+    null: false,
+    ints: Ints::I64,
+    non_finite: true,
+    integral_floats: true,
+    root_table: true,
+};
+
+impl Render for Toml {
+    fn render(value: &ConfigValue) -> Result<String, RenderError> {
+        render_with(Self::ID, &LIMITS, value, toml::to_string)
+    }
 }

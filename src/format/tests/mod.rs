@@ -1,5 +1,5 @@
-//! Format tests. The test formats below parse any text to their own id, so a test can tell
-//! which format of a set parsed a document.
+//! Format tests. The test formats below parse any text, and render any tree, to their own id,
+//! so a test can tell which format of a set parsed or rendered a document.
 
 #[cfg(any(
     feature = "toml",
@@ -11,6 +11,7 @@
 ))]
 mod builtin;
 mod dispatch;
+mod render;
 #[cfg(any(
     feature = "json",
     feature = "json5",
@@ -27,7 +28,7 @@ mod set;
 ))]
 mod tree;
 
-use super::{Format, FormatId, FormatSet};
+use super::{Format, FormatId, FormatSet, Render, RenderError};
 use crate::{ConfigValue, TemplateError};
 
 macro_rules! test_format {
@@ -41,6 +42,12 @@ macro_rules! test_format {
 
             fn parse(_text: &str) -> Result<ConfigValue, TemplateError> {
                 ConfigValue::parsed_str($id)
+            }
+        }
+
+        impl Render for $name {
+            fn render(_value: &ConfigValue) -> Result<String, RenderError> {
+                Ok($id.to_string())
             }
         }
     };

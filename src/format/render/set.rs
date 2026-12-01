@@ -1,0 +1,72 @@
+//! Static render sets: a [`FormatSet`] whose formats all [`Render`]. Rendering by extension
+//! recurses through the list's types exactly as parsing does, so it dispatches statically too.
+
+use super::RenderError;
+use crate::ConfigValue;
+use crate::format::{Cons, FormatSet, Nil, Render};
+
+/// A [`FormatSet`] whose formats all [`Render`], so it writes a tree back as well as reading
+/// one. The first format that claims an extension renders it, as it parses it.
+///
+/// [`Nil`], [`Cons`] of rendering formats, tuples of up to six and every single [`Render`]
+/// format are render sets, and so is [`Enabled`](crate::format::Enabled) under every
+/// combination of format features, since every built-in format renders.
+pub trait RenderSet: FormatSet {
+    /// Renders `value` with the first format that claims `extension` (without the dot; matched
+    /// exactly), or `None` when none does.
+    fn render_by_extension(
+        extension: &str,
+        value: &ConfigValue,
+    ) -> Option<Result<String, RenderError>>;
+}
+
+impl RenderSet for Nil {
+    fn render_by_extension(
+        _extension: &str,
+        _value: &ConfigValue,
+    ) -> Option<Result<String, RenderError>> {
+        None
+    }
+}
+
+impl<H: Render, Tl: RenderSet> RenderSet for Cons<H, Tl> {
+    fn render_by_extension(
+        extension: &str,
+        value: &ConfigValue,
+    ) -> Option<Result<String, RenderError>> {
+        if H::EXTENSIONS.contains(&extension) {
+            return Some(H::render(value));
+        }
+
+        Tl::render_by_extension(extension, value)
+    }
+}
+
+/// A single rendering format is a render set of one.
+impl<F: Render> RenderSet for F {
+    fn render_by_extension(
+        extension: &str,
+        value: &ConfigValue,
+    ) -> Option<Result<String, RenderError>> {
+        <Cons<F, Nil>>::render_by_extension(extension, value)
+    }
+}
+
+/// Implements [`RenderSet`] for a tuple of rendering formats as the [`Cons`] list of them, in
+/// tuple order.
+macro_rules! tuple_render_set {
+    (($($format:ident),+) => $list:ty) => {
+        impl<$($format: Render),+> RenderSet for ($($format,)+) {
+            fn render_by_extension(extension: &str, value: &ConfigValue) -> Option<Result<String, RenderError>> {
+                <$list>::render_by_extension(extension, value)
+            }
+        }
+    };
+}
+
+tuple_render_set!((A) => Cons<A, Nil>);
+tuple_render_set!((A, B) => Cons<A, Cons<B, Nil>>);
+tuple_render_set!((A, B, C) => Cons<A, Cons<B, Cons<C, Nil>>>);
+tuple_render_set!((A, B, C, D) => Cons<A, Cons<B, Cons<C, Cons<D, Nil>>>>);
+tuple_render_set!((A, B, C, D, E) => Cons<A, Cons<B, Cons<C, Cons<D, Cons<E, Nil>>>>>);
+tuple_render_set!((A, B, C, D, E, F) => Cons<A, Cons<B, Cons<C, Cons<D, Cons<E, Cons<F, Nil>>>>>>);

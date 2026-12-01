@@ -65,7 +65,8 @@ Three issues define this loading model and depend on each other, so they are des
 - **The front-door builder (#12) and an environment-variable source (`.env("APP_")`).**
   `ConfigManagerBuilder`, `Files` and `FilePattern` are the primitives #12 builds on. #12
   later added them on top: see [The environment layer (#12)](#the-environment-layer-12).
-- **Writing config back.** `Render` is reserved below as a separate trait, and implemented later.
+- **Writing config to files.** `Render` (below) writes a tree back to text. A dump API on the
+  manager or reloader, and writing files, are not part of this design.
 - **Triggers and the file watcher.** They belong to #7 (design #32), which defines
   `ReloadTarget::watch_hints()` and `WatchHint::File`. This design feeds those hints.
 - **Any change to merge semantics, placeholder resolution, defaults seeding or the reloader's
@@ -315,10 +316,27 @@ pub type Enabled = Set2;
 pub struct ConfigManager<S = Enabled> { /* … */ }
 pub struct Reloader<S = Enabled> { /* … */ }
 
-/// Write support, reserved: a later PR adds it as a separate trait so formats without a
-/// renderer have no method that only fails.
+/// Write support, a separate trait so formats without a renderer have no method that only
+/// fails. Every built-in format implements it.
 pub trait Render: Format {
     fn render(value: &ConfigValue) -> Result<String, RenderError>;
+}
+
+/// A set whose formats all render; the first claimant of an extension renders it, as it
+/// parses it. Implemented for `Nil`, `Cons<H: Render, Tl: RenderSet>`, the tuples and every
+/// `F: Render`, so `Enabled` is one under every combination of features.
+pub trait RenderSet: FormatSet {
+    fn render_by_extension(extension: &str, value: &ConfigValue)
+        -> Option<Result<String, RenderError>>;
+}
+
+/// The format, the dotted path to the node it cannot write and why; never a value.
+pub struct RenderError { format: FormatId, path: String, kind: RenderErrorKind }
+
+#[non_exhaustive]
+pub enum RenderErrorKind {
+    Null, IntOutOfRange { range: &'static str }, NonFiniteFloat, RootNotTable, DuplicateKey,
+    Unsupported(&'static str),
 }
 ```
 
@@ -347,6 +365,17 @@ pub trait Render: Format {
   be a custom `Source`.
 - **Building trees.** Third-party formats build trees from the public `ConfigValue` variants and
   `ConfigValue::parsed_str`. Both exist today.
+- **Rendering writes the raw tree.** A string leaf is written as its source text
+  (`ConfigStr::to_source`): each placeholder as `${key}` or `${key:default}`, never resolved,
+  and a literal `$` doubled only where it would otherwise start a placeholder. So
+  `F::parse(&F::render(&tree)?)? == tree` for every tree `F` can represent (TOML reads a
+  table's keys back sorted). A node `F` cannot represent is a `RenderError`, never a silent
+  change: `null` in TOML, integers past `i64` (TOML) or `u64` (the others), infinite or NaN
+  floats in JSON, a TOML root that is not a table, a repeated key, and a JSON5 float with no
+  fraction, which the `json5` writer prints as an integer. The built-in formats check a tree
+  against their limits first, then write it with their crate's serde serializer; a serializer
+  error that slips past the checks is reported at the root without its message, since that
+  message may quote a value.
 - **"Features only add API" holds:**
   - `Enabled` is a type alias that grows when a format feature turns on. Code that names
     `Enabled`, or is generic over `S: FormatSet`, compiles unchanged.
@@ -1472,7 +1501,7 @@ targets `release/stable-api` once its base merges.
 | 7 | `feat(profiles): ProfilePlan behind the profiles feature` (#4) | ~700 |
 | 8 | `feat(profiles): includes as a dependency graph` (#4) | ~650 |
 | 9 | `fix(reload): follow up a failed reload whose watch hints changed` (#7), stack PR 11 | ~20 |
-| later | `feat(format): Render` (#2) | ~300 |
+| later | `feat(format): render config trees back to text` (#2) | ~400 |
 
 The previous draft's PR 1 (engine plus `Files`) is split into 2 and 3, and its PR 3 (public
 API, `F` removal and reload) into 4, 5 and 6. Each of those would have been about 1000–1600
@@ -1629,7 +1658,7 @@ that stack #40 ships, with the includes rows completed by PR 8.
 | #2 | Open the format identifier (string or `&'static str`) | Done: `FormatId(&'static str)` |
 | #2 | A source carries its parser; the extension is only a default | Done: `File::new(path, format)`, `Files::exact(…).format(f)` |
 | #2 | TOML and YAML behind features or companion crates | Done: feature-gated modules (owner, Q2) |
-| #2 | Optional `Format::render` | Deferred: reserved as a separate `Render` trait, a later PR, since it needs `ConfigStr` re-rendering |
+| #2 | Optional `Format::render` | Done: the separate `Render` trait and `RenderSet`, placeholders written as their source text |
 | #3 | `Source`: a `ConfigValue`, its parser, an origin (file, memory, custom), watch hints, required or optional | Done: `Source`, `Origin`, `WatchHint`, `Presence` |
 | #3 | Layer order is precedence, and documented | Done: [Layers and precedence](#layers-and-precedence) |
 | #3 | `Plan` runs in rounds, sees the merged tree, returns more sources or stops | Done: `Round::merged`, `Requests`, `Flow`. Sources go into a sink rather than a return value, so #8 can fetch a round concurrently. |

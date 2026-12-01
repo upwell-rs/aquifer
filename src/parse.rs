@@ -111,3 +111,63 @@ fn classify(segments: &[Segment]) -> StrKind {
         _ => StrKind::Templated,
     }
 }
+
+/// Renders segments back to the source text [`parse_template`] reads them from, the inverse of
+/// parsing: a placeholder as `${key}` or `${key:default}`, and a literal `$` doubled wherever
+/// the next character would otherwise start a placeholder or an escape (`{` or `$`, a
+/// placeholder's own `$` included). Any other `$` stays as written, so `price: $5` renders as
+/// itself.
+pub(crate) fn render_template(segments: &[Segment]) -> String {
+    let mut source = String::new();
+
+    for (index, segment) in segments.iter().enumerate() {
+        match segment {
+            Segment::Literal(text) => {
+                let following = match segments.get(index + 1) {
+                    Some(Segment::Literal(next)) => next.chars().next(),
+                    Some(Segment::Placeholder(_)) => Some('$'),
+                    None => None,
+                };
+
+                push_literal(&mut source, text, following);
+            }
+
+            Segment::Placeholder(placeholder) => push_placeholder(&mut source, placeholder),
+        }
+    }
+
+    source
+}
+
+/// Appends literal `text`, doubling each `$` that the next character (within `text`, or
+/// `following` after it) would turn into a placeholder or an escape.
+fn push_literal(source: &mut String, text: &str, following: Option<char>) {
+    let mut chars = text.chars().peekable();
+
+    while let Some(c) = chars.next() {
+        let next = chars.peek().copied().or(following);
+
+        if c == '$' && matches!(next, Some('$' | '{')) {
+            source.push('$');
+        }
+
+        source.push(c);
+    }
+}
+
+/// Appends `${key}` or `${key:default}`. Neither part needs escaping: a parsed key holds no
+/// `:` or `}`, and a parsed default no `}`.
+fn push_placeholder(source: &mut String, placeholder: &Placeholder) {
+    source.push_str("${");
+    source.push_str(&placeholder.key);
+
+    if let Some(default) = &placeholder.default {
+        source.push(':');
+        source.push_str(default);
+    }
+
+    source.push('}');
+}
+
+#[cfg(test)]
+mod tests;

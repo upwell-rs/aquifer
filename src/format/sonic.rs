@@ -1,7 +1,9 @@
 //! JSON parsed with SIMD by `sonic-rs`, behind the `sonic-rs` feature.
 
+use super::render::limits::{Ints, Limits};
+use super::render::node::render_with;
 use super::tree::Raw;
-use super::{Format, FormatId};
+use super::{Format, FormatId, Render, RenderError};
 use crate::error::{TemplateError, TemplateErrorKind};
 use crate::value::ConfigValue;
 
@@ -20,5 +22,20 @@ impl Format for SonicJson {
             sonic_rs::from_str(text).map_err(|e| TemplateErrorKind::Syntax(Box::new(e)))?;
 
         raw.into_value()
+    }
+}
+
+/// JSON reads integers as `i64` or `u64` and has no infinite or NaN number.
+const LIMITS: Limits = Limits {
+    null: true,
+    ints: Ints::I64OrU64,
+    non_finite: false,
+    integral_floats: true,
+    root_table: false,
+};
+
+impl Render for SonicJson {
+    fn render(value: &ConfigValue) -> Result<String, RenderError> {
+        render_with(Self::ID, &LIMITS, value, sonic_rs::to_string_pretty)
     }
 }
