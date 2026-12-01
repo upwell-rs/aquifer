@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::table;
-use crate::format::{Formats, Nil};
+use crate::format::Nil;
 use crate::managed::ConfigError;
 use crate::sources::engine::{Run, RunError, run};
 use crate::sources::origin::{Origin, Presence};
@@ -19,20 +19,24 @@ use crate::sources::{Flow, Phase, Plan, Requests, Round};
 use crate::{ConfigValue, ProviderError, Resolver, ResolverChain};
 
 /// What a scripted plan does in one round.
-type Step = dyn Fn(&Round<'_>, &mut Requests) -> Result<Flow, ConfigError> + Send + Sync;
+type Step = dyn Fn(&Round<'_, Nil>, &mut Requests) -> Result<Flow, ConfigError> + Send + Sync;
 
 /// A plan whose rounds are a closure, so each test states its rounds inline.
 #[derive(Clone)]
 pub(super) struct Scripted(Arc<Step>);
 
-impl Plan for Scripted {
-    fn round(&mut self, round: &Round<'_>, requests: &mut Requests) -> Result<Flow, ConfigError> {
+impl Plan<Nil> for Scripted {
+    fn round(
+        &mut self,
+        round: &Round<'_, Nil>,
+        requests: &mut Requests,
+    ) -> Result<Flow, ConfigError> {
         (self.0)(round, requests)
     }
 }
 
 pub(super) fn scripted(
-    step: impl Fn(&Round<'_>, &mut Requests) -> Result<Flow, ConfigError> + Send + Sync + 'static,
+    step: impl Fn(&Round<'_, Nil>, &mut Requests) -> Result<Flow, ConfigError> + Send + Sync + 'static,
 ) -> Scripted {
     Scripted(Arc::new(step))
 }
@@ -110,15 +114,10 @@ impl Resolver for Failing {
     }
 }
 
-pub(super) fn load<P: Plan>(plan: P) -> Result<Run<P>, RunError> {
-    run(
-        plan,
-        Phase::Load,
-        &Formats::of::<Nil>(),
-        &ResolverChain::empty(),
-    )
+pub(super) fn load<P: Plan<Nil>>(plan: P) -> Result<Run<P>, RunError> {
+    run::<Nil, P>(plan, Phase::Load, &ResolverChain::empty())
 }
 
-pub(super) fn origins(run: &Run<impl Plan>) -> Vec<String> {
+pub(super) fn origins<P>(run: &Run<P>) -> Vec<String> {
     run.origins.iter().map(ToString::to_string).collect()
 }

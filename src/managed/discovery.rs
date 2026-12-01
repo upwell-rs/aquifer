@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use tracing::debug;
 
 use super::ConfigError;
-use crate::format::Formats;
+use crate::format::FormatSet;
 use crate::sources::engine::{self, Run, RunError};
 use crate::sources::{File, Flow, Memory, Nothing, Phase, Plan, Requests, Round, Single};
 use crate::{ConfigValue, ResolverChain};
@@ -18,19 +18,32 @@ use crate::{ConfigValue, ResolverChain};
 /// ambient directory load.
 const PROFILES_KEY: &str = "UPWELL_PROFILES";
 
-/// How a manager's tree is read.
-#[derive(Clone)]
-pub(super) enum Discovery {
+/// How a manager reading with the format set `S` finds its tree.
+pub(super) enum Discovery<S> {
     /// Nothing, for an empty manager.
     Nothing(Nothing),
     /// One in-memory document, parsed again at each reload.
-    Memory(Single<Memory>),
+    Memory(Single<Memory<S>>),
     /// A base and its profile files.
     Files(Profiles),
 }
 
-impl Plan for Discovery {
-    fn round(&mut self, round: &Round<'_>, requests: &mut Requests) -> Result<Flow, ConfigError> {
+impl<S> Clone for Discovery<S> {
+    fn clone(&self) -> Self {
+        match self {
+            Self::Nothing(plan) => Self::Nothing(*plan),
+            Self::Memory(plan) => Self::Memory(plan.clone()),
+            Self::Files(plan) => Self::Files(plan.clone()),
+        }
+    }
+}
+
+impl<S: FormatSet> Plan<S> for Discovery<S> {
+    fn round(
+        &mut self,
+        round: &Round<'_, S>,
+        requests: &mut Requests,
+    ) -> Result<Flow, ConfigError> {
         match self {
             Self::Nothing(plan) => plan.round(round, requests),
             Self::Memory(plan) => plan.round(round, requests),
@@ -106,13 +119,15 @@ impl Profiles {
     }
 }
 
-impl Plan for Profiles {
-    fn round(&mut self, round: &Round<'_>, requests: &mut Requests) -> Result<Flow, ConfigError> {
-        let formats = round.formats();
-
+impl<S: FormatSet> Plan<S> for Profiles {
+    fn round(
+        &mut self,
+        round: &Round<'_, S>,
+        requests: &mut Requests,
+    ) -> Result<Flow, ConfigError> {
         if round.index() > 0 {
             for profile in &self.profiles {
-                self.search.request_profile(profile, formats, requests)?;
+                self.search.request_profile::<S>(profile, requests)?;
             }
 
             return Ok(Flow::Done);
@@ -123,7 +138,7 @@ impl Plan for Profiles {
             debug!(target: "aquifer", profiles = ?self.profiles, "loading config");
         }
 
-        self.search.request_base(formats, requests)?;
+        self.search.request_base::<S>(requests)?;
 
         Ok(if self.profiles.is_empty() {
             Flow::Done
@@ -134,7 +149,7 @@ impl Plan for Profiles {
 }
 
 impl Selection {
-    fn select(&self, round: &Round<'_>) -> Result<Vec<String>, ConfigError> {
+    fn select<S: FormatSet>(&self, round: &Round<'_, S>) -> Result<Vec<String>, ConfigError> {
         let explicit = match self {
             Self::Given(names) => return Ok(names.clone()),
             Self::Ambient(explicit) => explicit,
@@ -158,34 +173,27 @@ impl Selection {
 }
 
 impl Search {
-    fn request_base(&self, formats: &Formats, requests: &mut Requests) -> Result<(), ConfigError> {
+    fn request_base<S: FormatSet>(&self, requests: &mut Requests) -> Result<(), ConfigError> {
         match self {
-            Self::Directory(dir) => {
-                request_stem(dir, "application", formats, requests);
-
-                Ok(())
-            }
+            Self::Directory(dir) => request_stem::<S>(dir, "application", requests),
 
             Self::File(path) => {
                 file_parts(path)?;
-                requests.push(File::by_extension(path, formats)?);
+                requests.push(File::<S>::by_extension(path)?);
 
                 Ok(())
             }
         }
     }
 
-    fn request_profile(
+    fn request_profile<S: FormatSet>(
         &self,
         profile: &str,
-        formats: &Formats,
         requests: &mut Requests,
     ) -> Result<(), ConfigError> {
         match self {
             Self::Directory(dir) => {
-                request_stem(dir, &format!("application-{profile}"), formats, requests);
-
-                Ok(())
+                request_stem::<S>(dir, &format!("application-{profile}"), requests)
             }
 
             Self::File(path) => {
@@ -193,7 +201,7 @@ impl Search {
                 let parent = path.parent().unwrap_or_else(|| Path::new("."));
                 let sibling = parent.join(format!("{stem}-{profile}.{extension}"));
 
-                requests.push(File::by_extension(sibling, formats)?.optional());
+                requests.push(File::<S>::by_extension(sibling)?.optional());
 
                 Ok(())
             }
@@ -201,12 +209,18 @@ impl Search {
     }
 }
 
-/// Requests every `stem.<ext>` file under `dir`, optional, in the formats' extension order.
-fn request_stem(dir: &Path, stem: &str, formats: &Formats, requests: &mut Requests) {
-    for (extension, format) in formats.extensions() {
-        requests
-            .push(File::with_format(dir.join(format!("{stem}.{extension}")), format).optional());
+/// Requests every `stem.<ext>` file under `dir`, optional, one per extension of `S` in search
+/// order, each parsed by the format of `S` that claims it.
+fn request_stem<S: FormatSet>(
+    dir: &Path,
+    stem: &str,
+    requests: &mut Requests,
+) -> Result<(), ConfigError> {
+    for extension in S::extensions() {
+        requests.push(File::<S>::by_extension(dir.join(format!("{stem}.{extension}")))?.optional());
     }
+
+    Ok(())
 }
 
 /// The UTF-8 stem and extension of an exact file, which its siblings are named after.
@@ -228,18 +242,18 @@ pub(crate) struct Discovered {
     pub(crate) sources: Vec<PathBuf>,
 }
 
-/// Runs `plan` and returns what it read with the plan's final state.
-pub(super) fn read<P: Plan>(
+/// Runs `plan` with the format set `S` and returns what it read with the plan's final
+/// state.
+pub(super) fn read<S: FormatSet, P: Plan<S>>(
     plan: P,
     phase: Phase,
-    formats: &Formats,
     resolvers: &ResolverChain,
 ) -> Result<(Discovered, P), ConfigError> {
     let Run {
         root,
         origins,
         plan,
-    } = engine::run(plan, phase, formats, resolvers).map_err(legacy_error)?;
+    } = engine::run::<S, P>(plan, phase, resolvers).map_err(legacy_error)?;
     let sources = origins
         .iter()
         .filter_map(|origin| origin.path())

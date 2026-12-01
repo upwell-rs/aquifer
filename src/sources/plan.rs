@@ -1,10 +1,11 @@
 //! Plans: what decides which sources to read, in rounds.
 
 use std::borrow::Cow;
+use std::marker::PhantomData;
 
 use super::source::Source;
 use crate::ResolverChain;
-use crate::format::Formats;
+use crate::format::{Enabled, FormatSet};
 use crate::managed::ConfigError;
 
 /// Whether a plan runs for the initial load or for a reload.
@@ -25,35 +26,33 @@ pub(crate) enum Flow {
     Done,
 }
 
-/// Decides which sources to read, in rounds.
+/// Decides which sources to read, in rounds, for a run that reads with the format set `S`.
 ///
-/// Each run starts from a clone of the plan. At round 0 a plan resets its per-run progress;
-/// whatever it keeps across round 0 is what it freezes for reloads.
-pub(crate) trait Plan: Clone + Send + Sync + 'static {
+/// The set is a type, so a plan searches with `S::extensions()` and picks a file's format
+/// through `S` statically. Each run starts from a clone of the plan. At round 0 a plan resets
+/// its per-run progress; whatever it keeps across round 0 is what it freezes for reloads.
+pub(crate) trait Plan<S: FormatSet = Enabled>: Clone + Send + Sync + 'static {
     /// Requests this round's sources into `requests` and says whether to continue.
-    fn round(&mut self, round: &Round<'_>, requests: &mut Requests) -> Result<Flow, ConfigError>;
+    fn round(&mut self, round: &Round<'_, S>, requests: &mut Requests)
+    -> Result<Flow, ConfigError>;
 }
 
-/// What a plan sees in one round.
-pub(crate) struct Round<'run> {
+/// What a plan sees in one round of a run that reads with the format set `S`. Carrying `S`
+/// lets `plan.round(&round, …)` pick the plan's `Plan<S>` impl by inference.
+pub(crate) struct Round<'run, S> {
     index: usize,
     phase: Phase,
-    formats: &'run Formats,
     resolvers: &'run ResolverChain,
+    formats: PhantomData<fn() -> S>,
 }
 
-impl<'run> Round<'run> {
-    pub(super) fn new(
-        index: usize,
-        phase: Phase,
-        formats: &'run Formats,
-        resolvers: &'run ResolverChain,
-    ) -> Self {
+impl<'run, S: FormatSet> Round<'run, S> {
+    pub(super) fn new(index: usize, phase: Phase, resolvers: &'run ResolverChain) -> Self {
         Self {
             index,
             phase,
-            formats,
             resolvers,
+            formats: PhantomData,
         }
     }
 
@@ -65,11 +64,6 @@ impl<'run> Round<'run> {
     /// Load or reload.
     pub(crate) fn phase(&self) -> Phase {
         self.phase
-    }
-
-    /// The manager's formats.
-    pub(crate) fn formats(&self) -> &'run Formats {
-        self.formats
     }
 
     /// Looks `key` up in the manager's resolver chain. A resolver failure is
@@ -154,18 +148,26 @@ impl Requests {
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Nothing;
 
-impl Plan for Nothing {
-    fn round(&mut self, _round: &Round<'_>, _requests: &mut Requests) -> Result<Flow, ConfigError> {
+impl<S: FormatSet> Plan<S> for Nothing {
+    fn round(
+        &mut self,
+        _round: &Round<'_, S>,
+        _requests: &mut Requests,
+    ) -> Result<Flow, ConfigError> {
         Ok(Flow::Done)
     }
 }
 
-/// One source as a one-round plan.
+/// One source as a one-round plan, under any format set: the source carries its parser.
 #[derive(Clone, Debug)]
-pub(crate) struct Single<S>(pub(crate) S);
+pub(crate) struct Single<T>(pub(crate) T);
 
-impl<S: Source + Clone> Plan for Single<S> {
-    fn round(&mut self, _round: &Round<'_>, requests: &mut Requests) -> Result<Flow, ConfigError> {
+impl<S: FormatSet, T: Source + Clone> Plan<S> for Single<T> {
+    fn round(
+        &mut self,
+        _round: &Round<'_, S>,
+        requests: &mut Requests,
+    ) -> Result<Flow, ConfigError> {
         requests.push(self.0.clone());
 
         Ok(Flow::Done)

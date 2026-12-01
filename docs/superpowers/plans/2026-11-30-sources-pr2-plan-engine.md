@@ -14,6 +14,15 @@ runs in `Phase::Load` and stores in its final state, and runs again in `Phase::R
 
 **Tech Stack:** Rust 2024, MSRV 1.91; no new dependency.
 
+> **Reworked onto the static format set (owner review of the stack, 2026-12-01).** The engine
+> never holds a runtime list of formats. `Plan<S: FormatSet = Enabled>` takes the set as a type,
+> and `Round<'_, S>` carries it, so `plan.round(&round, …)` picks the impl by inference.
+> `engine::run::<S, P>(plan, phase, resolvers)` takes no formats argument. `File<S>` is built with
+> `File::<S>::by_extension(path)` and parses through `S::parse_by_extension`; `Memory<S>` parses
+> with `S::parse_first`. Discovery is `Discovery<S>`, and `request_stem` searches
+> `S::extensions()`. The task text below still names `AnyFormat`, `Formats` and
+> `File::with_format`; read it with this substitution.
+
 **Spec:** `docs/superpowers/specs/2026-11-30-sources-and-plans-design.md` (sections Sources and
 origins (#3), Plans and rounds (#3), Layers and precedence, Reload, Errors, Implementation PRs
 item 2).

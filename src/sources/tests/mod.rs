@@ -34,6 +34,32 @@ impl Format for Lines {
     }
 }
 
+/// `key:value` lines, claiming `.pairs` and also `.lines` after [`Lines`] in a set, so a test
+/// can tell which format of a set parsed a file.
+pub(crate) struct Pairs;
+
+impl Format for Pairs {
+    const ID: FormatId = FormatId::new("pairs");
+    const EXTENSIONS: &'static [&'static str] = &["pairs", "lines"];
+
+    fn parse(text: &str) -> Result<ConfigValue, TemplateError> {
+        let mut entries = Vec::new();
+
+        for line in text.lines().filter(|line| !line.trim().is_empty()) {
+            let Some((key, value)) = line.split_once(':') else {
+                return Err(serde::de::Error::custom("a line without ':'"));
+            };
+
+            entries.push((
+                key.trim().to_string(),
+                ConfigValue::parsed_str(value.trim())?,
+            ));
+        }
+
+        Ok(ConfigValue::Table(entries))
+    }
+}
+
 /// A flat table of string leaves, as `Lines` parses it.
 pub(crate) fn table(entries: &[(&str, &str)]) -> ConfigValue {
     ConfigValue::Table(

@@ -4,19 +4,16 @@ use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
 
-use super::{Lines, table, write};
-use crate::format::{AnyFormat, Formats, Nil};
+use super::{Lines, Pairs, table, write};
+use crate::format::Nil;
 use crate::managed::ConfigError;
 use crate::sources::origin::{Origin, Presence};
 use crate::sources::source::Source;
 use crate::sources::{File, Memory};
 
-fn lines() -> AnyFormat {
-    AnyFormat::of::<Lines>()
-}
-
-fn lines_only() -> Formats {
-    Formats::of::<(Lines,)>()
+/// A `.lines` file read through the set of [`Lines`] alone.
+fn lines_file(path: &Path) -> File<Lines> {
+    File::by_extension(path).expect("lines claims .lines")
 }
 
 #[test]
@@ -43,9 +40,9 @@ fn origin_path_is_only_for_files() {
 #[test]
 fn file_reads_and_parses_its_format() {
     let dir = TempDir::new().expect("create a temp dir");
-    let path = write(dir.path(), "app.conf", "name = aquifer\n");
+    let path = write(dir.path(), "app.lines", "name = aquifer\n");
 
-    let file = File::with_format(&path, lines());
+    let file = lines_file(&path);
 
     assert_eq!(file.origin(), &Origin::File(path));
     assert_eq!(
@@ -59,8 +56,8 @@ fn file_absent_is_none_whatever_its_presence() {
     let dir = TempDir::new().expect("create a temp dir");
     let path = dir.path().join("absent.lines");
 
-    let required = File::with_format(&path, lines());
-    let optional = File::with_format(&path, lines()).optional();
+    let required = lines_file(&path);
+    let optional = lines_file(&path).optional();
 
     assert!(
         required
@@ -81,7 +78,7 @@ fn file_parse_failure_reports_its_path() {
     let dir = TempDir::new().expect("create a temp dir");
     let path = write(dir.path(), "broken.lines", "no separator\n");
 
-    let file = File::with_format(&path, lines());
+    let file = lines_file(&path);
 
     let error = file.read().expect_err("a malformed file fails");
 
@@ -94,13 +91,16 @@ fn file_parse_failure_reports_its_path() {
 #[test]
 fn file_unreadable_is_io() {
     let dir = TempDir::new().expect("create a temp dir");
+    let folder = dir.path().join("folder.lines");
 
-    let file = File::with_format(dir.path(), lines());
+    std::fs::create_dir(&folder).expect("create the folder");
+
+    let file = lines_file(&folder);
 
     let error = file.read().expect_err("a directory is not a readable file");
 
     assert!(
-        matches!(&error, ConfigError::Io { path, source } if path == dir.path() && source.kind() != ErrorKind::NotFound),
+        matches!(&error, ConfigError::Io { path, source } if *path == folder && source.kind() != ErrorKind::NotFound),
         "{error:?}"
     );
 }
@@ -110,7 +110,7 @@ fn by_extension_picks_the_claiming_format() {
     let dir = TempDir::new().expect("create a temp dir");
     let path = write(dir.path(), "app.lines", "port = 8080\n");
 
-    let file = File::by_extension(&path, &lines_only()).expect("lines claims .lines");
+    let file = File::<(Lines,)>::by_extension(&path).expect("lines claims .lines");
 
     assert_eq!(
         file.read().expect("read the file"),
@@ -120,12 +120,35 @@ fn by_extension_picks_the_claiming_format() {
 }
 
 #[test]
+fn by_extension_parses_with_the_first_claimant_of_the_set() {
+    let dir = TempDir::new().expect("create a temp dir");
+    let lines = write(dir.path(), "app.lines", "port = 8080\n");
+    let pairs = write(dir.path(), "app.pairs", "port: 9090\n");
+
+    let lines_first = File::<(Lines, Pairs)>::by_extension(&lines).expect("a claimed extension");
+    let pairs_first = File::<(Pairs, Lines)>::by_extension(&lines).expect("a claimed extension");
+    let only_pairs = File::<(Lines, Pairs)>::by_extension(&pairs).expect("a claimed extension");
+
+    assert_eq!(
+        lines_first.read().expect("Lines parses key=value"),
+        Some(table(&[("port", "8080")]))
+    );
+    assert!(
+        matches!(pairs_first.read(), Err(ConfigError::Parse { .. })),
+        "Pairs claims .lines first in this set and rejects key=value"
+    );
+    assert_eq!(
+        only_pairs.read().expect("Pairs parses key:value"),
+        Some(table(&[("port", "9090")]))
+    );
+}
+
+#[test]
 fn by_extension_without_a_claim_is_unsupported() {
     let cases = [PathBuf::from("app"), PathBuf::from("app.unknown")];
 
     for path in cases {
-        let error =
-            File::by_extension(&path, &lines_only()).expect_err("no format claims the path");
+        let error = File::<(Lines,)>::by_extension(&path).expect_err("no format claims the path");
 
         assert!(
             matches!(&error, ConfigError::UnsupportedFormat { path: reported } if *reported == path),
@@ -134,7 +157,7 @@ fn by_extension_without_a_claim_is_unsupported() {
     }
 
     assert!(
-        File::by_extension("app.lines", &Formats::of::<Nil>()).is_err(),
+        File::<Nil>::by_extension("app.lines").is_err(),
         "an empty set claims nothing"
     );
 }
@@ -143,8 +166,8 @@ fn by_extension_without_a_claim_is_unsupported() {
 fn optional_changes_only_presence() {
     let path = PathBuf::from("app.lines");
 
-    let required = File::with_format(&path, lines());
-    let optional = File::with_format(&path, lines()).optional();
+    let required = lines_file(&path);
+    let optional = lines_file(&path).optional();
 
     assert_eq!(required.presence(), Presence::Required);
     assert_eq!(optional.presence(), Presence::Optional);
@@ -153,7 +176,7 @@ fn optional_changes_only_presence() {
 
 #[test]
 fn memory_parses_at_each_read() {
-    let memory = Memory::with_format(lines(), "mode = fast\n");
+    let memory = Memory::<Lines>::first("mode = fast\n");
 
     assert_eq!(
         memory.origin(),
@@ -173,12 +196,27 @@ fn memory_parses_at_each_read() {
 
 #[test]
 fn memory_parse_failure_reports_in_memory() {
-    let memory = Memory::with_format(lines(), "no separator\n");
+    let memory = Memory::<Lines>::first("no separator\n");
 
     let error = memory.read().expect_err("malformed text fails");
 
     assert!(
         matches!(&error, ConfigError::Parse { path, .. } if path == Path::new("<in-memory>")),
         "{error:?}"
+    );
+}
+
+#[test]
+fn memory_parses_with_the_first_format_of_its_set() {
+    let pairs_first = Memory::<(Pairs, Lines)>::first("mode: fast\n");
+    let empty = Memory::<Nil>::first("mode = fast\n");
+
+    assert_eq!(
+        pairs_first.read().expect("Pairs parses key:value"),
+        Some(table(&[("mode", "fast")]))
+    );
+    assert!(
+        matches!(empty.read(), Err(ConfigError::UnsupportedFormat { path }) if path == Path::new("<in-memory>")),
+        "an empty set has no format to parse with"
     );
 }

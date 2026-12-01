@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::{Absent, Counting, Failing, load, origins, scripted};
-use crate::format::{Formats, Nil};
+use crate::format::Nil;
 use crate::managed::ConfigError;
 use crate::sources::engine::{MAX_ROUNDS, RunError, run};
 use crate::sources::origin::{Origin, Presence};
@@ -120,13 +120,7 @@ fn round_index_and_phase_reach_the_plan() {
         })
     };
 
-    run(
-        plan,
-        Phase::Reload,
-        &Formats::of::<Nil>(),
-        &ResolverChain::empty(),
-    )
-    .expect("the run succeeds");
+    run::<Nil, _>(plan, Phase::Reload, &ResolverChain::empty()).expect("the run succeeds");
 
     assert_eq!(
         *seen.lock().expect("lock"),
@@ -188,7 +182,7 @@ fn resolve_reads_the_chain() {
         })
     };
 
-    run(plan, Phase::Load, &Formats::of::<Nil>(), &resolvers).expect("the run succeeds");
+    run::<Nil, _>(plan, Phase::Load, &resolvers).expect("the run succeeds");
 
     assert_eq!(*seen.lock().expect("lock"), [Some("dev".to_string()), None]);
 }
@@ -203,7 +197,7 @@ fn resolve_failure_is_a_provider_error() {
         Ok(Flow::Done)
     });
 
-    let error = run(plan, Phase::Load, &Formats::of::<Nil>(), &resolvers)
+    let error = run::<Nil, _>(plan, Phase::Load, &resolvers)
         .err()
         .expect("a failing resolver fails the run");
 

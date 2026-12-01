@@ -5,19 +5,15 @@ use serde::de::DeserializeOwned;
 use tracing::{debug, info, instrument, trace};
 
 use crate::condition::ResolvedConfig;
-use crate::format::{Enabled, FormatSet, Formats};
-use crate::resolve::{ResolveCtx, ResolvedDependency};
-use crate::sources::{IN_MEMORY, Memory, Nothing, Phase, Single};
+use crate::format::{Enabled, FormatSet};
+use crate::sources::{Memory, Nothing, Phase, Single};
 use crate::{ConfigValue, Resolver, ResolverChain, from_value_in};
 
 use super::discovery::{self, Discovered, Discovery, Profiles};
+use super::snapshot::config_with_snapshot;
 use super::{ConfigBinding, ConfigError, ConfigOverlay, ConfigProperties};
 
-/// Every enabled format: an alias of [`Enabled`], kept until the manager loses its format
-/// parameter.
-pub type Dynamic = Enabled;
-
-/// The merged configuration tree, read with the formats of the set `F`.
+/// The merged configuration tree, read with the formats of the set `S`.
 ///
 /// The set is a static choice: a file's format is found by recursing through `S`'s types,
 /// and a [`Reloader`](crate::Reloader) keeps `S`, so a reload reads with the same set. By
@@ -28,8 +24,8 @@ pub type Dynamic = Enabled;
 pub struct ConfigManager<S = Enabled> {
     root: ConfigValue,
     resolvers: ResolverChain,
-    /// How the tree was read; a reload runs it again.
-    discovery: Discovery,
+    /// The plan the tree was read with, in its final state; a reload runs it again.
+    discovery: Discovery<S>,
     sources: Vec<PathBuf>,
     /// The config types registered at property paths, whose defaults are seeded into the
     /// tree so one path's default may reference another.
@@ -50,7 +46,6 @@ impl<S: FormatSet> ConfigManager<S> {
         Self::wrap_with_resolvers(
             discovered,
             Discovery::Nothing(Nothing),
-            Formats::of::<F>(),
             ResolverChain::env_default(),
         )
     }
@@ -63,13 +58,7 @@ impl<S: FormatSet> ConfigManager<S> {
     /// fallible constructor, not the `std::str::FromStr` trait method.
     #[allow(clippy::should_implement_trait)]
     pub fn from_str(text: &str) -> Result<Self, ConfigError> {
-        if F::LEN == 0 {
-            return Err(ConfigError::UnsupportedFormat {
-                path: PathBuf::from(IN_MEMORY),
-            });
-        }
-
-        let document = Single(Memory::with_format(F::format(0), text));
+        let document = Single(Memory::<S>::first(text));
 
         Self::discover(Discovery::Memory(document), ResolverChain::env_default())
     }
@@ -114,32 +103,27 @@ impl<S: FormatSet> ConfigManager<S> {
     }
 
     fn load_in_profiles(plan: Profiles, resolvers: ResolverChain) -> Result<Self, ConfigError> {
-        let formats = Formats::of::<F>();
-        let (discovered, plan) = discovery::read(plan, Phase::Load, &formats, &resolvers)?;
+        let (discovered, plan) = discovery::read::<S, _>(plan, Phase::Load, &resolvers)?;
 
         info!(target: "aquifer", sources = discovered.sources.len(), profiles = plan.profiles().len(), "config loaded");
 
         Ok(Self::wrap_with_resolvers(
             discovered,
             Discovery::Files(plan),
-            formats,
             resolvers,
         ))
     }
 
     /// Runs `plan` for the initial load and keeps its final state for reloads.
-    fn discover(plan: Discovery, resolvers: ResolverChain) -> Result<Self, ConfigError> {
-        let formats = Formats::of::<F>();
-        let (discovered, plan) = discovery::read(plan, Phase::Load, &formats, &resolvers)?;
+    fn discover(plan: Discovery<S>, resolvers: ResolverChain) -> Result<Self, ConfigError> {
+        let (discovered, plan) = discovery::read::<S, _>(plan, Phase::Load, &resolvers)?;
 
-        Ok(Self::wrap_with_resolvers(
-            discovered, plan, formats, resolvers,
-        ))
+        Ok(Self::wrap_with_resolvers(discovered, plan, resolvers))
     }
 
     fn wrap_with_resolvers(
         discovered: Discovered,
-        discovery: Discovery,
+        discovery: Discovery<S>,
         resolvers: ResolverChain,
     ) -> Self {
         Self {
@@ -160,7 +144,8 @@ impl<S: FormatSet> ConfigManager<S> {
     /// overrides `b` and `b` overrides `a`. A non-empty `overlay` merges above every source,
     /// before defaults fill the remaining gaps. Returns the new tree, for diffing, and its files.
     pub(crate) fn reread(&self, overlay: &ConfigOverlay) -> Result<Discovered, ConfigError> {
-        let mut discovered = self.discovery.read::<S>()?;
+        let (mut discovered, _) =
+            discovery::read::<S, _>(self.discovery.clone(), Phase::Reload, &self.resolvers)?;
 
         overlay.apply(&mut discovered.root);
         seed_defaults_into(&mut discovered.root, &self.bindings);
@@ -324,58 +309,6 @@ impl<S> ConfigManager<S> {
     /// because `a.b.c`'s own default is now present in the tree.
     fn seed_defaults(&mut self) {
         seed_defaults_into(&mut self.root, &self.bindings);
-    }
-
-    /// Returns whether a candidate tree still matches the exact deserialization pass
-    /// that produced a committed binding. With an unchanged raw subtree, only the
-    /// placeholders actually consumed by serde are re-resolved.
-    pub(crate) fn snapshot_matches<T: ConfigProperties>(
-        &self,
-        base: &ConfigValue,
-        path: &str,
-        committed: &ConfigSnapshot,
-    ) -> bool {
-        if base.get_path(path) != committed.raw.as_ref() {
-            return false;
-        }
-
-        // An identical raw subtree fills identically (`T::DEFAULTS` is a constant) and the
-        // committed snapshot exists only because that fill succeeded, so a binding that
-        // consumed no placeholder is unchanged without cloning the tree.
-        if committed.resolved.is_empty() {
-            return true;
-        }
-
-        let Ok((_, root)) = Self::filled_root::<T>(base, path) else {
-            return false;
-        };
-        let mut ctx = ResolveCtx::new(&root, &self.resolvers);
-
-        committed.resolved.iter().all(|dependency| {
-            ctx.resolve_placeholder(&dependency.placeholder)
-                .is_ok_and(|value| value == dependency.value)
-        })
-    }
-
-    /// Reads the configuration again the way it was loaded and rebuilds a fresh merged tree
-    /// (defaults seeded), **without** adopting it. The file search is repeated with the
-    /// profile selection frozen at load, so a profile file created since is read and an
-    /// optional file deleted since is skipped, exactly as a fresh load would. Merging from
-    /// empty in the original order preserves precedence: if profile `b` changed, `c` still
-    /// overrides `b` and `b` overrides `a`. A non-empty `overlay` merges above every source,
-    /// before defaults fill the remaining gaps. Returns the new tree, for diffing, and its files.
-    pub(crate) fn reread(&self, overlay: &ConfigOverlay) -> Result<Discovered, ConfigError> {
-        let (mut discovered, _) = discovery::read(
-            self.discovery.clone(),
-            Phase::Reload,
-            &self.formats,
-            &self.resolvers,
-        )?;
-
-        overlay.apply(&mut discovered.root);
-        seed_defaults_into(&mut discovered.root, &self.bindings);
-
-        Ok(discovered)
     }
 
     /// The merged tree as loaded.

@@ -7,7 +7,7 @@ mod plan;
 mod source;
 
 pub(crate) use plan::{Flow, Nothing, Phase, Plan, Requests, Round, Single};
-pub(crate) use source::{File, IN_MEMORY, Memory};
+pub(crate) use source::{File, Memory};
 
 #[cfg(test)]
 pub(crate) mod tests;

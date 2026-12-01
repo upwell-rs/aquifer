@@ -6,7 +6,7 @@ use tracing::{debug, trace};
 
 use super::origin::{Origin, Presence};
 use super::plan::{Flow, Phase, Plan, Probe, Request, Requests, Round};
-use crate::format::Formats;
+use crate::format::FormatSet;
 use crate::managed::{ConfigError, merge_into};
 use crate::{ConfigValue, ResolverChain};
 
@@ -45,17 +45,17 @@ pub(crate) struct Run<P> {
     pub(crate) plan: P,
 }
 
-/// Runs `plan` from an empty table, reading with `formats` and resolving with `resolvers`.
-pub(crate) fn run<P: Plan>(
+/// Runs `plan` from an empty table for a run that reads with the format set `S`, resolving
+/// with `resolvers`.
+pub(crate) fn run<S: FormatSet, P: Plan<S>>(
     mut plan: P,
     phase: Phase,
-    formats: &Formats,
     resolvers: &ResolverChain,
 ) -> Result<Run<P>, RunError> {
     let mut layers = Layers::new(NEXT_RUN.fetch_add(1, Ordering::Relaxed));
 
     for index in 0..MAX_ROUNDS {
-        let round = Round::new(index, phase, formats, resolvers);
+        let round = Round::<S>::new(index, phase, resolvers);
         let mut requests = Requests::new(layers.run, layers.probes.len());
         let flow = plan.round(&round, &mut requests)?;
 
