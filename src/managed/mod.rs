@@ -8,6 +8,7 @@ mod builder;
 mod declared;
 mod dirs;
 mod discovery;
+mod include;
 mod overlay;
 mod selection;
 mod snapshot;
@@ -22,6 +23,7 @@ pub use builder::ConfigManagerBuilder;
 pub use declared::ConfigPath;
 pub use dirs::DirectoriesResolver;
 pub(crate) use discovery::Discovered;
+pub use include::IncludeError;
 pub use overlay::{ConfigOverlay, ConfigOverlayError};
 pub use selection::SelectionError;
 pub(crate) use snapshot::{ConfigSnapshot, config_with_snapshot, snapshot_matches};
@@ -94,6 +96,13 @@ pub enum ConfigError {
     /// environment.
     #[error("invalid selection from '{key}': {reason}")]
     InvalidSelection { key: String, reason: SelectionError },
+
+    /// A file's includes cannot be loaded. `origin` is the including file.
+    #[error("'{origin}' {reason}")]
+    Include {
+        origin: Origin,
+        reason: IncludeError,
+    },
 
     /// A plan layered a probe from another run.
     #[error("config plan layered a probe it did not read in this run")]
