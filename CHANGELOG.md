@@ -95,6 +95,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `FilePattern` maps a name to a file stem with `{base}` and `{name}`; `PatternError` and
     `InvalidName` report bad templates and names.
   - `ConfigError::{MissingSource, Source, RoundLimit, UnknownProbe}`.
+- Composable loading (#3, #4). `ConfigManager::load(plan)` and `ConfigManager::builder()`
+  (`ConfigManagerBuilder<P, S = Enabled>`: `plan`, `source`, `formats::<T>()`, `resolvers`,
+  `resolver`, `directories` with `dirs`, `load`) run plans in builder order, so a later plan
+  wins. `formats::<T>()` changes the builder's set as a type, and `load` makes a
+  `ConfigManager<S>`, which keeps its plan and runs it again with `S` at every reload.
+  `Chain`, `Sources`, `Plans<S = Enabled>` and `BoxedPlan<S = Enabled>` compose plans; only
+  the plan is erased in a `BoxedPlan`, never the set.
 
 ### Changed
 
@@ -127,6 +134,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `NotFound`. `ConfigError::Parse` reports an `origin: Origin` instead of a `path`; an
   in-memory document still reports `<in-memory>`. To migrate, match `MissingSource` where
   you matched a not-found `Io`, and read `origin.path()` where you read `path` (#3).
+- `load_in`, `load_in_with_resolvers`, `load_in_explicit`, `load_file`, `load_from` and
+  `load_from_with_resolvers` are hidden from the documentation and will be removed; they
+  still work, with the manager's set. Without profiles, load with
+  `ConfigManager::load(Files::new(dir, "application"))` or the builder instead; the plan that
+  replaces profile loading comes with the `profiles` feature (#3, #4).
 - A profile name must match `[A-Za-z0-9_-][A-Za-z0-9_.-]*`. A name that does not (one with a
   `/`, a space, a leading `.`, or an empty one) is skipped with a warning naming its position
   instead of being joined into a file path, so a profile can no longer read a file outside its

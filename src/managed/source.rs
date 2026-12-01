@@ -5,36 +5,64 @@ mod load;
 mod read;
 mod tree;
 
-use std::marker::PhantomData;
 use std::path::PathBuf;
 
 use crate::format::Enabled;
+use crate::sources::BoxedPlan;
 use crate::{ConfigValue, Resolver, ResolverChain};
 
 use super::ConfigBinding;
-use super::discovery::Discovery;
 
 pub(crate) use tree::{ensure_path_mut, merge_into};
 
 /// The merged configuration tree, read with the formats of the set `S`.
 ///
-/// The set is a static choice: a file's format is found by recursing through `S`'s types,
-/// and a [`Reloader`](crate::Reloader) keeps `S`, so a reload reads with the same set. By
-/// default it is [`Enabled`], built from every active format feature. To pick a specific
-/// format, name it: `ConfigManager<Toml>` reads TOML alone, whatever other format features a
-/// dependency turns on. With a single format feature on, `ConfigManager` and
-/// `ConfigManager<Toml>` are the same type.
+/// Load one with [`ConfigManager::load`] or [`ConfigManager::builder`], from the plans and
+/// sources of [`aquifer::sources`](crate::sources):
+///
+#[cfg_attr(
+    feature = "toml",
+    doc = r#"```
+use aquifer::{ConfigManager, Files};
+
+let manager = ConfigManager::load(Files::new("config", "app"))?;
+# Ok::<(), aquifer::ConfigError>(())
+```"#
+)]
+///
+/// The set is a static choice: a file's format is found by recursing through `S`'s types.
+/// The manager keeps the plan's final state, and a reload runs that plan again with the same
+/// `S`, as does a [`Reloader`](crate::Reloader), which keeps `S` too. By default it is
+/// [`Enabled`], built from every active format feature. To pick a specific format, name it:
+/// `ConfigManager<Toml>`, or `builder().formats::<Toml>()`, reads TOML alone, whatever other
+/// format features a dependency turns on. With a single format feature on, `ConfigManager`
+/// and `ConfigManager<Toml>` are the same type.
+///
+/// # Precedence
+///
+/// A **layer** is one source that was read and merged. A later layer deep-merges over every
+/// earlier one: tables merge key by key, and a scalar or an array replaces whatever is below
+/// it. Layers are ordered as follows:
+///
+/// 1. Chained plans run in builder order: with `.plan(a).plan(b)`, `b` wins.
+/// 2. Within a plan, rounds run in order.
+/// 3. Within a round, sources and layered probes merge in request order.
+/// 4. A probe is a layer only when layered.
+///
+/// Two more inputs sit outside the plan:
+///
+/// - A staged [`ConfigOverlay`](crate::ConfigOverlay) merges above every layer.
+/// - Bound defaults ([`with_config`](Self::with_config)) fill only the leaves still missing,
+///   below every layer.
 pub struct ConfigManager<S = Enabled> {
     root: ConfigValue,
     resolvers: ResolverChain,
-    /// The plan the tree was read with, in its final state; a reload runs it again.
-    discovery: Discovery<S>,
+    /// The load's plan in its final state; a reload runs it again with `S`.
+    plan: BoxedPlan<S>,
     sources: Vec<PathBuf>,
     /// The config types registered at property paths, whose defaults are seeded into the
     /// tree so one path's default may reference another.
     bindings: Vec<ConfigBinding>,
-    /// A `fn` marker, so the manager is `Send` and `Sync` whatever the set's types are.
-    _marker: PhantomData<fn() -> S>,
 }
 
 impl<S> ConfigManager<S> {

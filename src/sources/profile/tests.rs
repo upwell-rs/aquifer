@@ -72,8 +72,8 @@ fn given_is_verbatim_and_env_is_trimmed() {
     )
     .expect("the run succeeds");
 
-    assert_eq!(given.plan.selected(), names(&["x", "y"]));
-    assert_eq!(env.plan.selected(), names(&["a", "b"]));
+    assert_eq!(given.plan.selected, names(&["x", "y"]));
+    assert_eq!(env.plan.selected, names(&["a", "b"]));
 }
 
 #[test]
@@ -87,7 +87,7 @@ fn all_puts_lower_priority_names_first() {
 
     let run = execute(plan(dir.path(), select), Phase::Load, &resolvers).expect("the run succeeds");
 
-    assert_eq!(run.plan.selected(), names(&["a", "b", "cli"]));
+    assert_eq!(run.plan.selected, names(&["a", "b", "cli"]));
 }
 
 #[test]
@@ -180,7 +180,7 @@ fn a_reload_keeps_the_selection() {
     let reloaded =
         execute(loaded.plan, Phase::Reload, &failing).expect("a reload does not resolve again");
 
-    assert_eq!(reloaded.plan.selected(), names(&["dev"]));
+    assert_eq!(reloaded.plan.selected, names(&["dev"]));
     assert_eq!(
         paths(&reloaded),
         [base, dev],

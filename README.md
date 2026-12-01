@@ -11,7 +11,7 @@ deserializing, and staged, all-or-nothing reload.
 > The roadmap is tracked in the [issues](https://github.com/upwell-rs/aquifer/issues).
 
 ```rust,ignore
-use aquifer::{Config, ConfigManager, Reloader, Toml};
+use aquifer::{Config, ConfigManager, Files, Reloader};
 
 /// The HTTP server.
 #[derive(serde::Deserialize, Config)]
@@ -22,7 +22,7 @@ struct Server {
     port: u16,
 }
 
-let manager = ConfigManager::<Toml>::load_in("config".as_ref(), &[])?;
+let manager = ConfigManager::load(Files::new("config", "app"))?; // config/app.toml, .yaml, ...
 let reloader = Reloader::new(manager);
 let server = reloader.bind_declared::<Server>()?;
 
@@ -46,9 +46,37 @@ println!("port {}", server.get().port);
 The root crate holds two layers. The **parser** is the format-agnostic core: a normalized
 `ConfigValue` tree, the placeholder grammar, a `Resolver` chain and a `from_value`
 deserializer that resolves placeholders *while* deserializing. On top of it, `ConfigManager`
-discovers and merges `application[-<profile>].<ext>` files, and `Reloader` re-reads them and
-publishes changed values into typed `Live<T>` handles: staged, inspectable, and committed
-atomically with no locks.
+runs a plan from `aquifer::sources` that reads and merges sources (files found by base name,
+exact files, in-memory documents, or a `Source` of your own), and `Reloader` runs that plan
+again and publishes changed values into typed `Live<T>` handles: staged, inspectable, and
+committed atomically with no locks.
+
+## Layers and precedence
+
+A **layer** is one source that was read and merged. A later layer deep-merges over every
+earlier one: tables merge key by key, and a scalar or an array replaces whatever is below it.
+
+```rust,ignore
+let manager = ConfigManager::builder()
+    .plan(Files::new("/etc/app", "app"))                   // lowest
+    .plan(Files::new("config", "app"))
+    .source(Memory::new(Toml, overrides).labelled("cli"))  // wins
+    .load()?;
+```
+
+1. Chained plans run in builder order: with `.plan(a).plan(b)`, `b` wins.
+2. Within a plan, rounds run in order.
+3. Within a round, sources and layered probes merge in request order.
+4. A probe is a layer only when layered.
+
+A staged `ConfigOverlay` merges above every layer, and bound defaults fill only the leaves
+still missing, below every layer.
+
+Formats are types. The manager reads with a `FormatSet`, `Enabled` by default (every
+built-in format whose feature is on), and every plan searches with it: a file's format is
+picked through the set statically, and a reload runs with the same set. Pick another with
+`.formats::<Toml>()` on the builder, which makes a `ConfigManager<Toml>`, or narrow one search
+with `Files::new(dir, base).formats::<Yaml>()`.
 
 `#[derive(Config)]` gives a config type its full static schema as constants: fields with
 their serde names, types, docs, defaults and declaration positions, so editor tooling can

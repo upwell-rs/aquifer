@@ -10,6 +10,7 @@
 //! [`FormatSet`](crate::FormatSet) `S`, every plan is a [`Plan<S>`](Plan), and a file's format
 //! is picked through `S` statically.
 
+mod compose;
 pub(crate) mod engine;
 mod files;
 mod origin;
@@ -18,11 +19,13 @@ mod plan;
 mod profile;
 mod source;
 
+pub use compose::{BoxedPlan, Chain, Plans, Sources};
 pub use files::{Files, Inherit, Narrowing};
 pub use origin::{Origin, Presence};
 pub use pattern::{FilePattern, InvalidName, PatternError};
 pub use plan::{Flow, Nothing, Phase, Plan, Probe, Read, Requests, Round, Single};
-pub(crate) use profile::{ProfilePlan, Select, Selector};
+#[doc(hidden)]
+pub use profile::{ProfilePlan, Select, Selector};
 pub use source::{File, Memory, Source};
 
 #[cfg(test)]

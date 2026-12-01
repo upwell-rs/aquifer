@@ -1,10 +1,13 @@
+use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 
 use tempfile::TempDir;
 
 use crate::dirs::{DirKind, Directories, Rooted};
-use crate::{ConfigManager, DirectoriesResolver, Resolver, ResolverChain, Toml};
+use crate::{
+    ConfigManager, DirectoriesResolver, Files, MapResolver, Resolver, ResolverChain, Toml,
+};
 
 fn socket_in(directories: &Directories<Rooted>) -> String {
     format!("{}/app.sock", directories.path(DirKind::Runtime).display())
@@ -69,5 +72,40 @@ fn load_from_reads_the_config_directory_with_its_profiles_and_placeholders() {
     assert_eq!(
         manager.get::<String>("socket").expect("resolve socket"),
         socket_in(&directories)
+    );
+}
+
+#[test]
+fn a_builder_with_directories_resolves_their_placeholders_after_its_resolvers() {
+    let root = TempDir::new().expect("create root");
+    let directories = Directories::from_path(root.path());
+    let runtime = MapResolver(HashMap::from([(
+        "@runtime".to_string(),
+        "/override".to_string(),
+    )]));
+
+    fs::create_dir(directories.config_dir()).expect("create config directory");
+    fs::write(
+        directories.config_dir().join("app.toml"),
+        "socket = \"${@runtime}/app.sock\"\ncache = \"${@cache}\"\n",
+    )
+    .expect("write config");
+
+    let manager = ConfigManager::builder()
+        .formats::<Toml>()
+        .resolvers(ResolverChain(vec![Box::new(runtime)]))
+        .directories(&directories)
+        .plan(Files::new(directories.config_dir(), "app"))
+        .load()
+        .expect("load config");
+
+    assert_eq!(
+        manager.get::<String>("socket").expect("resolve socket"),
+        "/override/app.sock",
+        "an earlier resolver wins"
+    );
+    assert_eq!(
+        manager.get::<PathBuf>("cache").expect("resolve cache"),
+        directories.path(DirKind::Cache)
     );
 }
