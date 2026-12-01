@@ -1,7 +1,8 @@
 //! Sources, origins and the plans that request them.
 //!
 //! A [`Source`] is one readable piece of configuration that carries its own parser: a
-//! [`File`], an in-memory [`Memory`] document, or a type of your own. A [`Plan`] decides which
+//! [`File`], an in-memory [`Memory`] document, the prefixed environment variables of [`Env`],
+//! or a type of your own. A [`Plan`] decides which
 //! sources to read, in rounds: [`Files`] searches a directory by base name, [`Single`] reads
 //! one source, and plans compose. With the `profiles` feature, `ProfilePlan` loads a root file
 //! chosen by an environment, then the profiles a `Select` picks beside it. The manager runs a
@@ -13,6 +14,7 @@
 
 mod compose;
 pub(crate) mod engine;
+mod env;
 mod files;
 mod origin;
 mod pattern;
@@ -22,6 +24,7 @@ mod profile;
 mod source;
 
 pub use compose::{BoxedPlan, Chain, Plans, Sources};
+pub use env::{Env, EnvError};
 pub use files::{Files, Inherit, Narrowing};
 pub use origin::{Origin, Presence};
 pub use pattern::{FilePattern, InvalidName, PatternError};

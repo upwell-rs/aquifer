@@ -88,7 +88,7 @@ impl<S> ConfigManager<S> {
     }
 
     /// Where each layer of the loaded tree came from, in merge order: files, in-memory
-    /// documents and custom sources. A reload runs the plan again, so a
+    /// documents, environment variables and custom sources. A reload runs the plan again, so a
     /// [`Reloader`](crate::Reloader) reports the origins of its committed tree.
     pub fn sources(&self) -> &[Origin] {
         &self.sources

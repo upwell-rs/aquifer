@@ -47,7 +47,8 @@ The root crate holds two layers. The **parser** is the format-agnostic core: a n
 `ConfigValue` tree, the placeholder grammar, a `Resolver` chain and a `from_value`
 deserializer that resolves placeholders *while* deserializing. On top of it, `ConfigManager`
 runs a plan from `aquifer::sources` that reads and merges sources (files found by base name,
-exact files, in-memory documents, or a `Source` of your own), and `Reloader` runs that plan
+exact files, in-memory documents, prefixed environment variables, or a `Source` of your
+own), and `Reloader` runs that plan
 again and publishes changed values into typed `Live<T>` handles: staged, inspectable, and
 committed atomically with no locks.
 
@@ -62,6 +63,15 @@ let manager = ConfigManager::builder()
     .plan(Files::new("config", "app"))
     .source(Memory::new(Toml, overrides).labelled("cli"))  // wins
     .load()?;
+```
+
+The usual layout has shorthands: `.file(path)` reads one required file, and `.env("APP_")`
+layers the environment variables with that prefix over it, so `APP_SERVER__PORT=8080`
+overrides `server.port` (`__` nests, a single `_` stays in the key, names are lowercased, and
+values are literal strings):
+
+```rust,ignore
+let manager = ConfigManager::builder().file("app.toml").env("APP_").load()?;
 ```
 
 1. Chained plans run in builder order: with `.plan(a).plan(b)`, `b` wins.

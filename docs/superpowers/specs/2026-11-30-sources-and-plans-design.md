@@ -63,7 +63,8 @@ Three issues define this loading model and depend on each other, so they are des
 - **Secrets and redaction (#9).** Origins, watch hints and errors never carry values, so #9 has
   nothing to undo here.
 - **The front-door builder (#12) and an environment-variable source (`.env("APP_")`).**
-  `ConfigManagerBuilder`, `Files` and `FilePattern` are the primitives #12 builds on.
+  `ConfigManagerBuilder`, `Files` and `FilePattern` are the primitives #12 builds on. #12
+  later added them on top: see [The environment layer (#12)](#the-environment-layer-12).
 - **Writing config back.** `Render` is reserved below as a separate trait, and implemented later.
 - **Triggers and the file watcher.** They belong to #7 (design #32), which defines
   `ReloadTarget::watch_hints()` and `WatchHint::File`. This design feeds those hints.
@@ -371,6 +372,8 @@ pub enum Origin {
     File(PathBuf),
     /// An in-memory document; the label defaults to `<in-memory>`.
     Memory(Cow<'static, str>),
+    /// The environment variables with `prefix`, shown as `env:<prefix>*`. (Added by #12.)
+    Env { prefix: Cow<'static, str> },
     /// Anything else. `kind` names the source type (`"consul"`); `name` identifies the item
     /// and must not embed credentials.
     Custom { kind: &'static str, name: String },
@@ -474,6 +477,60 @@ impl<S: FormatSet> Memory<S> {
     gains a `Dir` arm as #32 describes.
 - **`origin` returns `&Origin` (my call).** It borrows, and every source stores its origin
   anyway.
+
+### The environment layer (#12)
+
+Added after this design, by #12. The built-in sources are `File`, `Memory` and `Env`.
+
+```rust
+/// The environment variables whose names start with a prefix, as one layer.
+#[derive(Clone)]
+pub struct Env { /* origin: Origin::Env { prefix }, separator, vars: Process | Given */ }
+
+impl Env {
+    /// Reads the process environment at each run, so every reload reads it again.
+    pub fn prefixed(prefix: impl Into<Cow<'static, str>>) -> Self;
+    /// Reads a given list instead, for tests and embedding; a later duplicate wins.
+    pub fn from_vars<K: Into<OsString>, V: Into<OsString>>(
+        prefix: impl Into<Cow<'static, str>>,
+        vars: impl IntoIterator<Item = (K, V)>,
+    ) -> Self;
+    /// Nests on `separator` instead of `__`; an empty one nests nothing.
+    pub fn separator(self, separator: impl Into<Cow<'static, str>>) -> Self;
+}
+
+#[non_exhaustive]
+pub enum EnvError {
+    EmptySegment { name: String },
+    Conflict { scalar: String, nested: String },
+}
+
+impl<P, S: FormatSet> ConfigManagerBuilder<P, S> {
+    /// `.plan(Files::exact(path))`: one required file, format by extension through `S`.
+    pub fn file(self, path: impl Into<PathBuf>) -> ConfigManagerBuilder<Chain<P, Files>, S>;
+    /// `.source(Env::prefixed(prefix))`.
+    pub fn env(self, prefix: impl Into<Cow<'static, str>>)
+        -> ConfigManagerBuilder<Chain<P, Single<Env>>, S>;
+}
+```
+
+- **Names (owner's choice).** The prefix is matched case-sensitively and stripped; the rest is
+  split on the separator, then each segment is lowercased, so a single `_` stays inside a key:
+  `APP_SERVER__PORT` → `server.port`, `APP_LOG_LEVEL` → `log_level`,
+  `APP_DB__POOL__MAX_SIZE` → `db.pool.max_size`. Variables without the prefix are ignored.
+- **Values (owner's choice).** Each value is a literal `ConfigStr` (`ConfigStr::literal`), never
+  parsed for `${...}`. Binding coerces strings, so `"8080"` binds into a `u16`. There are no
+  arrays and no index syntax; arrays come from files.
+- **Case collisions.** Variables are taken in order of their original names, by byte, and a
+  later one wins: `APP_port` wins over `APP_PORT` whatever order the environment lists them in.
+- **Bad input.** A name or value that is not UTF-8 is skipped with a `debug!` naming the
+  variable. An empty segment (`APP___X`, `APP_X__`, the bare prefix) and a value where another
+  variable nests a key (`APP_SERVER` with `APP_SERVER__PORT`) fail with
+  `ConfigError::Source { origin, source: EnvError }`. Errors and logs name variables, never
+  values.
+- **Origin.** `Origin::Env { prefix }`, a dedicated variant: `Origin` is `#[non_exhaustive]`
+  and matched only inside its own module, so the variant is additive. The layer has no watch
+  hints.
 
 ### Plans and rounds (#3)
 

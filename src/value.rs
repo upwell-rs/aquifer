@@ -82,6 +82,22 @@ impl ConfigStr {
         }
     }
 
+    /// A string leaf holding `text` exactly as given: `${...}` in it is plain text, never a
+    /// placeholder. Sources whose values are not templates, such as environment variables,
+    /// build their leaves with it.
+    ///
+    /// ```
+    /// use aquifer::ConfigStr;
+    ///
+    /// assert!(!ConfigStr::literal("${HOME}").is_full_placeholder());
+    /// ```
+    pub fn literal(text: impl Into<String>) -> Self {
+        Self {
+            segments: vec![Segment::Literal(text.into())],
+            kind: StrKind::Literal,
+        }
+    }
+
     /// Parses one raw source string into classified segments. Errors only on a
     /// structurally invalid template (an unterminated `${`).
     pub fn parse(raw: &str) -> Result<Self, TemplateError> {
