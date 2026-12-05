@@ -1,0 +1,14 @@
+error[E0277]: `std::string::String` is not a config section, so `#[config(nested)]` cannot fill its defaults
+ --> tests/ui/nested_not_a_config.rs:7:11
+  |
+7 |     name: String,
+  |           ^^^^^^ expected a `ConfigProperties` type, optionally in `Arc`, `Box` or `Option`
+  |
+  = help: the trait `ConfigProperties` is not implemented for `std::string::String`
+help: the trait `ConfigProperties` is implemented for `App`
+ --> tests/ui/nested_not_a_config.rs:4:23
+  |
+4 | #[derive(Deserialize, Config)]
+  |                       ^^^^^^
+  = note: required for `std::string::String` to implement `aquifer::__private::NestedDefaults<aquifer::__private::Direct>`
+  = note: this error originates in the derive macro `Config` (in Nightly builds, run with -Z macro-backtrace for more info)

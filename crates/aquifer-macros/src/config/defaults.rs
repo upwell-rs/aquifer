@@ -1,11 +1,12 @@
-//! `#[config(default = "..")]` field templates and the `#[config(default)]` variant marker,
-//! lowered to the `DefaultSpec` constant.
+//! `#[config(default = "..")]` field templates, `#[config(nested)]` sections and the
+//! `#[config(default)]` variant marker, lowered to the `DefaultSpec` constant.
 
 use proc_macro2::TokenStream;
-use quote::quote;
-use syn::{Attribute, Data, DeriveInput, Fields, LitStr};
+use quote::{quote, quote_spanned};
+use syn::spanned::Spanned;
+use syn::{Attribute, Data, DeriveInput, Fields, Ident, LitStr, Type};
 
-use super::attrs::{field_default, variant_is_default};
+use super::attrs::{FieldArgs, variant_is_default};
 use super::serde_attrs::{
     field_serde_name, serde_flag, serde_rename_all, serde_string_arg, variant_serde_name,
 };
@@ -30,7 +31,7 @@ pub(super) fn build_defaults(item: &DeriveInput, root: &Root) -> syn::Result<Tok
             }
 
             let default_spec = root.path("DefaultSpec");
-            let entries = entries(&fields);
+            let entries = entries(&fields, root);
 
             Ok(quote! {
                 const DEFAULTS: #default_spec = #default_spec::Fields(&[ #(#entries),* ]);
@@ -88,7 +89,7 @@ fn enum_defaults<'a>(
         None => quote!(::core::option::Option::None),
     };
     let variants = defaulted.iter().map(|(variant, fields)| {
-        let entries = entries(fields);
+        let entries = entries(fields, root);
 
         quote!((#variant, &[ #(#entries),* ]))
     });
@@ -102,36 +103,105 @@ fn enum_defaults<'a>(
     })
 }
 
-fn entries(fields: &[(String, LitStr)]) -> impl Iterator<Item = TokenStream> + '_ {
-    fields.iter().map(|(field, lit)| quote!((#field, #lit)))
+/// One defaulted field: its serde name and what fills it.
+struct FieldEntry<'a> {
+    key: String,
+    fill: Fill<'a>,
 }
 
-/// The `(serde field name, template)` pairs of the defaulted named fields in `fields`.
+/// What fills a defaulted field.
+enum Fill<'a> {
+    /// `#[config(default = "..")]`.
+    Template(LitStr),
+
+    /// `#[config(nested)]`, with the field's type.
+    Nested(&'a Type),
+}
+
+fn entries<'a>(
+    fields: &'a [FieldEntry<'a>],
+    root: &'a Root,
+) -> impl Iterator<Item = TokenStream> + 'a {
+    let field_default = root.path("FieldDefault");
+    let nested_defaults = root.path("__private::NestedDefaults");
+
+    fields
+        .iter()
+        .map(move |FieldEntry { key, fill }| match fill {
+            Fill::Template(template) => quote! {
+                #field_default::Template { key: #key, template: #template }
+            },
+
+            Fill::Nested(ty) => quote_spanned! {ty.span()=>
+                #field_default::Nested {
+                    key: #key,
+                    spec: <#ty as #nested_defaults<_>>::SPEC,
+                    optional: <#ty as #nested_defaults<_>>::OPTIONAL,
+                }
+            },
+        })
+}
+
+/// The defaulted and nested named fields in `fields`.
 ///
 /// The key is the name serde *deserializes* into (a field's `#[serde(rename = "..")]`, else
 /// `rule` applied to the identifier), so the default lands under the same key as the file
 /// value. A default on an unnamed (tuple) field is rejected: there is no name to key it by.
-fn field_defaults(fields: &Fields, rule: Option<RenameRule>) -> syn::Result<Vec<(String, LitStr)>> {
+fn field_defaults(fields: &Fields, rule: Option<RenameRule>) -> syn::Result<Vec<FieldEntry<'_>>> {
     let mut defaults = Vec::new();
 
     for field in fields {
-        let Some(template) = field_default(&field.attrs)? else {
-            continue;
+        let FieldArgs { default, nested } = FieldArgs::parse(&field.attrs)?;
+        let fill = match (default, nested) {
+            (Some(template), _) => Fill::Template(template),
+
+            (None, Some(nested)) => {
+                reject_unkeyed_section(&field.attrs, &nested)?;
+
+                Fill::Nested(&field.ty)
+            }
+
+            (None, None) => continue,
         };
         let Some(ident) = &field.ident else {
-            return Err(syn::Error::new_spanned(
-                template,
-                "`#[config(default = \"..\")]` is only supported on named fields",
-            ));
+            return Err(unnamed_field_error(&fill));
         };
 
-        defaults.push((
-            field_serde_name(&field.attrs, &ident.to_string(), rule)?,
-            template,
-        ));
+        defaults.push(FieldEntry {
+            key: field_serde_name(&field.attrs, &ident.to_string(), rule)?,
+            fill,
+        });
     }
 
     Ok(defaults)
+}
+
+fn unnamed_field_error(fill: &Fill<'_>) -> syn::Error {
+    match fill {
+        Fill::Template(template) => syn::Error::new_spanned(
+            template,
+            "`#[config(default = \"..\")]` is only supported on named fields",
+        ),
+
+        Fill::Nested(ty) => {
+            syn::Error::new_spanned(ty, "`#[config(nested)]` is only supported on named fields")
+        }
+    }
+}
+
+/// Rejects `nested` on a field serde does not read from its own key: a flattened field's
+/// section lives in its parent's table, and a skipped field has none.
+fn reject_unkeyed_section(attrs: &[Attribute], nested: &Ident) -> syn::Result<()> {
+    for flag in ["flatten", "skip", "skip_deserializing"] {
+        if serde_flag(attrs, flag)? {
+            return Err(syn::Error::new_spanned(
+                nested,
+                format!("`#[config(nested)]` cannot be combined with `#[serde({flag})]`"),
+            ));
+        }
+    }
+
+    Ok(())
 }
 
 /// The `EnumTag` describing the enum's serde representation, so the merge can synthesize a
