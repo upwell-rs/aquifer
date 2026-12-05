@@ -1,18 +1,18 @@
-//! What fails a load with `ConfigError::Include`, and what its message holds.
+//! What fails a load with `ConfigError, ConfigErrorKind::Include`, and what its message holds.
 
 use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
 
 use super::{layers, load, names, plan};
-use crate::managed::{ConfigError, IncludeError};
+use crate::managed::{ConfigError, ConfigErrorKind, IncludeError};
 use crate::sources::tests::write;
 use crate::sources::{FilePattern, Files, Origin, ProfilePlan, Select};
 
 /// The including file and the reason of an include failure.
 fn include_error(error: ConfigError) -> (PathBuf, IncludeError) {
-    match error {
-        ConfigError::Include {
+    match error.into_kind() {
+        ConfigErrorKind::Include {
             origin: Origin::File(path),
             reason,
         } => (path, reason),

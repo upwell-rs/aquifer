@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 
 use super::{Counting, load, origins, scripted};
 use crate::ConfigValue;
-use crate::managed::ConfigError;
+use crate::managed::ConfigErrorKind;
 use crate::sources::Flow;
 use crate::sources::plan::Probe;
 use crate::sources::tests::table;
@@ -123,5 +123,8 @@ fn a_probe_from_another_run_is_unknown() {
         .err()
         .expect("layering the first run's probe fails");
 
-    assert!(matches!(error, ConfigError::UnknownProbe), "{error:?}");
+    assert!(
+        matches!(error.kind(), ConfigErrorKind::UnknownProbe),
+        "{error:?}"
+    );
 }

@@ -8,7 +8,7 @@ use tempfile::TempDir;
 use super::{Lines, Pairs, table, write};
 use crate::WatchHint;
 use crate::format::Nil;
-use crate::managed::ConfigError;
+use crate::managed::ConfigErrorKind;
 use crate::sources::Memory;
 use crate::sources::origin::{Origin, Presence};
 use crate::sources::source::File;
@@ -86,7 +86,7 @@ fn file_parse_failure_reports_its_origin() {
     let error = file.read().expect_err("a malformed file fails");
 
     assert!(
-        matches!(&error, ConfigError::Parse { origin, .. } if *origin == Origin::File(path)),
+        matches!(error.kind(), ConfigErrorKind::Parse { origin, .. } if *origin == Origin::File(path)),
         "{error:?}"
     );
 }
@@ -103,7 +103,7 @@ fn file_unreadable_is_io() {
     let error = file.read().expect_err("a directory is not a readable file");
 
     assert!(
-        matches!(&error, ConfigError::Io { path, source } if *path == folder && source.kind() != ErrorKind::NotFound),
+        matches!(error.kind(), ConfigErrorKind::Io { path, source } if *path == folder && source.kind() != ErrorKind::NotFound),
         "{error:?}"
     );
 }
@@ -137,7 +137,7 @@ fn by_extension_parses_with_the_first_claimant_of_the_set() {
         Some(table(&[("port", "8080")]))
     );
     assert!(
-        matches!(pairs_first.read(), Err(ConfigError::Parse { .. })),
+        matches!(pairs_first.read(), Err(ref error) if matches!(error.kind(), ConfigErrorKind::Parse { .. })),
         "Pairs claims .lines first in this set and rejects key=value"
     );
     assert_eq!(
@@ -154,7 +154,7 @@ fn by_extension_without_a_claim_is_unsupported() {
         let error = File::<(Lines,)>::by_extension(&path).expect_err("no format claims the path");
 
         assert!(
-            matches!(&error, ConfigError::UnsupportedFormat { path: reported } if *reported == path),
+            matches!(error.kind(), ConfigErrorKind::UnsupportedFormat { path: reported } if *reported == path),
             "{path:?}: {error:?}"
         );
     }
@@ -204,7 +204,7 @@ fn memory_parse_failure_reports_in_memory() {
     let error = memory.read().expect_err("malformed text fails");
 
     assert!(
-        matches!(&error, ConfigError::Parse { origin, .. } if origin.to_string() == "<in-memory>"),
+        matches!(error.kind(), ConfigErrorKind::Parse { origin, .. } if origin.to_string() == "<in-memory>"),
         "{error:?}"
     );
 }
@@ -219,7 +219,7 @@ fn memory_parses_with_the_first_format_of_its_set() {
         Some(table(&[("mode", "fast")]))
     );
     assert!(
-        matches!(empty.read(), Err(ConfigError::UnsupportedFormat { path }) if path == Path::new("<in-memory>")),
+        matches!(empty.read(), Err(ref error) if matches!(error.kind(), ConfigErrorKind::UnsupportedFormat { path } if path == Path::new("<in-memory>"))),
         "an empty set has no format to parse with"
     );
 }
@@ -267,7 +267,7 @@ fn memory_labelled_reports_its_label() {
 
     assert_eq!(memory.origin(), &Origin::Memory(Cow::Borrowed("defaults")));
     assert!(
-        matches!(&error, ConfigError::Parse { origin, .. } if origin.to_string() == "defaults"),
+        matches!(error.kind(), ConfigErrorKind::Parse { origin, .. } if origin.to_string() == "defaults"),
         "{error:?}"
     );
 }

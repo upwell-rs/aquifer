@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use tempfile::TempDir;
 
-use crate::managed::{ConfigError, ConfigManager, ConfigOverlay};
+use crate::managed::{ConfigErrorKind, ConfigManager, ConfigOverlay};
 use crate::sources::tests::{Lines, table, write};
 use crate::sources::{Files, Memory, Origin, Single};
 use crate::{MapResolver, ResolverChain, WatchHint};
@@ -120,7 +120,7 @@ fn a_failing_plan_fails_the_load() {
         .expect("a missing exact file fails");
 
     assert!(
-        matches!(&error, ConfigError::MissingSource { origin } if *origin == Origin::File(missing)),
+        matches!(error.kind(), ConfigErrorKind::MissingSource { origin } if *origin == Origin::File(missing)),
         "{error:?}"
     );
 }
@@ -153,11 +153,11 @@ fn file_reads_one_required_file_parsed_by_extension() {
     assert_eq!(manager.root(), &table(&[("a", "1")]));
     assert_eq!(manager.sources(), [Origin::File(file)]);
     assert!(
-        matches!(&absent, ConfigError::MissingSource { origin } if *origin == Origin::File(missing)),
+        matches!(absent.kind(), ConfigErrorKind::MissingSource { origin } if *origin == Origin::File(missing)),
         "{absent:?}"
     );
     assert!(
-        matches!(&unsupported, ConfigError::UnsupportedFormat { path } if *path == unclaimed),
+        matches!(unsupported.kind(), ConfigErrorKind::UnsupportedFormat { path } if *path == unclaimed),
         "{unsupported:?}"
     );
 }

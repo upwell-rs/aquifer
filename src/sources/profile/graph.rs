@@ -14,7 +14,7 @@ use super::super::pattern::FilePattern;
 use super::super::plan::{Probe, Read, Requests, Round};
 use crate::ConfigValue;
 use crate::format::FormatSet;
-use crate::managed::{ConfigError, IncludeError};
+use crate::managed::{ConfigError, ConfigErrorKind, IncludeError};
 
 /// The most distinct files one run may include.
 const MAX_INCLUDES: usize = 256;
@@ -167,9 +167,12 @@ impl Graph {
         rules: &Rules<'_, N>,
         requests: &mut Requests,
     ) -> Result<usize, ConfigError> {
-        let failure = |reason| ConfigError::Include {
-            origin: entry.origin.clone(),
-            reason,
+        let failure = |reason| {
+            ConfigErrorKind::Include {
+                origin: entry.origin.clone(),
+                reason,
+            }
+            .into()
         };
         let files = rules
             .root
@@ -250,13 +253,14 @@ impl Graph {
             .map(str::to_string)
             .collect();
 
-        Err(ConfigError::Include {
+        Err(ConfigErrorKind::Include {
             origin: origin.clone(),
             reason: IncludeError::Missing {
                 name: name.clone(),
                 searched,
             },
-        })
+        }
+        .into())
     }
 
     /// Emits `id` after its includes, unless this group already did; fails on a cycle.
@@ -278,10 +282,11 @@ impl Graph {
 
             chain.push(self.nodes[id].origin());
 
-            return Err(ConfigError::Include {
+            return Err(ConfigErrorKind::Include {
                 origin: self.nodes[includer].origin(),
                 reason: IncludeError::Cycle { chain },
-            });
+            }
+            .into());
         }
 
         if walk.emitted.contains(&id) {
@@ -355,10 +360,11 @@ fn include_names<S: FormatSet>(
             round.get::<Vec<String>>(tree, key)?.unwrap_or_default()
         }
         Some(_) => {
-            return Err(ConfigError::Include {
+            return Err(ConfigErrorKind::Include {
                 origin: read.origin().clone(),
                 reason: IncludeError::NotAList,
-            });
+            }
+            .into());
         }
     };
 

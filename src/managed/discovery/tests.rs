@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tempfile::TempDir;
 
-use super::super::{ConfigError, ConfigManager, ConfigOverlay};
+use super::super::{ConfigError, ConfigErrorKind, ConfigManager, ConfigOverlay};
 use crate::sources::tests::{Lines, table, write};
 use crate::sources::{FilePattern, Files, Origin, ProfilePlan, Select, Selector};
 use crate::{ProviderError, Resolver, ResolverChain};
@@ -90,7 +90,7 @@ fn ambient_selection_failure_reads_no_file() {
         .expect("a failing resolver fails the load");
 
     assert!(
-        matches!(&error, ConfigError::Provider { key, .. } if key == "UPWELL_PROFILES"),
+        matches!(error.kind(), ConfigErrorKind::Provider { key, .. } if key == "UPWELL_PROFILES"),
         "a malformed file read first would be a parse error: {error:?}"
     );
 }

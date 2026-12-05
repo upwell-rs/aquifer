@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use super::{Absent, Counting, attempt, scripted};
 use crate::WatchHint;
-use crate::managed::ConfigError;
+use crate::managed::ConfigErrorKind;
 use crate::sources::Flow;
 use crate::sources::origin::Presence;
 
@@ -74,7 +74,10 @@ fn a_run_failing_on_a_missing_source_reports_the_hints_up_to_and_including_it() 
         .err()
         .expect("the missing include fails the run");
 
-    assert!(matches!(*failed.error, ConfigError::MissingSource { .. }));
+    assert!(matches!(
+        failed.error.kind(),
+        ConfigErrorKind::MissingSource { .. }
+    ));
     assert_eq!(
         failed.watch,
         [file("base"), file("include")],
@@ -97,11 +100,11 @@ fn a_failing_round_still_reports_what_it_watched_but_not_what_it_queued() {
         requests.watch(dir("conf.d"));
         requests.push(queued.clone());
 
-        Err(ConfigError::UnknownProbe)
+        Err(ConfigErrorKind::UnknownProbe.into())
     });
 
     let failed = attempt(plan).err().expect("the round fails the run");
 
-    assert!(matches!(*failed.error, ConfigError::UnknownProbe));
+    assert!(matches!(failed.error.kind(), ConfigErrorKind::UnknownProbe));
     assert_eq!(failed.watch, [file("base"), dir("conf.d")]);
 }
