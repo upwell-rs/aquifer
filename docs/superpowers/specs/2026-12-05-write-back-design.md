@@ -32,9 +32,14 @@ stage → validate → commit path.
 
 From the coordinator, relaying the owner's decision on this design:
 
-1. **Every format aquifer can read must also write back.** There is no typed "unsupported"
-   outcome for any built-in format: TOML, YAML, JSON, JSON5, RON and sonic-rs JSON. Formatting
-   is preserved wherever the format allows it.
+1. **Reading is required of every format; writing back is per format.** The owner first asked
+   that every readable format also write back, then relaxed it while answering this design
+   (2026-12-05): a format without write-back support simply can't be written back, and the
+   trait bounds, not a runtime check, decide that. Every built-in format still gets an editor
+   (TOML, YAML, JSON, JSON5, RON and sonic-rs JSON), because a built-in format without one
+   would make `Enabled` stop being an `EditSet` whenever its feature is on, removing the write
+   API for every other format; that would break "features only add API". Formatting is
+   preserved wherever the format allows it.
 2. **New dependencies are acceptable when needed.** Each one is still listed below with its
    name, why it is needed and how it is feature-gated, so the owner can sign off on each crate.
 3. Where no good preserving editor exists, the design proposes either an in-crate
@@ -916,6 +921,9 @@ overrides, and the edit lock in the reloader's `Shared`.
 
 ## Open questions for the owner
 
+Answered by the owner on 2026-12-05: questions 3, 4 and 9 (marked **Resolved**). The rest
+keep their recommendations until answered.
+
 1. **How is the target chosen?**
    - *Writable marks* (`File::writable`, `Files::writable`). The default is the topmost
      present one, else the first requested, which is created. `edit_file_at` picks another.
@@ -942,6 +950,7 @@ overrides, and the edit lock in the reloader's `Shared`.
    [Dependencies](#dependencies)).
    - **Recommendation:** approve all three. A rejected one leaves its format on `Rewrite`
      (PR 4) until an alternative is chosen.
+   - **Resolved:** all three approved.
 4. **RON has no preserving editor crate. What should aquifer do?**
    - *An in-crate span-preserving editor* (about 650 lines, no dependency, verified on every
      write).
@@ -951,6 +960,11 @@ overrides, and the edit lock in the reloader's `Shared`.
    - *Wait for `ron-edit`.* It is WIP and has no editing API.
    - **Recommendation:** the in-crate editor, in PR 5, with `Rewrite<Ron>` as the stopgap
      from PR 2 on.
+   - **Resolved:** the owner accepted either the in-crate editor or no write-back for RON,
+     leaving the bounds to say so. The in-crate editor is chosen: a built-in format without
+     `Edit` would make an all-formats `Enabled` lose its edit API when `ron` is enabled, so a
+     feature would remove API. The relaxed rule applies to user-defined formats instead (see
+     question 10).
 5. **YAML: `yaml-edit` or a fallback?**
    - *`yaml-edit`.* It preserves, but is pre-1.0 with one maintainer; verification and `Shape`
      contain the risk.
@@ -979,13 +993,16 @@ overrides, and the edit lock in the reloader's `Shared`.
    - Validating first rejects it through the same staging, but leaves the file untouched.
    - Writing first leaves a file that fails the next start.
    - **Recommendation:** validate before writing.
+   - **Resolved:** validate before writing.
 10. **Is write-back required of user-defined formats?**
     - *Opt-in* (`Edit` separate from `Format`, as `Render` is). A set with a non-editing
       format has no edit API, which is a compile error, not a runtime "unsupported".
     - *Required* (`Edit` folded into `Format`). This breaks every third-party format and
       forces one to write before it can be read.
     - **Recommendation:** opt-in. Built-in formats always implement `Edit` under `write`, and
-      the const assertion guarantees `Enabled: EditSet`.
+      the const assertion guarantees `Enabled: EditSet`. This matches the owner's relaxed rule
+      (decision 1): a format that can't write back is fine, and its set simply has no edit
+      API.
 11. **Should `Conflict` be retried automatically?**
     - *Return it.* The closure runs once.
     - *Re-run the closure on the new text,* up to a bound.
