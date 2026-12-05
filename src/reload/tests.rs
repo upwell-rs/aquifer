@@ -21,6 +21,11 @@ struct Server {
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Config)]
+struct Tuning {
+    level: Option<u8>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, Config)]
 struct Client {
     port: u16,
 }
@@ -97,6 +102,40 @@ fn bind_fails_for_a_missing_path_without_defaults() {
     assert!(
         matches!(bound, Err(ref error) if matches!(error.kind(), ConfigErrorKind::MissingPath { path } if path == "missing"))
     );
+}
+
+#[test]
+fn an_all_option_binding_follows_its_table_appearing_and_disappearing() {
+    let fixture = Fixture::new("[server]\nport = 1\n");
+    let tuning = fixture
+        .reloader
+        .bind::<Tuning>("tuning")
+        .expect("bind from an empty table");
+
+    assert_eq!(*tuning.get(), Tuning { level: None });
+
+    fixture.write("[tuning]\nlevel = 3\n");
+    fixture.reloader.reload().expect("reload with the table");
+
+    assert_eq!(*tuning.get(), Tuning { level: Some(3) });
+
+    fixture.write("[server]\nport = 1\n");
+    fixture.reloader.reload().expect("reload without the table");
+
+    assert_eq!(*tuning.get(), Tuning { level: None });
+}
+
+#[test]
+fn a_required_binding_whose_table_disappears_fails_the_reload() {
+    let fixture = Fixture::new("[server]\nport = 1\n");
+    let _server = fixture
+        .reloader
+        .bind::<Server>("server")
+        .expect("bind server");
+
+    fixture.write("[other]\nport = 1\n");
+
+    assert!(fixture.reloader.stage().is_err());
 }
 
 #[test]
