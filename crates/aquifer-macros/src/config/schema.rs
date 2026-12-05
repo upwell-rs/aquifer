@@ -2,13 +2,15 @@
 //! declaration positions, for tooling.
 //!
 //! It reads the same serde attributes and `#[config(default = "..")]` templates as the
-//! defaults, so it reports exactly the names and defaults the type deserializes with.
+//! defaults, so it reports exactly the names and defaults the type deserializes with. A
+//! `#[config(nested)]` field has no template of its own and is not required, since its section
+//! is created from the section type's defaults; its value schema describes those.
 
 use proc_macro2::{TokenStream, TokenTree};
 use quote::{ToTokens, quote};
 use syn::{Attribute, Data, DeriveInput, Expr, ExprLit, Field, Fields, Lit, Meta, Type, Variant};
 
-use super::attrs::{field_default, variant_is_default};
+use super::attrs::{FieldArgs, variant_is_default};
 use super::serde_attrs::{field_serde_name, serde_flag, serde_rename_all, variant_serde_name};
 use crate::case::RenameRule;
 use crate::root::Root;
@@ -211,8 +213,9 @@ fn field_schema(
     let docs = doc_text(&field.attrs);
     let ty = &field.ty;
     let declared_type = type_text(ty);
-    let default = field_default(&field.attrs)?;
+    let FieldArgs { default, nested } = FieldArgs::parse(&field.attrs)?;
     let required = default.is_none()
+        && nested.is_none()
         && !container_default
         && !serde_flag(&field.attrs, "default")?
         && !is_option(ty);

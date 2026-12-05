@@ -1,0 +1,5 @@
+error: `#[config(nested)]` cannot be combined with `#[serde(flatten)]`
+  --> tests/ui/nested_flatten.rs:13:14
+   |
+13 |     #[config(nested)]
+   |              ^^^^^^

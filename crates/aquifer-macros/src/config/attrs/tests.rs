@@ -71,17 +71,15 @@ fn a_field_default_is_its_template() {
     let defaulted: Field = parse_quote!(#[config(default = "${PORT:8080}")] port: u16);
     let plain: Field = parse_quote!(port: u16);
 
-    let template = field_default(&defaulted.attrs).expect("parse field default");
+    let template = FieldArgs::parse(&defaulted.attrs).expect("parse field default");
+    let none = FieldArgs::parse(&plain.attrs).expect("parse plain field");
 
     assert_eq!(
-        template.map(|lit| lit.value()).as_deref(),
+        template.default.map(|lit| lit.value()).as_deref(),
         Some("${PORT:8080}")
     );
-    assert!(
-        field_default(&plain.attrs)
-            .expect("parse plain field")
-            .is_none()
-    );
+    assert!(template.nested.is_none());
+    assert!(none.default.is_none() && none.nested.is_none());
 }
 
 #[test]
@@ -90,11 +88,44 @@ fn a_field_default_needs_a_template_and_accepts_no_other_key() {
     let unknown: Field = parse_quote!(#[config(path = "a")] port: u16);
 
     assert!(
-        error_of(field_default(&bare.attrs)).starts_with("a field's `default` takes a template")
+        error_of(FieldArgs::parse(&bare.attrs)).starts_with("a field's `default` takes a template")
     );
     assert_eq!(
-        error_of(field_default(&unknown.attrs)),
-        "unknown `#[config]` key `path` on a field; expected `default = \"..\"`"
+        error_of(FieldArgs::parse(&unknown.attrs)),
+        "unknown `#[config]` key `path` on a field; expected `default = \"..\"` or `nested`"
+    );
+}
+
+#[test]
+fn a_nested_field_is_a_bare_marker() {
+    let nested: Field = parse_quote!(#[config(nested)] database: Database);
+    let valued: Field = parse_quote!(#[config(nested = "x")] database: Database);
+    let duplicate: Field = parse_quote!(#[config(nested, nested)] database: Database);
+
+    let args = FieldArgs::parse(&nested.attrs).expect("parse nested field");
+
+    assert!(args.nested.is_some() && args.default.is_none());
+    assert_eq!(
+        error_of(FieldArgs::parse(&valued.attrs)),
+        "`nested` takes no value"
+    );
+    assert_eq!(
+        error_of(FieldArgs::parse(&duplicate.attrs)),
+        "duplicate `#[config]` key"
+    );
+}
+
+#[test]
+fn a_field_cannot_be_both_nested_and_defaulted() {
+    let both: Field = parse_quote!(
+        #[config(nested)]
+        #[config(default = "x")]
+        database: Database
+    );
+
+    assert!(
+        error_of(FieldArgs::parse(&both.attrs))
+            .starts_with("a field cannot be both `nested` and `default = \"..\"`")
     );
 }
 

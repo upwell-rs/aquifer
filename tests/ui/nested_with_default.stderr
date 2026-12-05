@@ -1,0 +1,5 @@
+error: a field cannot be both `nested` and `default = ".."`; a nested section takes its defaults from its own type
+  --> tests/ui/nested_with_default.rs:12:14
+   |
+12 |     #[config(nested, default = "x")]
+   |              ^^^^^^

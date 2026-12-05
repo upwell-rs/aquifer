@@ -53,6 +53,45 @@ assert_eq!(Http::SCHEMA.docs, "The HTTP server.");
 ```"#
 )]
 //!
+//! A field holding another config section fills that section's defaults too when it is
+//! marked `#[config(nested)]`, directly or through `Arc`, `Box` or `Option`. An absent
+//! section is created, unless the field is an `Option`, which stays `None`:
+//!
+#![cfg_attr(
+    all(feature = "derive", feature = "toml"),
+    doc = r#"```
+use aquifer::{Config, ConfigManager, Toml};
+
+#[derive(serde::Deserialize, Config)]
+#[config(path = "app")]
+struct App {
+    #[config(nested)]
+    database: Box<Database>,
+    #[config(nested)]
+    cache: Option<Cache>,
+}
+
+#[derive(serde::Deserialize, Config)]
+struct Database {
+    #[config(default = "4")]
+    pool: u16,
+}
+
+#[derive(serde::Deserialize, Config)]
+struct Cache {
+    #[config(default = "60")]
+    ttl_secs: u32,
+}
+
+let manager = ConfigManager::<Toml>::from_str("[app]\n")?;
+let app = manager.get_declared::<App>()?;
+
+assert_eq!(app.database.pool, 4);
+assert!(app.cache.is_none());
+# Ok::<(), aquifer::ConfigError>(())
+```"#
+)]
+//!
 //! # Secrets
 //!
 //! Wrap a credential in [`Secret<T>`] to keep it out of formatted output. A `Secret<T>` field
@@ -125,8 +164,15 @@ use aquifer_macros::Config;
 
 #[cfg(test)]
 extern crate self as aquifer;
+
+/// Support items for `#[derive(Config)]` output. Not public API.
+#[doc(hidden)]
+pub mod __private {
+    pub use crate::defaults::{Direct, NestedDefaults, Optional, Pointer};
+}
+
 pub use de::{ValueDeserializer, from_value, from_value_in};
-pub use defaults::{DefaultSpec, EnumTag};
+pub use defaults::{DefaultSpec, EnumTag, FieldDefault};
 #[cfg(feature = "dirs")]
 pub use dirs::{DirKind, Directories, DirectoriesError};
 pub use error::{TemplateError, TemplateErrorKind};
