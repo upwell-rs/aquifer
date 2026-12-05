@@ -84,3 +84,70 @@ fn a_changed_resolver_value_no_longer_matches_the_snapshot() {
         &snapshot
     ));
 }
+
+#[derive(Debug, Deserialize, Config)]
+struct Tuning {
+    level: Option<u8>,
+}
+
+#[test]
+fn an_absent_table_binds_a_type_built_from_nothing() {
+    let (value, snapshot) =
+        config_with_snapshot::<Tuning>(&ResolverChain::empty(), &base(), "tuning")
+            .expect("all-Option type binds");
+
+    assert_eq!(value.level, None);
+    assert_eq!(snapshot.raw, None);
+    assert!(snapshot_matches::<Tuning>(
+        &ResolverChain::empty(),
+        &base(),
+        "tuning",
+        &snapshot
+    ));
+}
+
+#[test]
+fn an_absent_table_of_a_type_with_a_required_field_is_missing_path() {
+    let password = Arc::new(Mutex::new("hunter2".to_string()));
+    let (resolvers, _) = committed(&password);
+
+    let bound = config_with_snapshot::<Database>(&resolvers, &base(), "absent");
+
+    assert!(
+        matches!(bound.err().map(ConfigError::into_kind), Some(ConfigErrorKind::MissingPath { path }) if path == "absent")
+    );
+}
+
+#[test]
+fn a_present_table_failing_to_deserialize_is_a_substitution_error() {
+    let tree = ConfigValue::Table(vec![(
+        "tuning".to_string(),
+        ConfigValue::Table(vec![(
+            "level".to_string(),
+            ConfigValue::parsed_str("${NOPE}").expect("valid template"),
+        )]),
+    )]);
+
+    let bound = config_with_snapshot::<Tuning>(&ResolverChain::empty(), &tree, "tuning");
+
+    assert!(matches!(
+        bound.err().map(ConfigError::into_kind),
+        Some(ConfigErrorKind::Substitution { .. })
+    ));
+}
+
+#[derive(Debug, Deserialize, Config)]
+struct BrokenDefault {
+    #[config(default = "${NOPE}")]
+    #[allow(dead_code)]
+    name: String,
+}
+
+#[test]
+fn an_absent_table_keeps_the_error_of_a_default_that_fails_to_resolve() {
+    let bound = config_with_snapshot::<BrokenDefault>(&ResolverChain::empty(), &base(), "absent");
+
+    assert!(
+        matches!(bound.err().map(ConfigError::into_kind), Some(ConfigErrorKind::Substitution { path, .. }) if path == "absent")
+    );
+}
