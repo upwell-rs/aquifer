@@ -21,7 +21,20 @@ mod root;
 ///   re-exports it; defaults to `::aquifer`);
 /// - on a named field: `default = ".."`, a template merged under the config, resolved through
 ///   the usual `${..}` placeholders;
+/// - on a named field: `nested`, for a field holding another config section (a
+///   `ConfigProperties` type, bare or in `Arc`, `Box` or `Option`), so the section's own
+///   defaults are filled into its table when the parent is bound;
 /// - on an enum variant: `default`, the variant used when the config names none.
+///
+/// A `nested` section whose table is absent is created and filled, so its defaults apply even
+/// when the config never mentions it. Through an `Option` the field stays `None` instead: a
+/// present table is filled, an absent one is left absent. The section's defaults land at its
+/// real path, so its templates resolve as they do when it is bound on its own. `nested` works
+/// on the named fields of enum variants too, and cannot be combined with `default = ".."`,
+/// `#[serde(flatten)]` or `#[serde(skip)]`. It is opt-in because a derive cannot tell whether
+/// a field's type is a config section. A section cannot nest its own type, even through an
+/// `Option`: its defaults would never end, so the compiler reports a cycle. A nested field is
+/// never required in the schema. The `aquifer` crate docs show an example.
 ///
 /// serde's `rename`, `rename_all`, `rename_all_fields`, `skip`, `skip_deserializing`,
 /// `default`, `flatten`, `transparent`, `tag`, `content` and `untagged` are read, so the
