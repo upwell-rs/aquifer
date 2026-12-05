@@ -202,3 +202,43 @@ fn a_crate_override_reaches_aquifer_through_a_reexport() {
     assert_eq!(value.value, 1);
     assert_eq!(ThroughFacade::PATH, "facade");
 }
+
+#[derive(Debug, PartialEq, Deserialize, Config)]
+struct OptionalOnly {
+    verbose: Option<bool>,
+    label: Option<String>,
+}
+
+#[test]
+fn an_all_option_type_binds_with_its_table_missing() {
+    let manager = manager("[other]\n");
+
+    let value = manager
+        .get_config::<OptionalOnly>("optional")
+        .expect("read optional");
+
+    assert_eq!(
+        value,
+        OptionalOnly {
+            verbose: None,
+            label: None
+        }
+    );
+}
+
+#[derive(Debug, Deserialize, Config)]
+struct RequiredOnly {
+    #[allow(dead_code)]
+    name: String,
+}
+
+#[test]
+fn a_type_with_a_required_field_is_missing_path_when_its_table_is_missing() {
+    let manager = manager("[other]\n");
+
+    let error = manager.get_config::<RequiredOnly>("absent").unwrap_err();
+
+    assert!(
+        matches!(error.kind(), aquifer::ConfigErrorKind::MissingPath { path } if path == "absent")
+    );
+}

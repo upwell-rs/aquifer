@@ -72,10 +72,10 @@ impl<S> ConfigManager<S> {
     /// field falls back to its (possibly templated) default and resolves through the normal
     /// `${...}` pipeline.
     ///
-    /// When the `path` subtree is absent and the type declares defaults, deserialization
-    /// proceeds from an empty table so a fully-defaulted type still materializes; absent and
-    /// default-free remains a [`MissingPath`](ConfigErrorKind::MissingPath) error, matching
-    /// [`get`](Self::get).
+    /// When the `path` subtree is absent, deserialization proceeds from an empty table so a
+    /// fully-defaulted or all-`Option` type still materializes. A default-free type that
+    /// cannot be built from nothing yields a [`MissingPath`](ConfigErrorKind::MissingPath) error,
+    /// matching [`get`](Self::get).
     #[instrument(target = "aquifer", level = "debug", skip(self))]
     pub fn get_config<T: ConfigProperties>(&self, path: &str) -> Result<T, ConfigError> {
         self.get_config_in::<T>(&self.root, path)

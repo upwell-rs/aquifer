@@ -31,9 +31,17 @@ pub(crate) fn config_with_snapshot<T: ConfigProperties>(
     let (subtree, root) = filled_root::<T>(base, path)?;
 
     let (value, resolved) = crate::de::from_value_in_with_dependencies(&root, &subtree, resolvers)
-        .map_err(|source| ConfigErrorKind::Substitution {
-            path: path.to_string(),
-            source,
+        .map_err(|source| {
+            if T::DEFAULTS.is_none() && base.get_path(path).is_none() {
+                ConfigErrorKind::MissingPath {
+                    path: path.to_string(),
+                }
+            } else {
+                ConfigErrorKind::Substitution {
+                    path: path.to_string(),
+                    source,
+                }
+            }
         })?;
 
     trace!(target: "aquifer", "config subtree deserialized with defaults");
@@ -48,32 +56,26 @@ pub(crate) fn config_with_snapshot<T: ConfigProperties>(
 }
 
 /// The subtree at `path` with `T`'s defaults filled in, and `base` with that subtree in
-/// place. Placeholders of a `T` resolve against this root, so a default referencing a
-/// sibling (`addr = "${app.server.port}"` where `port` is itself only a default) resolves
-/// without relying on the manager having seeded it. Cross-*type* references additionally
+/// place. An absent subtree starts as an empty table, so a type that serde can build from
+/// nothing (all `Option` fields, say) binds; for a default-free type that cannot, the caller
+/// reports `MissingPath`, while a type with defaults keeps its deserialization error, which
+/// may name a default that failed to resolve.
+///
+/// Placeholders of a `T` resolve against this root, so a default referencing a sibling
+/// (`addr = "${app.server.port}"` where `port` is itself only a default) resolves without
+/// relying on the manager having seeded it. Cross-*type* references additionally
 /// require those types to be registered with
 /// [`with_config`](ConfigManager::with_config).
 fn filled_root<T: ConfigProperties>(
     base: &ConfigValue,
     path: &str,
 ) -> Result<(ConfigValue, ConfigValue), ConfigError> {
-    let defaults = T::DEFAULTS;
-    let mut subtree = match base.get_path(path) {
-        Some(node) => node.clone(),
+    let mut subtree = base
+        .get_path(path)
+        .cloned()
+        .unwrap_or_else(|| ConfigValue::Table(Vec::new()));
 
-        None => {
-            if defaults.is_none() {
-                return Err(ConfigErrorKind::MissingPath {
-                    path: path.to_string(),
-                }
-                .into());
-            }
-
-            ConfigValue::Table(Vec::new())
-        }
-    };
-
-    defaults
+    T::DEFAULTS
         .fill_missing(&mut subtree)
         .map_err(|source| ConfigErrorKind::Substitution {
             path: path.to_string(),
