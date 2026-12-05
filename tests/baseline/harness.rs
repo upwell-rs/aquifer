@@ -9,8 +9,8 @@ use std::fs;
 use std::path::Path;
 
 use aquifer::{
-    ConfigError, ConfigManager, FilePattern, Files, Live, MapResolver, ProfilePlan, ReloadError,
-    Reloader, ResolverChain, Select, Selector, Toml,
+    ConfigError, ConfigErrorKind, ConfigManager, FilePattern, Files, Live, MapResolver,
+    ProfilePlan, ReloadError, Reloader, ResolverChain, Select, Selector, Toml,
 };
 use aquifer_macros::Config;
 use serde::Deserialize;
@@ -308,17 +308,17 @@ fn exact(fixture: &Fixture, file: &str, explicit: &[&str]) -> ProfilePlan {
 }
 
 fn failure(error: ConfigError) -> Failure {
-    match error {
-        ConfigError::Io { .. } | ConfigError::MissingSource { .. } => Failure::Io,
-        ConfigError::Parse { .. } => Failure::Parse,
-        ConfigError::UnsupportedFormat { .. } => Failure::UnsupportedFormat,
+    match error.kind() {
+        ConfigErrorKind::Io { .. } | ConfigErrorKind::MissingSource { .. } => Failure::Io,
+        ConfigErrorKind::Parse { .. } => Failure::Parse,
+        ConfigErrorKind::UnsupportedFormat { .. } => Failure::UnsupportedFormat,
         _ => Failure::Other,
     }
 }
 
 fn reload_failure(error: ReloadError) -> Failure {
     match error {
-        ReloadError::Load(error) => failure(*error),
+        ReloadError::Load(error) => failure(error),
         _ => Failure::Other,
     }
 }

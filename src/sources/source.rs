@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use super::origin::{Origin, Presence};
 use crate::format::{Enabled, Format, FormatSet, Nil};
-use crate::managed::ConfigError;
+use crate::managed::{ConfigError, ConfigErrorKind};
 use crate::{ConfigValue, TemplateError, WatchHint};
 
 /// The label of an in-memory document.
@@ -19,7 +19,7 @@ const IN_MEMORY: &str = "<in-memory>";
 /// One readable piece of configuration that carries its own parser.
 ///
 /// Implement it for a source aquifer does not ship, such as a remote store. A failure that is
-/// not a parse error is [`ConfigError::Source`], whose cause must not carry a value it read.
+/// not a parse error is [`ConfigErrorKind::Source`], whose cause must not carry a value it read.
 pub trait Source: Send + Sync + 'static {
     /// Where it comes from.
     fn origin(&self) -> &Origin;
@@ -89,13 +89,13 @@ impl<F: Format> File<F> {
 
 impl<S: FormatSet> File<S> {
     /// A required file whose format `S` picks by extension. Fails with
-    /// [`ConfigError::UnsupportedFormat`] when the path has no extension or no format of `S`
+    /// [`ConfigErrorKind::UnsupportedFormat`] when the path has no extension or no format of `S`
     /// claims it.
     pub fn by_extension(path: impl Into<PathBuf>) -> Result<Self, ConfigError> {
         let path = path.into();
 
         if !extension(&path).is_some_and(S::claims) {
-            return Err(ConfigError::UnsupportedFormat { path });
+            return Err(ConfigErrorKind::UnsupportedFormat { path }.into());
         }
 
         Ok(Self::picked(path, Pick::Extension))
@@ -163,10 +163,11 @@ impl<S: FormatSet> Source for File<S> {
             Ok(text) => text,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
             Err(source) => {
-                return Err(ConfigError::Io {
+                return Err(ConfigErrorKind::Io {
                     path: path.to_path_buf(),
                     source,
-                });
+                }
+                .into());
             }
         };
         let parsed = match self.pick {
@@ -268,7 +269,7 @@ impl<S: FormatSet> Source for Memory<S> {
         &self.origin
     }
 
-    /// Text in a `Memory` of an empty set fails with [`ConfigError::UnsupportedFormat`].
+    /// Text in a `Memory` of an empty set fails with [`ConfigErrorKind::UnsupportedFormat`].
     fn read(&self) -> Result<Option<ConfigValue>, ConfigError> {
         match &self.content {
             Content::Text(text) => parsed_at(S::parse_first(text), &self.origin).map(Some),
@@ -282,22 +283,24 @@ fn extension(path: &Path) -> Option<&str> {
     path.extension().and_then(|extension| extension.to_str())
 }
 
-/// What a set parsed for the source at `origin`: a parse failure is [`ConfigError::Parse`],
-/// and no format to parse with is [`ConfigError::UnsupportedFormat`].
+/// What a set parsed for the source at `origin`: a parse failure is [`ConfigErrorKind::Parse`],
+/// and no format to parse with is [`ConfigErrorKind::UnsupportedFormat`].
 fn parsed_at(
     parsed: Option<Result<ConfigValue, TemplateError>>,
     origin: &Origin,
 ) -> Result<ConfigValue, ConfigError> {
     match parsed {
         Some(Ok(value)) => Ok(value),
-        Some(Err(source)) => Err(ConfigError::Parse {
+        Some(Err(source)) => Err(ConfigErrorKind::Parse {
             origin: origin.clone(),
             source,
-        }),
-        None => Err(ConfigError::UnsupportedFormat {
+        }
+        .into()),
+        None => Err(ConfigErrorKind::UnsupportedFormat {
             path: origin
                 .path()
                 .map_or_else(|| PathBuf::from(origin.to_string()), Path::to_path_buf),
-        }),
+        }
+        .into()),
     }
 }

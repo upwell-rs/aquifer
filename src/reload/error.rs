@@ -8,7 +8,7 @@ use crate::ConfigError;
 pub enum ReloadError {
     /// Re-reading or re-merging the config sources failed.
     #[error("failed to re-read configuration: {0}")]
-    Load(#[source] Box<ConfigError>),
+    Load(#[source] ConfigError),
 
     /// A changed binding failed to deserialize from the re-read tree.
     #[error("failed to re-bind '{path}' as {type_name}: {source}")]
@@ -19,7 +19,7 @@ pub enum ReloadError {
         type_name: &'static str,
         /// The deserialization failure.
         #[source]
-        source: Box<ConfigError>,
+        source: ConfigError,
     },
 
     /// Another reload committed, or a binding was added, after this reload was staged.

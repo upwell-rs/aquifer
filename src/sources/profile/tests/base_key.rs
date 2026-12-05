@@ -132,7 +132,7 @@ mod toml {
     use tempfile::TempDir;
 
     use super::by_base_key;
-    use crate::managed::{ConfigError, SelectionError};
+    use crate::managed::{ConfigError, ConfigErrorKind, SelectionError};
     use crate::sources::engine::run;
     use crate::sources::tests::write;
     use crate::sources::{FilePattern, Files, Phase, ProfilePlan};
@@ -176,7 +176,7 @@ mod toml {
             let error = load(root).expect_err("the key is not a list");
 
             assert!(
-                matches!(&error, ConfigError::InvalidSelection { key, reason: SelectionError::NotAList } if key == "profiles"),
+                matches!(error.kind(), ConfigErrorKind::InvalidSelection { key, reason: SelectionError::NotAList } if key == "profiles"),
                 "{root}: {error:?}"
             );
         }

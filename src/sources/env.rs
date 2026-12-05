@@ -10,7 +10,7 @@ use std::sync::Arc;
 use super::origin::Origin;
 use super::source::Source;
 use crate::ConfigValue;
-use crate::managed::ConfigError;
+use crate::managed::{ConfigError, ConfigErrorKind};
 
 pub use layer::EnvError;
 
@@ -49,7 +49,7 @@ const NESTING: &str = "__";
 ///
 /// # Errors
 ///
-/// Reading fails with [`ConfigError::Source`], whose cause is an [`EnvError`] naming the
+/// Reading fails with [`ConfigErrorKind::Source`], whose cause is an [`EnvError`] naming the
 /// variables involved and never a value:
 ///
 /// - an empty path segment, as in `APP___PORT`, `APP_PORT__` or the bare prefix `APP_`;
@@ -196,9 +196,12 @@ impl Source for Env {
             Vars::Given(vars) => layer::build(self.prefix(), &self.separator, vars.iter().cloned()),
         };
 
-        layer.map(Some).map_err(|error| ConfigError::Source {
-            origin: self.origin.clone(),
-            source: Box::new(error),
+        layer.map(Some).map_err(|error| {
+            ConfigErrorKind::Source {
+                origin: self.origin.clone(),
+                source: Box::new(error),
+            }
+            .into()
         })
     }
 }

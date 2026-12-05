@@ -8,7 +8,7 @@ use serde::de::DeserializeOwned;
 use super::origin::Origin;
 use super::source::Source;
 use crate::format::{Enabled, FormatSet};
-use crate::managed::ConfigError;
+use crate::managed::{ConfigError, ConfigErrorKind};
 use crate::{ConfigValue, ResolverChain, WatchHint, from_value_in};
 
 /// Whether a plan runs for the initial load or for a reload.
@@ -106,15 +106,16 @@ impl<'run, S: FormatSet> Round<'run, S> {
     }
 
     /// Looks `key` up in the manager's resolver chain. A resolver failure is
-    /// [`ConfigError::Provider`], so a broken provider fails the load instead of selecting
+    /// [`ConfigErrorKind::Provider`], so a broken provider fails the load instead of selecting
     /// nothing.
     pub fn resolve(&self, key: &str) -> Result<Option<Cow<'run, str>>, ConfigError> {
-        self.resolvers
-            .resolve(key)
-            .map_err(|source| ConfigError::Provider {
+        self.resolvers.resolve(key).map_err(|source| {
+            ConfigErrorKind::Provider {
                 key: key.to_string(),
                 source,
-            })
+            }
+            .into()
+        })
     }
 
     /// Deserializes `path` of `tree`, resolving placeholders against `tree` and the resolver
@@ -130,9 +131,12 @@ impl<'run, S: FormatSet> Round<'run, S> {
 
         from_value_in(tree, value, self.resolvers)
             .map(Some)
-            .map_err(|source| ConfigError::Substitution {
-                path: path.to_string(),
-                source,
+            .map_err(|source| {
+                ConfigErrorKind::Substitution {
+                    path: path.to_string(),
+                    source,
+                }
+                .into()
             })
     }
 }

@@ -11,7 +11,7 @@ use super::pattern::{FilePattern, InvalidName};
 use super::plan::{Flow, Plan, Requests, Round};
 use super::source::{File, Pick};
 use crate::format::{Format, FormatSet};
-use crate::managed::ConfigError;
+use crate::managed::{ConfigError, ConfigErrorKind};
 
 /// Config files found by name, or one exact file, as a one-round plan.
 ///
@@ -99,7 +99,7 @@ impl Files {
 
     /// Exactly `path`, required. The format of the run's set that claims its extension parses
     /// it, unless [`format`](Self::format) names one; an extension no format claims fails the
-    /// load with [`ConfigError::UnsupportedFormat`].
+    /// load with [`ConfigErrorKind::UnsupportedFormat`].
     pub fn exact(path: impl Into<PathBuf>) -> Self {
         Self::of(Kind::Exact {
             path: path.into(),
@@ -198,7 +198,7 @@ impl<N: Narrowing> Files<N> {
 
             Kind::Exact { path, presence } => {
                 if path.file_stem().and_then(|stem| stem.to_str()).is_none() {
-                    return Err(ConfigError::UnsupportedFormat { path: path.clone() });
+                    return Err(ConfigErrorKind::UnsupportedFormat { path: path.clone() }.into());
                 }
 
                 let file = self.file::<S>(path.clone())?;
