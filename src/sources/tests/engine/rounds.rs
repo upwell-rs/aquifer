@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use super::{Absent, Counting, Failing, load, origins, scripted};
 use crate::format::Nil;
-use crate::managed::ConfigError;
+use crate::managed::{ConfigError, ConfigErrorKind};
 use crate::sources::engine::{MAX_ROUNDS, run};
 use crate::sources::origin::{Origin, Presence};
 use crate::sources::tests::table;
@@ -94,7 +94,7 @@ fn a_plan_still_continuing_after_max_rounds_fails() {
 
     assert_eq!(MAX_ROUNDS, 64);
     assert!(
-        matches!(error, ConfigError::RoundLimit { limit: 64 }),
+        matches!(error.kind(), ConfigErrorKind::RoundLimit { limit: 64 }),
         "{error:?}"
     );
     assert_eq!(rounds.load(Ordering::SeqCst), 64);
@@ -139,7 +139,7 @@ fn an_absent_required_source_is_missing_source() {
     let error = load(plan).err().expect("an absent required source fails");
 
     assert!(
-        matches!(&error, ConfigError::MissingSource { origin: Origin::File(path) } if path.as_os_str() == "required"),
+        matches!(error.kind(), ConfigErrorKind::MissingSource { origin: Origin::File(path) } if path.as_os_str() == "required"),
         "{error:?}"
     );
 }
@@ -203,7 +203,7 @@ fn resolve_failure_is_a_provider_error() {
         .expect("a failing resolver fails the run");
 
     assert!(
-        matches!(&error, ConfigError::Provider { key, .. } if key == "SELECT"),
+        matches!(error.kind(), ConfigErrorKind::Provider { key, .. } if key == "SELECT"),
         "{error:?}"
     );
 }

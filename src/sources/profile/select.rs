@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use super::super::plan::Round;
 use crate::ConfigValue;
 use crate::format::FormatSet;
-use crate::managed::{ConfigError, SelectionError};
+use crate::managed::{ConfigError, ConfigErrorKind, SelectionError};
 
 /// The key that reports a [`Selector::Given`] list in an error.
 const GIVEN: &str = "<given>";
@@ -18,7 +18,7 @@ pub enum Selector {
     Given(Vec<String>),
     /// A key looked up through the manager's resolver chain (the environment by default):
     /// comma-separated names, trimmed, empty entries dropped. A resolver failure is
-    /// [`ConfigError::Provider`].
+    /// [`ConfigErrorKind::Provider`].
     Env(Cow<'static, str>),
     /// A property path read from the root file's own tree, not from a profile: a
     /// comma-separated string, trimmed like [`Env`](Self::Env), or an array of strings, used
@@ -140,10 +140,11 @@ impl Selected {
 
 /// `reason` as the error of selector `key`.
 pub(super) fn invalid(key: &str, reason: SelectionError) -> ConfigError {
-    ConfigError::InvalidSelection {
+    ConfigErrorKind::InvalidSelection {
         key: key.to_string(),
         reason,
     }
+    .into()
 }
 
 /// Reads `key` from the root's own tree: a comma-separated string or an array of strings.

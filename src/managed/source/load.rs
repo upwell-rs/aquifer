@@ -28,8 +28,8 @@ impl<S: FormatSet> ConfigManager<S> {
 
     /// Parses one in-memory document with the first format of the set. Handy for tests and
     /// embedded defaults; a reload parses it again. Fails with
-    /// [`ConfigError::UnsupportedFormat`] when the set is empty, as [`Enabled`](crate::Enabled)
-    /// is with no format feature enabled.
+    /// [`ConfigErrorKind::UnsupportedFormat`](crate::ConfigErrorKind::UnsupportedFormat) when
+    /// the set is empty, as [`Enabled`](crate::Enabled) is with no format feature enabled.
     ///
     /// Named `from_str` to read as `ConfigManager::<Toml>::from_str`; it is a typed,
     /// fallible constructor, not the `std::str::FromStr` trait method.

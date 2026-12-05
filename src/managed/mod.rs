@@ -8,6 +8,7 @@ mod builder;
 mod declared;
 mod dirs;
 mod discovery;
+mod error;
 mod include;
 mod overlay;
 mod selection;
@@ -15,7 +16,6 @@ mod snapshot;
 mod source;
 
 use std::any::TypeId;
-use std::path::PathBuf;
 
 use serde::de::DeserializeOwned;
 
@@ -23,13 +23,13 @@ pub use builder::ConfigManagerBuilder;
 pub use declared::ConfigPath;
 pub use dirs::DirectoriesResolver;
 pub(crate) use discovery::Discovered;
+pub use error::{ConfigError, ConfigErrorKind};
 pub use include::IncludeError;
 pub use overlay::{ConfigOverlay, ConfigOverlayError};
 pub use selection::SelectionError;
 pub(crate) use snapshot::{ConfigSnapshot, config_with_snapshot, snapshot_matches};
 
 use crate::DefaultSpec;
-use crate::sources::Origin;
 
 /// Runtime, object-safe access to a config type's [`DefaultSpec`].
 ///
@@ -50,83 +50,6 @@ impl<T: ConfigProperties> ConfigDefaults for T {
 }
 pub use source::ConfigManager;
 pub(crate) use source::merge_into;
-
-/// Errors from loading, merging, and binding configuration.
-#[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
-pub enum ConfigError {
-    #[error("failed to read config file '{}': {source}", .path.display())]
-    Io {
-        path: PathBuf,
-        #[source]
-        source: std::io::Error,
-    },
-
-    /// A source's text is not valid in its format. An in-memory document reports its label.
-    #[error("failed to parse config source '{origin}': {source}")]
-    Parse {
-        origin: Origin,
-        #[source]
-        source: crate::TemplateError,
-    },
-
-    /// An exact file whose extension no format claims.
-    #[error("unsupported config file format for '{}'", .path.display())]
-    UnsupportedFormat { path: PathBuf },
-
-    /// A required source is absent, such as an exact file that does not exist.
-    #[error("required config source '{origin}' is absent")]
-    MissingSource { origin: Origin },
-
-    /// A custom source failed to read. Like a [`ProviderError`](crate::ProviderError) cause,
-    /// `source` must not carry a value it read.
-    #[error("failed to read config source '{origin}': {source}")]
-    Source {
-        origin: Origin,
-        #[source]
-        source: Box<dyn std::error::Error + Send + Sync + 'static>,
-    },
-
-    /// A plan still wanted another round after `limit` rounds.
-    #[error("config plan did not finish within {limit} rounds")]
-    RoundLimit { limit: usize },
-
-    /// A profile or environment selection is invalid. `key` names the selector (`<given>` for
-    /// names the caller gave), never a selected name, since names may come from the
-    /// environment.
-    #[error("invalid selection from '{key}': {reason}")]
-    InvalidSelection { key: String, reason: SelectionError },
-
-    /// A file's includes cannot be loaded. `origin` is the including file.
-    #[error("'{origin}' {reason}")]
-    Include {
-        origin: Origin,
-        reason: IncludeError,
-    },
-
-    /// A plan layered a probe from another run.
-    #[error("config plan layered a probe it did not read in this run")]
-    UnknownProbe,
-
-    #[error("no configuration found at path '{path}'")]
-    MissingPath { path: String },
-
-    #[error("config substitution failed at '{path}': {source}")]
-    Substitution {
-        path: String,
-        #[source]
-        source: crate::TemplateError,
-    },
-
-    /// A resolver failed while answering a load-time key, such as a profile selector.
-    /// The key names the lookup, never a resolved value.
-    #[error("resolver failed for '{key}': {source}")]
-    Provider {
-        key: String,
-        #[source]
-        source: crate::ProviderError,
-    },
-}
 
 /// A struct readable from a configuration subtree, with compile-time defaults and schema.
 ///

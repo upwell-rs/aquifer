@@ -5,7 +5,7 @@
 use tracing::trace;
 
 use super::source::ensure_path_mut;
-use super::{ConfigError, ConfigProperties};
+use super::{ConfigError, ConfigErrorKind, ConfigProperties};
 use crate::resolve::{ResolveCtx, ResolvedDependency};
 use crate::{ConfigValue, ResolverChain};
 
@@ -31,7 +31,7 @@ pub(crate) fn config_with_snapshot<T: ConfigProperties>(
     let (subtree, root) = filled_root::<T>(base, path)?;
 
     let (value, resolved) = crate::de::from_value_in_with_dependencies(&root, &subtree, resolvers)
-        .map_err(|source| ConfigError::Substitution {
+        .map_err(|source| ConfigErrorKind::Substitution {
             path: path.to_string(),
             source,
         })?;
@@ -63,9 +63,10 @@ fn filled_root<T: ConfigProperties>(
 
         None => {
             if defaults.is_none() {
-                return Err(ConfigError::MissingPath {
+                return Err(ConfigErrorKind::MissingPath {
                     path: path.to_string(),
-                });
+                }
+                .into());
             }
 
             ConfigValue::Table(Vec::new())
@@ -74,7 +75,7 @@ fn filled_root<T: ConfigProperties>(
 
     defaults
         .fill_missing(&mut subtree)
-        .map_err(|source| ConfigError::Substitution {
+        .map_err(|source| ConfigErrorKind::Substitution {
             path: path.to_string(),
             source,
         })?;

@@ -4,13 +4,13 @@ use std::fmt;
 
 use crate::sources::Origin;
 
-/// Why a file's includes cannot be loaded, the reason of [`ConfigError::Include`], whose
+/// Why a file's includes cannot be loaded, the reason of [`ConfigErrorKind::Include`], whose
 /// `origin` is the including file.
 ///
 /// It reads as a predicate of that file: `'dev.toml' includes 'redis', which matches no file`.
 /// It names include names, which come from files, and origins, never a config value.
 ///
-/// [`ConfigError::Include`]: crate::ConfigError::Include
+/// [`ConfigErrorKind::Include`]: crate::ConfigErrorKind::Include
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum IncludeError {

@@ -7,7 +7,7 @@ use std::fs;
 
 use super::super::ConfigManager;
 use crate::Toml;
-use crate::managed::ConfigError;
+use crate::managed::{ConfigError, ConfigErrorKind};
 use crate::{Files, MapResolver, ProviderError, Resolver, ResolverChain};
 use tempfile::Builder;
 
@@ -80,7 +80,7 @@ fn a_failing_resolver_fails_get_with_a_substitution_error_naming_the_variant() {
 
         let error = result.expect_err("the provider error fails the read");
         assert!(
-            matches!(error, ConfigError::Substitution { .. }),
+            matches!(error.kind(), ConfigErrorKind::Substitution { .. }),
             "{error:?}"
         );
         let found = find_source::<ProviderError>(&error).expect("ProviderError in the chain");
@@ -95,6 +95,9 @@ fn a_toml_syntax_error_keeps_the_parser_error_in_the_source_chain() {
     let result = manager_with("[app\nvalue = ", resolvers);
 
     let error = result.err().expect("the file does not parse");
-    assert!(matches!(error, ConfigError::Parse { .. }), "{error:?}");
+    assert!(
+        matches!(error.kind(), ConfigErrorKind::Parse { .. }),
+        "{error:?}"
+    );
     assert!(find_source::<toml::de::Error>(&error).is_some());
 }

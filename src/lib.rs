@@ -153,9 +153,9 @@ pub use format::{
     RenderSet,
 };
 pub use managed::{
-    ConfigBinding, ConfigDefaults, ConfigError, ConfigManager, ConfigManagerBuilder, ConfigOverlay,
-    ConfigOverlayError, ConfigPath, ConfigProperties, DirectoriesResolver, IncludeError,
-    SelectionError,
+    ConfigBinding, ConfigDefaults, ConfigError, ConfigErrorKind, ConfigManager,
+    ConfigManagerBuilder, ConfigOverlay, ConfigOverlayError, ConfigPath, ConfigProperties,
+    DirectoriesResolver, IncludeError, SelectionError,
 };
 // The loading primitives an application names next to `ConfigManager`, and the profile plan
 // built from them. Every other source and plan type stays under `aquifer::sources`.

@@ -233,7 +233,7 @@ fn stage_bindings<S>(
             .map_err(|source| ReloadError::Bind {
                 path: binding.path().to_string(),
                 type_name: binding.type_name(),
-                source: Box::new(source),
+                source,
             })?;
         let Some(staged) = staged else {
             continue;

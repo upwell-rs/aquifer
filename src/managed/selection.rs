@@ -1,12 +1,12 @@
 //! Why a profile or environment selection is invalid.
 
-/// Why a selection is invalid, the reason of [`ConfigError::InvalidSelection`].
+/// Why a selection is invalid, the reason of [`ConfigErrorKind::InvalidSelection`].
 ///
 /// It names an entry by its position, never by its name, since names may come from the
 /// environment. A position counts the entries of one selector from 0: the names of a `Given`
 /// list or an array, or the comma-separated entries of a string, empty ones included.
 ///
-/// [`ConfigError::InvalidSelection`]: crate::ConfigError::InvalidSelection
+/// [`ConfigErrorKind::InvalidSelection`]: crate::ConfigErrorKind::InvalidSelection
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum SelectionError {
