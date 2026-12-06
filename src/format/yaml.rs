@@ -4,7 +4,7 @@ use serde_yaml_ng::Value as YamlValue;
 
 use super::render::limits::{Ints, Limits};
 use super::render::node::render_with;
-use super::{Format, FormatId, Render, RenderError};
+use super::{Format, FormatId, Render, RenderError, SyntaxError};
 use crate::error::{TemplateError, TemplateErrorKind};
 use crate::value::{ConfigStr, ConfigValue};
 
@@ -17,8 +17,14 @@ impl Format for Yaml {
     const EXTENSIONS: &'static [&'static str] = &["yaml", "yml"];
 
     fn parse(text: &str) -> Result<ConfigValue, TemplateError> {
-        let value: YamlValue =
-            serde_yaml_ng::from_str(text).map_err(|e| TemplateErrorKind::Syntax(Box::new(e)))?;
+        let value: YamlValue = serde_yaml_ng::from_str(text).map_err(|error| {
+            let syntax = match error.location() {
+                Some(at) => SyntaxError::at(Self::ID, at.line(), at.column()),
+                None => SyntaxError::new(Self::ID),
+            };
+
+            TemplateErrorKind::Syntax(syntax)
+        })?;
 
         from_yaml(value)
     }
@@ -75,7 +81,7 @@ fn number_to_value(n: serde_yaml_ng::Number) -> Result<ConfigValue, TemplateErro
         return Ok(ConfigValue::Float(f));
     }
 
-    Err(TemplateErrorKind::Message(format!("unrepresentable YAML number: {n}")).into())
+    Err(TemplateErrorKind::Message("a YAML number cannot be represented".to_string()).into())
 }
 
 /// Renders a mapping key to its string form. Scalar keys use their natural text;

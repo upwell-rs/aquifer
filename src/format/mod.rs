@@ -33,6 +33,7 @@ pub mod ron;
 mod set;
 #[cfg(feature = "sonic-rs")]
 pub mod sonic;
+mod syntax;
 #[cfg(feature = "toml")]
 pub mod toml;
 #[cfg(any(
@@ -60,6 +61,7 @@ pub use self::yaml::Yaml;
 pub use id::FormatId;
 pub use render::{RenderError, RenderErrorKind, RenderSet};
 pub use set::{Cons, Enabled, FormatSet, Nil};
+pub use syntax::{Location, SyntaxError};
 
 use crate::{ConfigValue, TemplateError};
 
@@ -73,6 +75,11 @@ pub trait Format: 'static {
     const EXTENSIONS: &'static [&'static str];
 
     /// Parses source text into the normalized tree, parsing `${…}` in every string leaf.
+    ///
+    /// Text the format cannot read is a [`TemplateErrorKind::Syntax`] holding a
+    /// [`SyntaxError`]: where the parser stopped, never the text, which may hold credentials.
+    ///
+    /// [`TemplateErrorKind::Syntax`]: crate::TemplateErrorKind::Syntax
     fn parse(text: &str) -> Result<ConfigValue, TemplateError>;
 }
 

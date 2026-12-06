@@ -1,48 +1,39 @@
 //! The built-in formats, each behind its feature.
 
-use std::error::Error;
-
+use super::syntax::syntax_error;
+use crate::TemplateError;
+use crate::format::FormatId;
 #[cfg(any(feature = "toml", feature = "yaml"))]
 use crate::format::{Format, FormatSet};
-use crate::{TemplateError, TemplateErrorKind};
 
-/// Asserts `error` is a syntax error whose source chain holds the parser's typed `E`.
-pub(super) fn assert_syntax_source<E: Error + 'static>(error: TemplateError) {
-    let kind = match &error {
-        TemplateError::Bare(kind) | TemplateError::At { kind, .. } => kind,
-    };
-    assert!(matches!(kind, TemplateErrorKind::Syntax(_)), "{error:?}");
+/// Asserts `error` is a syntax error of `format` with no source: the parser's own error quotes
+/// the document, so it is not kept.
+pub(super) fn assert_syntax_error_of(format: FormatId, error: &TemplateError) {
+    let syntax = syntax_error(error);
 
-    let mut current = error.source();
-    while let Some(source) = current {
-        if source.downcast_ref::<E>().is_some() {
-            return;
-        }
-
-        current = source.source();
-    }
-
-    panic!("no {} in the source chain", std::any::type_name::<E>());
+    assert_eq!(syntax.format(), format, "{error:?}");
+    assert!(syntax.location().is_some(), "{error:?}");
+    assert!(std::error::Error::source(syntax).is_none(), "{error:?}");
 }
 
 #[cfg(feature = "yaml")]
 #[test]
-fn a_yaml_syntax_error_keeps_the_parser_error_in_the_source_chain() {
+fn a_yaml_syntax_error_is_a_yaml_syntax_error() {
     let result = crate::Yaml::parse("a: [unclosed");
 
     let error = result.expect_err("the document does not parse");
 
-    assert_syntax_source::<serde_yaml_ng::Error>(error);
+    assert_syntax_error_of(crate::Yaml::ID, &error);
 }
 
 #[cfg(feature = "toml")]
 #[test]
-fn a_toml_syntax_error_is_a_typed_syntax_kind() {
+fn a_toml_syntax_error_is_a_toml_syntax_error() {
     let result = crate::Toml::parse("a = ");
 
     let error = result.expect_err("the document does not parse");
 
-    assert_syntax_source::<toml::de::Error>(error);
+    assert_syntax_error_of(crate::Toml::ID, &error);
 }
 
 #[cfg(feature = "toml")]

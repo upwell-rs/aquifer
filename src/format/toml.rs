@@ -1,10 +1,12 @@
 //! TOML, behind the `toml` feature.
 
+mod reason;
+
 use toml::Value as TomlValue;
 
 use super::render::limits::{Ints, Limits};
 use super::render::node::render_with;
-use super::{Format, FormatId, Render, RenderError};
+use super::{Format, FormatId, Location, Render, RenderError, SyntaxError};
 use crate::error::{TemplateError, TemplateErrorKind};
 use crate::value::{ConfigStr, ConfigValue};
 
@@ -17,11 +19,27 @@ impl Format for Toml {
     const EXTENSIONS: &'static [&'static str] = &["toml"];
 
     fn parse(text: &str) -> Result<ConfigValue, TemplateError> {
-        let value: TomlValue =
-            toml::from_str(text).map_err(|e| TemplateErrorKind::Syntax(Box::new(e)))?;
+        let value: TomlValue = toml::from_str(text)
+            .map_err(|error| TemplateErrorKind::Syntax(syntax_error(text, &error)))?;
 
         from_toml(value)
     }
+}
+
+/// `error` as a [`SyntaxError`] keeping its location and, when it is a known one, its
+/// description, and dropping its message, which quotes the offending line.
+fn syntax_error(text: &str, error: &toml::de::Error) -> SyntaxError {
+    let mut syntax = SyntaxError::new(Toml::ID);
+
+    if let Some(span) = error.span() {
+        syntax = syntax.with_location(Location::of_offset(text, span.start));
+    }
+
+    if let Some(reason) = reason::known(error.message()) {
+        syntax = syntax.with_reason(reason);
+    }
+
+    syntax
 }
 
 /// Normalizes a parsed TOML value into the shared [`ConfigValue`] tree, parsing

@@ -3,7 +3,7 @@
 use super::render::limits::{Ints, Limits};
 use super::render::node::render_with;
 use super::tree::Raw;
-use super::{Format, FormatId, Render, RenderError};
+use super::{Format, FormatId, Render, RenderError, SyntaxError};
 use crate::error::{TemplateError, TemplateErrorKind};
 use crate::value::ConfigValue;
 
@@ -17,7 +17,11 @@ impl Format for Ron {
     const EXTENSIONS: &'static [&'static str] = &["ron"];
 
     fn parse(text: &str) -> Result<ConfigValue, TemplateError> {
-        let raw: Raw = ron::from_str(text).map_err(|e| TemplateErrorKind::Syntax(Box::new(e)))?;
+        let raw: Raw = ron::from_str(text).map_err(|error| {
+            let at = error.span.start;
+
+            TemplateErrorKind::Syntax(SyntaxError::at(Self::ID, at.line, at.col))
+        })?;
 
         raw.into_value()
     }
