@@ -1,6 +1,8 @@
 # Releases through retrokiller543/release-flow (see release-plz.toml):
-# - Run this workflow by hand on a branch to open a release PR into it. On a release branch
-#   (release/stable-api) `pre: pre` gives X.Y.Z-pre.N; empty `pre` gives the stable X.Y.Z.
+# - Run this workflow by hand on a branch to open a release PR into it. `pre` is empty by default,
+#   for the stable X.Y.Z; on a release branch (release/stable-api) `pre: pre` gives X.Y.Z-pre.N.
+#   GitHub replaces an empty input with its default, so an empty `pre` is only expressible when
+#   empty is the default.
 # - Merging the release PR changes the version, and that push publishes: a pre-release from the
 #   release branch, a stable version only once the release branch is squash-merged into master.
 # - Nothing else publishes or runs a job. Pushes to feature branches don't start this workflow, so
@@ -26,7 +28,7 @@ on:
     inputs:
       pre:
         description: "Pre-release label (pre, rc, ...): publishes X.Y.Z-<label>.<n>. Empty for a stable release."
-        default: pre
+        default: ""
         type: string
       version:
         description: "X.Y.Z, when you know it (0.1.0 for the first release); empty lets release-plz choose"

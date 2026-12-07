@@ -64,8 +64,9 @@ Releases run through [release-flow](https://github.com/retrokiller543/release-fl
   `type(scope)!: summary (#issue)` title instead. A stable release folds the sections of its
   pre-releases into its own (release-flow).
 - **Versions.** The workspace stays at `0.0.0` until the first release, which runs *Release* on
-  the release branch with `version: 0.1.0` and `pre: pre`. Never edit the version by hand: the
-  release PR sets it, and merging it publishes.
+  the release branch with `version: 0.1.0` and `pre: pre`. `pre` is empty by default, for a
+  stable release, so type it for a pre-release. Never edit the version by hand: the release PR
+  sets it, and merging it publishes.
 - **Pre-releases** (`X.Y.Z-pre.N`, `X.Y.Z-rc.N`) publish from the release branch. The stable
   `X.Y.Z` is set on the release branch with an empty `pre`, then the release branch is
   squash-merged into `master`, which publishes it.
