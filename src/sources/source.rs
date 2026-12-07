@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use super::origin::{Origin, Presence};
+#[cfg(feature = "write")]
+use super::write::WriteTarget;
 use crate::format::{Enabled, Format, FormatSet, Nil};
 use crate::managed::{ConfigError, ConfigErrorKind};
 use crate::{ConfigValue, TemplateError, WatchHint};
@@ -38,6 +40,12 @@ pub trait Source: Send + Sync + 'static {
     fn watch(&self) -> Option<WatchHint> {
         None
     }
+
+    /// The file a write-back may edit for this source. Defaults to none.
+    #[cfg(feature = "write")]
+    fn write_target(&self) -> Option<WriteTarget> {
+        None
+    }
 }
 
 /// A shared source, so sources chosen at runtime can sit in one list.
@@ -56,6 +64,11 @@ impl<T: Source + ?Sized> Source for Arc<T> {
 
     fn watch(&self) -> Option<WatchHint> {
         (**self).watch()
+    }
+
+    #[cfg(feature = "write")]
+    fn write_target(&self) -> Option<WriteTarget> {
+        (**self).write_target()
     }
 }
 
