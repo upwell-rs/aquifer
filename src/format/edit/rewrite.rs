@@ -36,12 +36,8 @@ impl<F: Render> Rewrite<F> {
 
 impl<F: Render> Document for Rewrite<F> {
     fn set(&mut self, path: &[&str], value: &ConfigValue) -> Result<(), WriteError> {
-        surgery::set(&mut self.tree, path, value.clone()).map_err(|depth| {
-            WriteError::from(WriteErrorKind::NotATable {
-                path: path.join("."),
-                at: path[..depth].join("."),
-            })
-        })
+        surgery::set(&mut self.tree, path, value.clone())
+            .map_err(|depth| surgery::not_a_table(path, depth))
     }
 
     fn remove(&mut self, path: &[&str]) -> Result<bool, WriteError> {

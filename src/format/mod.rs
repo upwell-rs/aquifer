@@ -60,6 +60,11 @@ pub use self::sonic::SonicJson;
 pub use self::toml::Toml;
 #[cfg(feature = "yaml")]
 pub use self::yaml::Yaml;
+#[cfg(all(
+    feature = "write",
+    any(feature = "json", feature = "json5", feature = "sonic-rs")
+))]
+pub use edit::JsonDocument;
 #[cfg(feature = "write")]
 pub use edit::{Document, Edit, EditSet, Edits, Rewrite};
 #[cfg(feature = "write")]

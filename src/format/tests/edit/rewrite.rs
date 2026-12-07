@@ -1,5 +1,5 @@
-//! Each built-in format, behind its feature, edits by rewriting the whole document: the edited
-//! text reads back as the file's tree with the edits applied, and nothing else.
+//! Each built-in format, behind its feature, edits its documents, in place or by rewriting them
+//! whole: the edited text reads back as the file's tree with the edits applied, and nothing else.
 
 use crate::ConfigValue;
 use crate::format::{Edit, EditSet, Edits, Render, surgery};

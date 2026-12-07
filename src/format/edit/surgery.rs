@@ -2,6 +2,7 @@
 //! the edit recorder's copy of the file's tree.
 
 use crate::ConfigValue;
+use crate::write::{WriteError, WriteErrorKind};
 
 /// The first ancestor of `path` in `root` that is not a table, as the number of leading
 /// segments that name it (`0` for the root), or `None` when every ancestor that exists is a
@@ -87,6 +88,47 @@ pub(crate) fn remove(root: &mut ConfigValue, path: &[&str]) -> bool {
     entries.retain(|(key, _)| key != last);
 
     entries.len() != before
+}
+
+/// `path` crosses a node that is not a table: the ancestor named by its first `depth` segments.
+pub(crate) fn not_a_table(path: &[&str], depth: usize) -> WriteError {
+    WriteErrorKind::NotATable {
+        path: path.join("."),
+        at: path[..depth].join("."),
+    }
+    .into()
+}
+
+/// An edit of the document root itself, which the preserving editors never replace: paths are
+/// never empty.
+#[cfg(any(
+    feature = "toml",
+    feature = "yaml",
+    feature = "json",
+    feature = "json5",
+    feature = "sonic-rs"
+))]
+pub(crate) fn root_replaced() -> WriteError {
+    WriteErrorKind::Shape {
+        path: String::new(),
+        reason: "the document root is not replaced",
+    }
+    .into()
+}
+
+/// `value` under the keys of `path`, outermost first: what setting `path` in an empty table
+/// writes there.
+#[cfg(any(
+    feature = "toml",
+    feature = "yaml",
+    feature = "json",
+    feature = "json5",
+    feature = "sonic-rs"
+))]
+pub(crate) fn nest(path: &[&str], value: &ConfigValue) -> ConfigValue {
+    path.iter().rev().fold(value.clone(), |inner, segment| {
+        ConfigValue::Table(vec![((*segment).to_string(), inner)])
+    })
 }
 
 fn entry<'a>(entries: &'a [(String, ConfigValue)], segment: &str) -> Option<&'a ConfigValue> {
