@@ -25,10 +25,6 @@ pub(crate) fn non_table_ancestor(root: &ConfigValue, path: &[&str]) -> Option<us
 }
 
 /// The node at `path` in `root`, the root itself for an empty path.
-#[allow(
-    dead_code,
-    reason = "the next PR's FileEdit records through it (aquifer#65)"
-)]
 pub(crate) fn get<'a>(root: &'a ConfigValue, path: &[&str]) -> Option<&'a ConfigValue> {
     path.iter()
         .try_fold(root, |current, segment| match current {

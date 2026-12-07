@@ -1,11 +1,16 @@
-//! The edits recorded against one config file, replayed onto a format's document.
+//! The edits a [`FileEdit`](crate::write::FileEdit) records, replayed onto a format's document.
 
 use std::fmt;
 use std::path::PathBuf;
 
 use super::{Document, Edit};
 use crate::ConfigValue;
+use crate::format::FormatId;
 use crate::write::{WriteError, WriteErrorKind};
+
+/// [`EditSet::edit`](super::EditSet::edit) of one set, as a plain function: how the edit
+/// recorder reaches the format of the set that edits its file, without naming the set.
+pub(crate) type EditFn = fn(FormatId, &str, &Edits) -> Option<Result<String, WriteError>>;
 
 /// The checked edits to one config file, in the order they were recorded. Its `Debug` lists the
 /// edited paths, never a value.
@@ -15,10 +20,6 @@ pub struct Edits {
 }
 
 /// One recorded edit at a dotted path.
-#[allow(
-    dead_code,
-    reason = "the next PR's FileEdit records through it (aquifer#65)"
-)]
 enum Op {
     Set { path: String, value: ConfigValue },
     Remove { path: String },
@@ -38,10 +39,6 @@ impl Edits {
     }
 
     /// Records setting the dotted `path` to `value`.
-    #[allow(
-        dead_code,
-        reason = "the next PR's FileEdit records through it (aquifer#65)"
-    )]
     pub(crate) fn set(&mut self, path: &str, value: ConfigValue) {
         self.ops.push(Op::Set {
             path: path.to_string(),
@@ -50,10 +47,6 @@ impl Edits {
     }
 
     /// Records removing the dotted `path`.
-    #[allow(
-        dead_code,
-        reason = "the next PR's FileEdit records through it (aquifer#65)"
-    )]
     pub(crate) fn remove(&mut self, path: &str) {
         self.ops.push(Op::Remove {
             path: path.to_string(),
@@ -61,10 +54,6 @@ impl Edits {
     }
 
     /// Drops the last recorded edit, after it failed a check.
-    #[allow(
-        dead_code,
-        reason = "the next PR's FileEdit records through it (aquifer#65)"
-    )]
     pub(crate) fn undo(&mut self) {
         self.ops.pop();
     }

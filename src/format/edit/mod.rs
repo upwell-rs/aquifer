@@ -9,6 +9,7 @@ mod set;
 pub(crate) mod surgery;
 
 pub use document::{Document, Edit};
+pub(crate) use edits::EditFn;
 pub use edits::Edits;
 pub use rewrite::Rewrite;
 pub use set::EditSet;

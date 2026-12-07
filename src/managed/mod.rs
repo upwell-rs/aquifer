@@ -25,6 +25,8 @@ pub use dirs::DirectoriesResolver;
 pub(crate) use discovery::Discovered;
 pub use error::{ConfigError, ConfigErrorKind};
 pub use include::IncludeError;
+#[cfg(feature = "write")]
+pub(crate) use overlay::is_property_path;
 pub use overlay::{ConfigOverlay, ConfigOverlayError};
 pub use selection::SelectionError;
 pub(crate) use snapshot::{ConfigSnapshot, config_with_snapshot, snapshot_matches};
