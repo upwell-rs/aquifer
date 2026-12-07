@@ -22,7 +22,7 @@ pub enum Raw {
 }
 
 impl Raw {
-    /// The shared tree, parsing `${…}` in every string leaf.
+    /// The shared tree, parsing `${…}` in every string leaf. An error names the leaf's key.
     pub fn into_value(self) -> Result<ConfigValue, ParseError> {
         let value = match self {
             Self::Null => ConfigValue::Null,
@@ -33,13 +33,19 @@ impl Raw {
             Self::Array(items) => ConfigValue::Array(
                 items
                     .into_iter()
-                    .map(Self::into_value)
+                    .enumerate()
+                    .map(|(index, item)| {
+                        item.into_value().map_err(|error| error.under_index(index))
+                    })
                     .collect::<Result<_, _>>()?,
             ),
             Self::Table(entries) => ConfigValue::Table(
                 entries
                     .into_iter()
-                    .map(|(key, item)| Ok((key, item.into_value()?)))
+                    .map(|(key, item)| match item.into_value() {
+                        Ok(item) => Ok((key, item)),
+                        Err(error) => Err(error.under_key(&key)),
+                    })
                     .collect::<Result<_, ParseError>>()?,
             ),
         };

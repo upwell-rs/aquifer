@@ -1,14 +1,17 @@
 //! A parse error from `aquifer-value` as a [`TemplateError`], kind for kind, so every `?` on a
-//! parse keeps compiling and every message reads exactly as before.
+//! parse keeps compiling. An error inside a parsed tree is located at its leaf's dotted key.
 
 use aquifer_value::{ParseError, ParseErrorKind};
 
 use super::{TemplateError, TemplateErrorKind};
 
-/// The equal [`TemplateErrorKind`], unlocated like every parse error.
+/// The equal [`TemplateErrorKind`], at the error's key when it has one and bare otherwise.
 impl From<ParseError> for TemplateError {
     fn from(error: ParseError) -> Self {
-        TemplateError::Bare(error.into_kind().into())
+        match error.key().map(str::to_string) {
+            Some(key) => TemplateError::at(key, error.into_kind().into()),
+            None => TemplateError::Bare(error.into_kind().into()),
+        }
     }
 }
 

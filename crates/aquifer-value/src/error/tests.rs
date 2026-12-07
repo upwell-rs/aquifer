@@ -42,3 +42,28 @@ fn a_message_reads_as_itself() {
     assert_eq!(error.to_string(), "no such number");
     assert!(matches!(error.into_kind(), ParseErrorKind::Message(_)));
 }
+
+#[test]
+fn a_keyed_error_reads_at_its_key_and_keeps_its_kind() {
+    let error = ParseError::from(ParseErrorKind::UnterminatedPlaceholder)
+        .under_key("name")
+        .under_index(2)
+        .under_key("items");
+
+    assert_eq!(error.key(), Some("items[2].name"));
+    assert_eq!(
+        error.to_string(),
+        "at 'items[2].name': unterminated placeholder: expected '}' to close '${'"
+    );
+    assert!(matches!(
+        error.into_kind(),
+        ParseErrorKind::UnterminatedPlaceholder
+    ));
+}
+
+#[test]
+fn an_unkeyed_error_has_no_key() {
+    let error = ConfigStr::parse("${a").expect_err("the placeholder is unterminated");
+
+    assert_eq!(error.key(), None);
+}

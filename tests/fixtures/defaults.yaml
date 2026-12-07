@@ -1,0 +1,9 @@
+# Numeric edges a YAML base can hold: an integer above i64::MAX and the float specials.
+big: 18446744073709551615
+negative: -9223372036854775808
+inf: .inf
+ninf: -.inf
+nan: .nan
+nested:
+  - name: "${AQUIFER_EMBED_TEST_UNSET:first}"
+  - name: second

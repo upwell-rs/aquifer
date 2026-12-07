@@ -1,16 +1,19 @@
 //! Why text could not be parsed into a tree.
 
+use std::error::Error;
+use std::fmt;
+
 use thiserror::Error;
 
 use crate::format::SyntaxError;
 
 /// Text a [`Format`](crate::format::Format) or [`ConfigStr::parse`](crate::ConfigStr::parse)
-/// could not read. Like every error here, it never quotes the text, which may hold credentials.
-#[derive(Debug, Error)]
-#[error(transparent)]
+/// could not read, and, for a string leaf of a parsed tree, the dotted key of that leaf. Like
+/// every error here, it never quotes the text, which may hold credentials.
+#[derive(Debug)]
 pub struct ParseError {
-    #[from]
     kind: ParseErrorKind,
+    key: Option<String>,
 }
 
 impl ParseError {
@@ -22,6 +25,82 @@ impl ParseError {
     /// What went wrong, by value.
     pub fn into_kind(self) -> ParseErrorKind {
         self.kind
+    }
+
+    /// The dotted key of the leaf that failed, such as `db.url` or `items[2].name`, when the
+    /// error comes from a value inside a parsed tree. A whole-document syntax error, and a
+    /// string parsed on its own, have none.
+    pub fn key(&self) -> Option<&str> {
+        self.key.as_deref()
+    }
+}
+
+/// Keying an error while a format walks its tree, from the leaf up.
+#[cfg(any(
+    test,
+    feature = "toml",
+    feature = "yaml",
+    feature = "json",
+    feature = "json5",
+    feature = "ron",
+    feature = "sonic-rs"
+))]
+impl ParseError {
+    /// The error as seen from the table entry `key`, the error's key nested under it.
+    #[must_use]
+    pub(crate) fn under_key(self, key: &str) -> Self {
+        let key = match self.key.as_deref() {
+            None => key.to_string(),
+            Some(below) if below.starts_with('[') => format!("{key}{below}"),
+            Some(below) => format!("{key}.{below}"),
+        };
+
+        self.with_key(key)
+    }
+
+    /// The error as seen from the array element `index`, the error's key nested under it.
+    #[must_use]
+    pub(crate) fn under_index(self, index: usize) -> Self {
+        let key = match self.key.as_deref() {
+            None => format!("[{index}]"),
+            Some(below) if below.starts_with('[') => format!("[{index}]{below}"),
+            Some(below) => format!("[{index}].{below}"),
+        };
+
+        self.with_key(key)
+    }
+
+    /// The error with `key` in place of its own.
+    fn with_key(self, key: String) -> Self {
+        Self {
+            kind: self.kind,
+            key: Some(key),
+        }
+    }
+}
+
+/// An unkeyed error of `kind`.
+impl From<ParseErrorKind> for ParseError {
+    fn from(kind: ParseErrorKind) -> Self {
+        Self { kind, key: None }
+    }
+}
+
+/// The kind's message, after `at '<key>': ` when the error has a key.
+impl fmt::Display for ParseError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(key) = &self.key {
+            write!(f, "at '{key}': ")?;
+        }
+
+        fmt::Display::fmt(&self.kind, f)
+    }
+}
+
+/// The kind's source: a [`SyntaxError`] for a syntax error, otherwise none.
+impl Error for ParseError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        self.kind.source()
     }
 }
 

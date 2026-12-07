@@ -1,0 +1,18 @@
+# The base defaults `aquifer::defaults!` embeds in the crate docs and the `embed` tests.
+name = "demo"
+home = "${HOME}/app"
+port = "${AQUIFER_EMBED_TEST_UNSET:8080}"
+price = "$${LITERAL}"
+started = 1979-05-27T07:32:00Z
+
+[server]
+host = "localhost"
+ports = [80, 443]
+ratio = 0.1
+tiny = 5e-324
+negative_zero = -0.0
+
+[edges]
+inf = inf
+ninf = -inf
+nan = nan

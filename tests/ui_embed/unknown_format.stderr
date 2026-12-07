@@ -1,0 +1,5 @@
+error: unknown format; expected one of `Toml`, `Yaml`, `SonicJson`, `Json`, `Json5`, `Ron`
+ --> tests/ui_embed/unknown_format.rs:3:81
+  |
+3 | static DEFAULTS: Defaults = aquifer::defaults!("config/defaults.conf", format = Xml);
+  |                                                                                 ^^^

@@ -28,7 +28,7 @@ impl Format for Yaml {
 }
 
 /// Normalizes a parsed YAML value into the shared [`ConfigValue`] tree, parsing
-/// placeholders in every string leaf. Non-string mapping keys are stringified;
+/// placeholders in every string leaf, whose errors name the leaf's key. Non-string mapping keys are stringified;
 /// tagged values are unwrapped to their inner value.
 fn from_yaml(value: YamlValue) -> Result<ConfigValue, ParseError> {
     let normalized = match value {
@@ -40,8 +40,8 @@ fn from_yaml(value: YamlValue) -> Result<ConfigValue, ParseError> {
         YamlValue::Sequence(items) => {
             let mut out = Vec::with_capacity(items.len());
 
-            for item in items {
-                out.push(from_yaml(item)?);
+            for (index, item) in items.into_iter().enumerate() {
+                out.push(from_yaml(item).map_err(|error| error.under_index(index))?);
             }
 
             ConfigValue::Array(out)
@@ -51,7 +51,10 @@ fn from_yaml(value: YamlValue) -> Result<ConfigValue, ParseError> {
             let mut out = Vec::with_capacity(mapping.len());
 
             for (key, item) in mapping {
-                out.push((stringify_key(key), from_yaml(item)?));
+                let key = stringify_key(key);
+                let item = from_yaml(item).map_err(|error| error.under_key(&key))?;
+
+                out.push((key, item));
             }
 
             ConfigValue::Table(out)

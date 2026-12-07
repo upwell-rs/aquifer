@@ -1,0 +1,5 @@
+error: cannot read 'config/does-not-exist.toml' (relative to CARGO_MANIFEST_DIR): entity not found
+ --> tests/ui_embed/missing_file.rs:3:48
+  |
+3 | static DEFAULTS: Defaults = aquifer::defaults!("config/does-not-exist.toml");
+  |                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^

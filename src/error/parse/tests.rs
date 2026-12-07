@@ -59,3 +59,25 @@ fn a_message_keeps_its_kind_and_text() {
     );
     assert_eq!(error.to_string(), "no such number");
 }
+
+#[cfg(feature = "toml")]
+#[test]
+fn a_keyed_parse_error_is_located_at_its_key() {
+    use crate::format::{Format, Toml};
+
+    let parsed = Toml::parse("[db]\nurl = \"${a\"").expect_err("the placeholder is unterminated");
+
+    let error = TemplateError::from(parsed);
+
+    assert!(
+        matches!(
+            &error,
+            TemplateError::At { path, kind: TemplateErrorKind::UnterminatedPlaceholder } if path == "db.url"
+        ),
+        "{error:?}"
+    );
+    assert_eq!(
+        error.to_string(),
+        "at 'db.url': unterminated placeholder: expected '}' to close '${'"
+    );
+}

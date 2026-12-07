@@ -64,16 +64,16 @@ workspace = true
 
 [features]
 default = ["toml", "dirs", "derive", "serde"]
-toml = ["dep:toml", "aquifer-value/toml"]
-yaml = ["dep:serde_yaml_ng", "aquifer-value/yaml"]
+toml = ["dep:toml", "aquifer-value/toml", "aquifer-macros?/toml"]
+yaml = ["dep:serde_yaml_ng", "aquifer-value/yaml", "aquifer-macros?/yaml"]
 # `format::json` and `Json` (`.json`), via `serde_json`.
-json = ["dep:serde_json", "aquifer-value/json"]
+json = ["dep:serde_json", "aquifer-value/json", "aquifer-macros?/json"]
 # `format::json5` and `Json5` (`.json5`), via `json5`.
-json5 = ["dep:json5", "aquifer-value/json5"]
+json5 = ["dep:json5", "aquifer-value/json5", "aquifer-macros?/json5"]
 # `format::ron` and `Ron` (`.ron`), via `ron`.
-ron = ["dep:ron", "aquifer-value/ron"]
+ron = ["dep:ron", "aquifer-value/ron", "aquifer-macros?/ron"]
 # `format::sonic` and `SonicJson` (`.json`, ahead of `Json`), via `sonic-rs`.
-sonic-rs = ["dep:sonic-rs", "aquifer-value/sonic-rs"]
+sonic-rs = ["dep:sonic-rs", "aquifer-value/sonic-rs", "aquifer-macros?/sonic-rs"]
 # `ProfilePlan`, `Select` and `Selector`: a root file chosen by an environment, then the
 # profiles selected beside it.
 profiles = []
@@ -90,6 +90,10 @@ serde = []
 # `#[derive(Config)]`: a config type's static schema and defaults as constants, and a `Codec`
 # that reads it through serde.
 derive = ["dep:aquifer-macros", "serde"]
+# `aquifer::defaults!`: a base config file read, parsed and checked at compile time, and embedded
+# as a static tree for `ConfigManagerBuilder::defaults`. It parses with the format features that
+# are on, so it needs at least one to read a file.
+embed = ["dep:aquifer-macros", "aquifer-macros/embed"]
 # Every `Deserialize` type is a `Codec`, read through serde, in place of the built-in impls of
 # the std types, `Option`, `Box`, the collections, tuples, `Secret<T>` and `Zeroizing<T>`, and
 # `ConfigValue` is no `Codec`; the derive then emits no `Codec`. Off by default: the one
@@ -106,7 +110,7 @@ zeroize = ["dep:zeroize"]
 [package.metadata.docs.rs]
 # Every feature but `serde-blanket`, which takes the built-in `Codec` impls away (the gates'
 # `cargo lint`, `just test` and `just doc` use the same list).
-features = ["toml", "yaml", "json", "json5", "ron", "sonic-rs", "profiles", "watch", "tokio", "dirs", "serde", "derive", "write", "zeroize"]
+features = ["toml", "yaml", "json", "json5", "ron", "sonic-rs", "profiles", "watch", "tokio", "dirs", "serde", "derive", "embed", "write", "zeroize"]
 
 [dependencies]
 aquifer-macros = { workspace = true, optional = true }
