@@ -11,7 +11,7 @@ use crate::managed::{ConfigError, ConfigErrorKind};
 use crate::sources::engine::{Run, run};
 use crate::sources::tests::{Lines, table, write};
 use crate::sources::{FilePattern, Phase};
-use crate::{ConfigValue, ResolverChain, TemplateError};
+use crate::{ConfigValue, ParseError, ResolverChain};
 
 /// A second format with the `Lines` syntax, so a search has two extensions.
 struct Other;
@@ -20,7 +20,7 @@ impl Format for Other {
     const ID: FormatId = FormatId::new("other");
     const EXTENSIONS: &'static [&'static str] = &["other"];
 
-    fn parse(text: &str) -> Result<ConfigValue, TemplateError> {
+    fn parse(text: &str) -> Result<ConfigValue, ParseError> {
         Lines::parse(text)
     }
 }

@@ -1,0 +1,41 @@
+[package]
+name = "aquifer-value"
+description = "The config value tree, `${…}` templates and format parsers behind aquifer; use them through `aquifer`."
+version.workspace = true
+rust-version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# `format::Toml` (`.toml`), via `toml`.
+toml = ["dep:toml"]
+# `format::Yaml` (`.yaml`, `.yml`), via `serde_yaml_ng`.
+yaml = ["dep:serde_yaml_ng"]
+# `format::Json` (`.json`), via `serde_json`.
+json = ["dep:serde_json"]
+# `format::Json5` (`.json5`), via `json5`.
+json5 = ["dep:json5"]
+# `format::Ron` (`.ron`), via `ron`.
+ron = ["dep:ron"]
+# `format::SonicJson` (`.json`), via `sonic-rs`.
+sonic-rs = ["dep:sonic-rs"]
+
+[package.metadata.docs.rs]
+features = ["toml", "yaml", "json", "json5", "ron", "sonic-rs"]
+
+[dependencies]
+serde = { workspace = true }
+thiserror = { workspace = true }
+toml = { workspace = true, optional = true }
+serde_yaml_ng = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+json5 = { workspace = true, optional = true }
+ron = { workspace = true, optional = true }
+sonic-rs = { workspace = true, optional = true }

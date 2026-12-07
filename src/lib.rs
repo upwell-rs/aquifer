@@ -36,9 +36,10 @@
 //!
 //! The `serde-blanket` feature, off by default, makes every `Deserialize` type a `Codec`,
 //! read through serde, and compiles out the built-in impls of the types serde reads, which
-//! then read through their `Deserialize` impls with the same results. It is the one feature
-//! that changes existing API rather than adding to it, for every crate in the build: a type
-//! that derives `Deserialize` cannot have a `Codec` of its own, and a type with a hand-written
+//! then read through their `Deserialize` impls with the same results. [`ConfigValue`], which
+//! serde cannot read, is then no `Codec` at all. It is the one feature that changes existing
+//! API rather than adding to it, for every crate in the build: a type that derives
+//! `Deserialize` cannot have a `Codec` of its own, and a type with a hand-written
 //! `Codec` reads at the top level but not inside `Option`, `Box`, `Vec`, a map, a tuple or
 //! `Secret`. `#[derive(Config)]` then implements no `Codec`, `codec_via_serde!` implements
 //! nothing, and `#[config(codec = manual)]` is an error.
@@ -226,7 +227,6 @@ pub mod dirs;
 mod error;
 pub mod format;
 mod managed;
-mod parse;
 mod provider;
 pub mod reload;
 mod resolve;
@@ -236,7 +236,6 @@ pub mod sources;
 #[cfg(feature = "tokio")]
 pub mod tokio;
 mod trigger;
-mod value;
 #[cfg(feature = "watch")]
 pub mod watch;
 #[cfg(feature = "write")]
@@ -256,6 +255,7 @@ pub mod __private {
     pub use crate::defaults::{Direct, NestedDefaults, Optional, Pointer};
 }
 
+pub use aquifer_value::{ConfigStr, ConfigValue, ParseError, ParseErrorKind, Placeholder, Segment};
 #[cfg(feature = "serde")]
 pub use codec::Serde;
 pub use codec::{Codec, ConfigReader, MapReader, NodeKind, SeqReader, decode, decode_in};
@@ -269,7 +269,6 @@ pub use provider::ProviderError;
 pub use reload::{Changed, Live, ReloadError, Reloader, StagedReload};
 pub use resolve::{EnvResolver, MapResolver, Resolve, ResolveCtx, Resolver, ResolverChain};
 pub use secret::Secret;
-pub use value::{ConfigStr, ConfigValue, Placeholder, Segment};
 
 #[cfg(feature = "json")]
 pub use format::Json;

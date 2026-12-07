@@ -9,14 +9,14 @@ use super::{ConfigStr, ConfigValue};
 /// Serializes `value` into a tree. Every string becomes a [`ConfigStr::literal`], so a `$` in
 /// it is written escaped and never becomes a placeholder. An enum is written as serde's
 /// default, externally tagged representation, and `None` and `()` as null.
-pub(crate) fn to_value<T: Serialize + ?Sized>(value: &T) -> Result<ConfigValue, ToValueError> {
+pub fn to_value<T: Serialize + ?Sized>(value: &T) -> Result<ConfigValue, ToValueError> {
     value.serialize(ValueSerializer)
 }
 
 /// A value that cannot be serialized into a tree. It keeps no message, since a serializer's
 /// message may quote the value.
 #[derive(Debug)]
-pub(crate) struct ToValueError;
+pub struct ToValueError;
 
 impl fmt::Display for ToValueError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

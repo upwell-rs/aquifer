@@ -145,7 +145,8 @@ reading it through serde, so no type needs `Serde<T>`, `codec_via_serde!` or the
 read. The built-in impls of the types serde reads (the std scalars, `String`, `PathBuf`,
 collections, tuples, `Option`, `Box`, `Secret<T>`, `Zeroizing<T>`, `Duration` and the
 `std::net` addresses) are compiled out in its favour; they read the same through serde, which
-a table test holds them to. `ConfigValue`, which serde cannot read, keeps its own impl.
+a table test holds them to. `ConfigValue`, which serde cannot read, has no `Codec` under the
+blanket, so a raw subtree cannot be read as one.
 
 It is the one feature that changes existing API instead of adding to it, the documented
 exception to aquifer's rule that features only add API. Cargo turns a feature on for the whole

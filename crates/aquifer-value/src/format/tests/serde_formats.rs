@@ -32,7 +32,7 @@ const JSON: &str = r#"{"app": {"port": 8080, "ratio": 0.5, "on": true, "none": n
 #[cfg(feature = "json")]
 mod json {
     use super::*;
-    use crate::Json;
+    use crate::format::Json;
 
     #[test]
     fn a_json_document_reads_into_the_tree() {
@@ -58,7 +58,7 @@ mod json {
 #[cfg(feature = "json5")]
 mod json5 {
     use super::*;
-    use crate::Json5;
+    use crate::format::Json5;
 
     #[test]
     fn a_json5_document_reads_into_the_tree() {
@@ -87,7 +87,7 @@ mod json5 {
 #[cfg(feature = "ron")]
 mod ron {
     use super::*;
-    use crate::Ron;
+    use crate::format::Ron;
 
     #[test]
     fn a_ron_document_reads_into_the_tree() {
@@ -128,7 +128,7 @@ mod ron {
 #[cfg(feature = "sonic-rs")]
 mod sonic {
     use super::*;
-    use crate::SonicJson;
+    use crate::format::SonicJson;
 
     #[test]
     fn a_json_document_reads_into_the_tree_with_sonic() {
@@ -157,10 +157,10 @@ mod sonic {
 #[test]
 fn enabled_parses_json_with_sonic_when_both_are_on() {
     let parsed =
-        crate::Enabled::parse_by_extension("json", "{\"a\": ").expect("`.json` is claimed");
+        crate::format::Enabled::parse_by_extension("json", "{\"a\": ").expect("`.json` is claimed");
 
     assert_syntax_error_of(
-        crate::SonicJson::ID,
+        crate::format::SonicJson::ID,
         &parsed.expect_err("the document does not parse"),
     );
 }

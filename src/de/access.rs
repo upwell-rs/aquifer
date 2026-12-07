@@ -7,10 +7,10 @@ use serde::de::{
 };
 
 use super::ValueDeserializer;
+use crate::ConfigValue;
 use crate::codec::{ConfigReader, MapReader, SeqReader};
 use crate::error::{TemplateError, TemplateErrorKind};
 use crate::resolve::{Resolve, ResolveCtx};
-use crate::value::ConfigValue;
 
 /// `SeqAccess` over an array node, handing each element a child deserializer.
 pub(super) struct SeqWalk<'cfg, 'ctx, R>(pub(super) SeqReader<'cfg, 'ctx, R>);

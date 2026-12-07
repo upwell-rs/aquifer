@@ -3,10 +3,10 @@
 
 use serde::de::{self, DeserializeOwned, Visitor};
 
+use crate::ConfigValue;
 use crate::codec::ConfigReader;
 use crate::error::TemplateError;
 use crate::resolve::{Resolve, render_str};
-use crate::value::ConfigValue;
 
 #[cfg(any(test, feature = "serde-blanket"))]
 mod absent;

@@ -10,7 +10,7 @@ mod write;
 use std::path::Path;
 
 use crate::format::{Format, FormatId};
-use crate::{ConfigValue, TemplateError};
+use crate::{ConfigValue, ParseError, ParseErrorKind};
 
 /// `key=value` lines into a flat table of strings; a line without `=` fails to parse.
 pub(crate) struct Lines;
@@ -19,12 +19,12 @@ impl Format for Lines {
     const ID: FormatId = FormatId::new("lines");
     const EXTENSIONS: &'static [&'static str] = &["lines"];
 
-    fn parse(text: &str) -> Result<ConfigValue, TemplateError> {
+    fn parse(text: &str) -> Result<ConfigValue, ParseError> {
         let mut entries = Vec::new();
 
         for line in text.lines().filter(|line| !line.trim().is_empty()) {
             let Some((key, value)) = line.split_once('=') else {
-                return Err(serde::de::Error::custom("a line without '='"));
+                return Err(ParseErrorKind::Message("a line without '='".to_string()).into());
             };
 
             entries.push((
@@ -45,12 +45,12 @@ impl Format for Pairs {
     const ID: FormatId = FormatId::new("pairs");
     const EXTENSIONS: &'static [&'static str] = &["pairs", "lines"];
 
-    fn parse(text: &str) -> Result<ConfigValue, TemplateError> {
+    fn parse(text: &str) -> Result<ConfigValue, ParseError> {
         let mut entries = Vec::new();
 
         for line in text.lines().filter(|line| !line.trim().is_empty()) {
             let Some((key, value)) = line.split_once(':') else {
-                return Err(serde::de::Error::custom("a line without ':'"));
+                return Err(ParseErrorKind::Message("a line without ':'".to_string()).into());
             };
 
             entries.push((

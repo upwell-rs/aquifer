@@ -8,8 +8,9 @@
 
 use std::ops::Range;
 
+use aquifer_value::format::Raw;
+
 use super::lex::{Kind, Token};
-use crate::format::tree::Raw;
 
 /// A value: the tokens from `first` up to, not including, `end`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

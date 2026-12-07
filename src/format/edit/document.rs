@@ -15,7 +15,7 @@ use crate::{ConfigValue, TemplateError};
 ///
 /// ```
 /// use aquifer::format::{Edit, Format, FormatId, Render, RenderError, Rewrite};
-/// use aquifer::{ConfigValue, TemplateError};
+/// use aquifer::{ConfigValue, ParseError, TemplateError};
 ///
 /// struct Lines;
 ///
@@ -23,7 +23,7 @@ use crate::{ConfigValue, TemplateError};
 ///     const ID: FormatId = FormatId::new("lines");
 ///     const EXTENSIONS: &'static [&'static str] = &["lines"];
 ///
-///     fn parse(_text: &str) -> Result<ConfigValue, TemplateError> {
+///     fn parse(_text: &str) -> Result<ConfigValue, ParseError> {
 ///         Ok(ConfigValue::Table(Vec::new()))
 ///     }
 /// }

@@ -13,7 +13,7 @@
 //! as an associated const, with no runtime allocation.
 
 use crate::error::TemplateError;
-use crate::value::{ConfigStr, ConfigValue};
+use crate::{ConfigStr, ConfigValue};
 
 mod nested;
 mod variants;

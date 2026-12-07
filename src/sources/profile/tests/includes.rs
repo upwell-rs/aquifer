@@ -14,7 +14,7 @@ use crate::managed::{ConfigError, ConfigErrorKind};
 use crate::sources::engine::{Run, run};
 use crate::sources::tests::write;
 use crate::sources::{FilePattern, Files, Origin, Phase, ProfilePlan, Select};
-use crate::{ConfigValue, ResolverChain, TemplateError, WatchHint};
+use crate::{ConfigValue, ParseError, ResolverChain, WatchHint};
 
 thread_local! {
     /// How many documents `Lists` parsed on this thread.
@@ -29,7 +29,7 @@ impl Format for Lists {
     const ID: FormatId = FormatId::new("lists");
     const EXTENSIONS: &'static [&'static str] = &["lists", "more"];
 
-    fn parse(text: &str) -> Result<ConfigValue, TemplateError> {
+    fn parse(text: &str) -> Result<ConfigValue, ParseError> {
         PARSED.set(PARSED.get() + 1);
 
         let mut entries = Vec::new();
@@ -44,7 +44,7 @@ impl Format for Lists {
     }
 }
 
-fn value_of(text: &str) -> Result<ConfigValue, TemplateError> {
+fn value_of(text: &str) -> Result<ConfigValue, ParseError> {
     if text == "true" {
         return Ok(ConfigValue::Bool(true));
     }

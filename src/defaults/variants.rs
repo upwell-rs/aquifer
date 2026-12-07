@@ -2,8 +2,8 @@
 //! enum's tagged shape.
 
 use super::{EnumTag, FieldDefault, VariantDefault, fill_entries, fill_fields};
+use crate::ConfigValue;
 use crate::error::TemplateError;
-use crate::value::ConfigValue;
 
 /// Applies enum defaults in the enum's tagged shape.
 ///

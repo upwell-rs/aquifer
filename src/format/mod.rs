@@ -24,7 +24,6 @@
 
 #[cfg(feature = "write")]
 mod edit;
-mod id;
 #[cfg(feature = "json")]
 pub mod json;
 #[cfg(feature = "json5")]
@@ -32,19 +31,10 @@ pub mod json5;
 mod render;
 #[cfg(feature = "ron")]
 pub mod ron;
-mod set;
 #[cfg(feature = "sonic-rs")]
 pub mod sonic;
-mod syntax;
 #[cfg(feature = "toml")]
 pub mod toml;
-#[cfg(any(
-    feature = "json",
-    feature = "json5",
-    feature = "ron",
-    feature = "sonic-rs"
-))]
-mod tree;
 #[cfg(feature = "yaml")]
 pub mod yaml;
 
@@ -60,6 +50,10 @@ pub use self::sonic::SonicJson;
 pub use self::toml::Toml;
 #[cfg(feature = "yaml")]
 pub use self::yaml::Yaml;
+pub use aquifer_value::format::{
+    Cons, Enabled, Format, FormatId, FormatSet, Location, Nil, SyntaxError,
+};
+pub use aquifer_value::{ParseError, ParseErrorKind};
 #[cfg(all(
     feature = "write",
     any(feature = "json", feature = "json5", feature = "sonic-rs")
@@ -69,30 +63,9 @@ pub use edit::JsonDocument;
 pub use edit::{Document, Edit, EditSet, Edits, Rewrite};
 #[cfg(feature = "write")]
 pub(crate) use edit::{EditFn, surgery};
-pub use id::FormatId;
 pub use render::{RenderError, RenderErrorKind, RenderSet};
-pub use set::{Cons, Enabled, FormatSet, Nil};
-pub use syntax::{Location, SyntaxError};
 
-use crate::{ConfigValue, TemplateError};
-
-/// A config text format, implemented by a stateless type (usually a unit struct). Every format
-/// is also a [`FormatSet`] of one.
-pub trait Format: 'static {
-    /// The format's identifier.
-    const ID: FormatId;
-
-    /// The file extensions this format claims by default, without the dot.
-    const EXTENSIONS: &'static [&'static str];
-
-    /// Parses source text into the normalized tree, parsing `${…}` in every string leaf.
-    ///
-    /// Text the format cannot read is a [`TemplateErrorKind::Syntax`] holding a
-    /// [`SyntaxError`]: where the parser stopped, never the text, which may hold credentials.
-    ///
-    /// [`TemplateErrorKind::Syntax`]: crate::TemplateErrorKind::Syntax
-    fn parse(text: &str) -> Result<ConfigValue, TemplateError>;
-}
+use crate::ConfigValue;
 
 /// A [`Format`] that also writes a tree back to text. Every rendering format is also a
 /// [`RenderSet`] of one.

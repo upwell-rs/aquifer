@@ -5,7 +5,7 @@ use serde::de::IntoDeserializer;
 use serde::de::value::{Error as ValueError, MapDeserializer, U128Deserializer};
 
 use crate::format::tree::Raw;
-use crate::{ConfigValue, TemplateError, TemplateErrorKind};
+use crate::{ConfigValue, ParseErrorKind};
 
 #[test]
 fn a_repeated_key_keeps_its_first_position_and_last_value() {
@@ -62,8 +62,8 @@ fn an_invalid_template_is_a_template_error_not_a_syntax_error() {
 
     let error = raw.into_value().expect_err("the template is invalid");
 
-    let kind = match &error {
-        TemplateError::Bare(kind) | TemplateError::At { kind, .. } => kind,
-    };
-    assert!(!matches!(kind, TemplateErrorKind::Syntax(_)), "{error:?}");
+    assert!(
+        !matches!(error.kind(), ParseErrorKind::Syntax(_)),
+        "{error:?}"
+    );
 }

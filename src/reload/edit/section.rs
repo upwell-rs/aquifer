@@ -1,10 +1,10 @@
 //! Writing a typed section back: only the leaves that differ from the committed value.
 
+use aquifer_value::to_value;
 use serde::Serialize;
 
 use crate::format::EditSet;
 use crate::reload::Reloader;
-use crate::value::to_value;
 use crate::write::{FileEdit, WriteError, WriteErrorKind, same_tree};
 use crate::{ConfigPath, ConfigValue};
 

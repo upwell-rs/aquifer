@@ -139,7 +139,7 @@ fn parse<S: EditSet>(target: &WriteTarget, text: Option<&str>) -> Result<ConfigV
         Some(Ok(tree)) => Ok(tree),
         Some(Err(source)) => Err(WriteErrorKind::Parse {
             path: target.path.clone(),
-            source,
+            source: source.into(),
         }
         .into()),
         None => Err(not_in_set(target)),

@@ -5,19 +5,15 @@
 use std::error::Error;
 
 use crate::format::{Format, FormatId, Location, SyntaxError};
-use crate::{ConfigValue, TemplateError, TemplateErrorKind};
+use crate::{ConfigValue, ParseError, ParseErrorKind};
 
 /// A secret-looking value planted on or beside each broken line.
 const PLANTED: &str = "hunter2-planted";
 
 /// The syntax error `error` holds; fails when it is any other error.
-pub(super) fn syntax_error(error: &TemplateError) -> &SyntaxError {
-    let kind = match error {
-        TemplateError::Bare(kind) | TemplateError::At { kind, .. } => kind,
-    };
-
-    match kind {
-        TemplateErrorKind::Syntax(syntax) => syntax,
+pub(super) fn syntax_error(error: &ParseError) -> &SyntaxError {
+    match error.kind() {
+        ParseErrorKind::Syntax(syntax) => syntax,
         other => panic!("expected a syntax error, got {other:?}"),
     }
 }
@@ -105,7 +101,7 @@ fn a_zero_line_or_column_is_no_location() {
 #[cfg(feature = "toml")]
 mod toml {
     use super::*;
-    use crate::Toml;
+    use crate::format::Toml;
 
     #[test]
     fn a_toml_syntax_error_quotes_nothing() {
@@ -190,7 +186,7 @@ mod toml {
 #[cfg(feature = "yaml")]
 mod yaml {
     use super::*;
-    use crate::Yaml;
+    use crate::format::Yaml;
 
     #[test]
     fn a_yaml_syntax_error_quotes_nothing() {
@@ -221,7 +217,7 @@ mod yaml {
 #[cfg(feature = "json")]
 mod json {
     use super::*;
-    use crate::Json;
+    use crate::format::Json;
 
     #[test]
     fn a_json_syntax_error_quotes_nothing() {
@@ -244,7 +240,7 @@ mod json {
 #[cfg(feature = "sonic-rs")]
 mod sonic {
     use super::*;
-    use crate::SonicJson;
+    use crate::format::SonicJson;
 
     #[test]
     fn a_sonic_syntax_error_quotes_nothing() {
@@ -279,7 +275,7 @@ fn json_documents() -> [String; 5] {
 #[cfg(feature = "json5")]
 mod json5 {
     use super::*;
-    use crate::Json5;
+    use crate::format::Json5;
 
     #[test]
     fn a_json5_syntax_error_quotes_nothing() {
@@ -309,7 +305,7 @@ mod json5 {
 #[cfg(feature = "ron")]
 mod ron {
     use super::*;
-    use crate::Ron;
+    use crate::format::Ron;
 
     #[test]
     fn a_ron_syntax_error_quotes_nothing() {

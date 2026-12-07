@@ -4,7 +4,7 @@
 use std::hash::{BuildHasher, RandomState};
 use std::sync::OnceLock;
 
-use crate::value::Placeholder;
+use crate::Placeholder;
 
 /// One placeholder result observed by the exact typed deserialization pass that produced a
 /// config value.

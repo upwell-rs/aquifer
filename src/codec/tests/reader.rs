@@ -1,7 +1,9 @@
 //! `ConfigReader`'s accessors, cursors and errors, and the raw `ConfigValue` codec.
 
 use super::{arr, int, read, s, table};
-use crate::{Codec, ConfigValue, NodeKind, ResolverChain, TemplateError, TemplateErrorKind};
+#[cfg(not(feature = "serde-blanket"))]
+use crate::{Codec, ResolverChain};
+use crate::{ConfigValue, NodeKind, TemplateError, TemplateErrorKind};
 
 fn kind(error: &TemplateError) -> &TemplateErrorKind {
     match error {
@@ -190,6 +192,7 @@ fn errors_carry_the_path_except_at_the_root() {
     assert_eq!(path(&child), Some("port"));
 }
 
+#[cfg(not(feature = "serde-blanket"))]
 #[test]
 fn config_value_decodes_the_raw_unresolved_subtree() {
     let tree = table([("secret", s("${MISSING}"))]);

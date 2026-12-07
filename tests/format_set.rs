@@ -8,7 +8,7 @@ use std::path::Path;
 
 use aquifer::sources::Origin;
 use aquifer::{
-    ConfigManager, ConfigValue, Cons, Enabled, Files, Format, FormatId, Reloader, TemplateError,
+    ConfigManager, ConfigValue, Cons, Enabled, Files, Format, FormatId, ParseError, Reloader,
 };
 use tempfile::TempDir;
 
@@ -19,7 +19,7 @@ impl Format for TestFormat {
     const ID: FormatId = FormatId::new("test");
     const EXTENSIONS: &'static [&'static str] = &["test"];
 
-    fn parse(text: &str) -> Result<ConfigValue, TemplateError> {
+    fn parse(text: &str) -> Result<ConfigValue, ParseError> {
         parse_lines(text)
     }
 }
@@ -31,7 +31,7 @@ impl Format for Shadow {
     const ID: FormatId = FormatId::new("shadow");
     const EXTENSIONS: &'static [&'static str] = &["toml"];
 
-    fn parse(text: &str) -> Result<ConfigValue, TemplateError> {
+    fn parse(text: &str) -> Result<ConfigValue, ParseError> {
         parse_lines(text)
     }
 }
@@ -39,7 +39,7 @@ impl Format for Shadow {
 /// The user's set: the test format ahead of every enabled built-in format.
 type Mine = Cons<TestFormat, Enabled>;
 
-fn parse_lines(text: &str) -> Result<ConfigValue, TemplateError> {
+fn parse_lines(text: &str) -> Result<ConfigValue, ParseError> {
     let mut entries = Vec::new();
 
     for line in text.lines().filter(|line| !line.trim().is_empty()) {

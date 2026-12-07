@@ -1,10 +1,12 @@
 //! [`ConfigReader`]: a cursor over one node, with the scalar coercion rules every read shares.
 
+use aquifer_value::StrKind;
+
 use super::cursor::{MapReader, SeqReader};
 use super::{Codec, at_path};
 use crate::error::{TemplateError, TemplateErrorKind};
 use crate::resolve::{Resolve, ResolveCtx, render_str};
-use crate::value::{ConfigStr, ConfigValue, StrKind};
+use crate::{ConfigStr, ConfigValue};
 
 /// The shape of a node as it stands in the tree, before anything is resolved: a `${…}`
 /// placeholder is a `Str` whatever it resolves to.
@@ -270,7 +272,7 @@ impl<'cfg, 'ctx, R: Resolve> ConfigReader<'cfg, 'ctx, R> {
 
         let rendered = render_str(s, self.ctx)?;
 
-        if s.kind == StrKind::Templated {
+        if s.kind() == StrKind::Templated {
             return Err(self.error(TemplateErrorKind::PartialInNonString { target }));
         }
 

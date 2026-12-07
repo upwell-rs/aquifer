@@ -6,12 +6,11 @@ use std::fmt;
 
 use serde::de::{self, Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 
-use crate::error::TemplateError;
-use crate::value::{ConfigStr, ConfigValue};
+use crate::{ConfigStr, ConfigValue, ParseError};
 
 /// A parsed document before its string leaves are parsed for placeholders.
 #[derive(Debug, PartialEq)]
-pub(super) enum Raw {
+pub enum Raw {
     Null,
     Bool(bool),
     Int(i128),
@@ -24,7 +23,7 @@ pub(super) enum Raw {
 
 impl Raw {
     /// The shared tree, parsing `${…}` in every string leaf.
-    pub(super) fn into_value(self) -> Result<ConfigValue, TemplateError> {
+    pub fn into_value(self) -> Result<ConfigValue, ParseError> {
         let value = match self {
             Self::Null => ConfigValue::Null,
             Self::Bool(b) => ConfigValue::Bool(b),
@@ -41,7 +40,7 @@ impl Raw {
                 entries
                     .into_iter()
                     .map(|(key, item)| Ok((key, item.into_value()?)))
-                    .collect::<Result<_, TemplateError>>()?,
+                    .collect::<Result<_, ParseError>>()?,
             ),
         };
 
@@ -55,6 +54,7 @@ impl<'de> Deserialize<'de> for Raw {
     }
 }
 
+/// The visitor that reads any self-describing value into a [`Raw`].
 struct RawVisitor;
 
 impl<'de> Visitor<'de> for RawVisitor {
@@ -147,6 +147,7 @@ impl<'de> Deserialize<'de> for Key {
     }
 }
 
+/// The visitor that reads a table key into a [`Key`].
 struct KeyVisitor;
 
 impl Visitor<'_> for KeyVisitor {
