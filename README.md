@@ -156,6 +156,7 @@ leaking a secret through output, not against reading process memory.
 | `dirs` | yes | Application directories with native or XDG layouts (`etcetera`). |
 | `derive` | yes | `#[derive(Config)]` with static schema and defaults (`aquifer-macros`). |
 | `zeroize` | no | `Zeroize` for `Secret<T>`, and `Secret<Zeroizing<T>>` that wipes its value on drop (`zeroize`). |
+| `write` | no | Writing settings back to a config file (aquifer#65), in progress: so far `File::writable` and `Files::writable` mark the files an application may write, and `Reloader::write_target` and `Reloader::write_targets` list them as `WriteTarget`s. |
 
 By default, `ConfigManager` and `Reloader` read with `Enabled`, the format set built from every
 active format feature, in the order of the table above. To read one specific format, name it:

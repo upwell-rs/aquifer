@@ -81,6 +81,11 @@ pub(crate) enum Pick {
     First,
 }
 
+/// Whether a file may be written back. Without the `write` feature it holds nothing, so the
+/// sources that carry it need no feature gate of their own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Writable(#[cfg(feature = "write")] pub(crate) bool);
+
 /// A file parsed by a format of the set `S`, picked statically.
 ///
 /// [`File::new(path, Toml)`](File::new) parses with one named format whatever the extension.
@@ -90,6 +95,7 @@ pub struct File<S = Enabled> {
     origin: Origin,
     presence: Presence,
     pick: Pick,
+    writable: Writable,
     formats: PhantomData<fn() -> S>,
 }
 
@@ -128,11 +134,26 @@ impl<S: FormatSet> File<S> {
         }
     }
 
+    /// This file, as one the application may write settings back to. A run that layers it,
+    /// present or absent, records it as a write target, which
+    /// [`Reloader::write_targets`](crate::Reloader::write_targets) lists.
+    #[cfg(feature = "write")]
+    #[must_use]
+    pub fn writable(self) -> Self {
+        self.marked(Writable(true))
+    }
+
+    /// This file with the write mark `writable`.
+    pub(crate) fn marked(self, writable: Writable) -> Self {
+        Self { writable, ..self }
+    }
+
     fn picked(path: PathBuf, pick: Pick) -> Self {
         Self {
             origin: Origin::File(path),
             presence: Presence::Required,
             pick,
+            writable: Writable::default(),
             formats: PhantomData,
         }
     }
@@ -148,6 +169,7 @@ impl<S> Clone for File<S> {
             origin: self.origin.clone(),
             presence: self.presence,
             pick: self.pick,
+            writable: self.writable,
             formats: PhantomData,
         }
     }
@@ -155,11 +177,16 @@ impl<S> Clone for File<S> {
 
 impl<S> fmt::Debug for File<S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("File")
+        let mut debug = f.debug_struct("File");
+
+        debug
             .field("origin", &self.origin)
             .field("presence", &self.presence)
-            .field("pick", &self.pick)
-            .finish()
+            .field("pick", &self.pick);
+        #[cfg(feature = "write")]
+        debug.field("writable", &self.writable.0);
+
+        debug.finish()
     }
 }
 
@@ -200,6 +227,24 @@ impl<S: FormatSet> Source for File<S> {
     /// The file, even while it is absent, so a watcher sees it created.
     fn watch(&self) -> Option<WatchHint> {
         Some(WatchHint::File(self.path().to_path_buf()))
+    }
+
+    /// The file when it is [`writable`](File::writable), read with the format of `S` that
+    /// claims its extension, or with the set's first format when it names one. `None` when it
+    /// is not writable or no format of `S` reads it.
+    #[cfg(feature = "write")]
+    fn write_target(&self) -> Option<WriteTarget> {
+        if !self.writable.0 {
+            return None;
+        }
+
+        let path = self.path();
+        let format = match self.pick {
+            Pick::Extension => extension(path).and_then(S::id_by_extension),
+            Pick::First => S::first_id(),
+        }?;
+
+        Some(WriteTarget::new(path, format))
     }
 }
 

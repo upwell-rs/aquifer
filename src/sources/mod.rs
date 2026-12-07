@@ -23,7 +23,7 @@ mod plan;
 mod profile;
 mod source;
 #[cfg(feature = "write")]
-mod write;
+pub(crate) mod write;
 
 pub use compose::{BoxedPlan, Chain, Plans, Sources};
 pub use env::{Env, EnvError};

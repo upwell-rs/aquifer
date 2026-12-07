@@ -4,7 +4,7 @@
 
 use std::marker::PhantomData;
 
-use super::Format;
+use super::{Format, FormatId};
 use crate::{ConfigValue, TemplateError};
 
 /// An ordered, statically known list of formats. An earlier format wins an extension that a
@@ -29,6 +29,14 @@ pub trait FormatSet: 'static {
 
     /// Parses `text` with the set's first format, or `None` when the set is empty.
     fn parse_first(text: &str) -> Option<Result<ConfigValue, TemplateError>>;
+
+    /// The id of the first format that claims `extension`, the one
+    /// [`parse_by_extension`](Self::parse_by_extension) parses with, or `None` when none does.
+    fn id_by_extension(extension: &str) -> Option<FormatId>;
+
+    /// The id of the set's first format, the one [`parse_first`](Self::parse_first) parses
+    /// with, or `None` when the set is empty.
+    fn first_id() -> Option<FormatId>;
 
     /// Appends each extension the set claims to `claimed`, in search order: the set's order,
     /// then each format's [`EXTENSIONS`](Format::EXTENSIONS) order, skipping an extension
@@ -70,6 +78,14 @@ impl FormatSet for Nil {
         None
     }
 
+    fn id_by_extension(_extension: &str) -> Option<FormatId> {
+        None
+    }
+
+    fn first_id() -> Option<FormatId> {
+        None
+    }
+
     fn claim(_claimed: &mut Vec<&'static str>) {}
 }
 
@@ -93,6 +109,18 @@ impl<H: Format, Tl: FormatSet> FormatSet for Cons<H, Tl> {
 
     fn parse_first(text: &str) -> Option<Result<ConfigValue, TemplateError>> {
         Some(H::parse(text))
+    }
+
+    fn id_by_extension(extension: &str) -> Option<FormatId> {
+        if H::EXTENSIONS.contains(&extension) {
+            return Some(H::ID);
+        }
+
+        Tl::id_by_extension(extension)
+    }
+
+    fn first_id() -> Option<FormatId> {
+        Some(H::ID)
     }
 
     fn claim(claimed: &mut Vec<&'static str>) {
@@ -125,6 +153,14 @@ impl<F: Format> FormatSet for F {
         <Cons<F, Nil>>::parse_first(text)
     }
 
+    fn id_by_extension(extension: &str) -> Option<FormatId> {
+        <Cons<F, Nil>>::id_by_extension(extension)
+    }
+
+    fn first_id() -> Option<FormatId> {
+        <Cons<F, Nil>>::first_id()
+    }
+
     fn claim(claimed: &mut Vec<&'static str>) {
         <Cons<F, Nil>>::claim(claimed);
     }
@@ -147,6 +183,14 @@ macro_rules! tuple_set {
 
             fn parse_first(text: &str) -> Option<Result<ConfigValue, TemplateError>> {
                 <$list>::parse_first(text)
+            }
+
+            fn id_by_extension(extension: &str) -> Option<FormatId> {
+                <$list>::id_by_extension(extension)
+            }
+
+            fn first_id() -> Option<FormatId> {
+                <$list>::first_id()
             }
 
             fn claim(claimed: &mut Vec<&'static str>) {

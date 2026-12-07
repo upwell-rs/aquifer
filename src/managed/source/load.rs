@@ -2,25 +2,21 @@
 
 use super::ConfigManager;
 use super::tree::seed_defaults_into;
+use crate::ResolverChain;
 use crate::format::FormatSet;
 use crate::managed::discovery::{self, Discovered};
 use crate::managed::{ConfigError, ConfigOverlay};
 use crate::sources::engine::Failed;
+#[cfg(feature = "write")]
+use crate::sources::write::ReadOverride;
 use crate::sources::{BoxedPlan, Memory, Nothing, Phase};
-use crate::{ConfigValue, ResolverChain};
 
 impl<S: FormatSet> ConfigManager<S> {
     /// An empty configuration, for applications that bind no config. Reads no files but retains
     /// environment placeholder resolution; replace the resolver chain for deterministic tests.
     pub fn empty() -> Self {
-        let discovered = Discovered {
-            root: ConfigValue::Table(Vec::new()),
-            sources: Vec::new(),
-            watch: Vec::new(),
-        };
-
         Self::loaded(
-            discovered,
+            Discovered::empty(),
             BoxedPlan::new(Nothing),
             ResolverChain::env_default(),
         )
@@ -53,6 +49,8 @@ impl<S: FormatSet> ConfigManager<S> {
             plan,
             sources: discovered.sources,
             watch: discovered.watch,
+            #[cfg(feature = "write")]
+            writable: discovered.writable,
             bindings: Vec::new(),
         }
     }
@@ -65,12 +63,35 @@ impl<S: FormatSet> ConfigManager<S> {
     /// the remaining gaps. Returns the new tree, for diffing, its origins and its hints; a
     /// failed run keeps the hints it reached, which a reloader watches.
     pub(crate) fn reread(&self, overlay: &ConfigOverlay) -> Result<Discovered, Failed> {
-        let (mut discovered, _) =
+        let (discovered, _) =
             discovery::read::<S, _>(self.plan.clone(), Phase::Reload, &self.resolvers)?;
 
+        Ok(self.completed(discovered, overlay))
+    }
+
+    /// Like [`reread`](Self::reread), with `staged` in place of the disk for the source whose
+    /// write target is its file: how an edit is validated before it is written.
+    #[cfg(feature = "write")]
+    pub(crate) fn reread_overriding(
+        &self,
+        overlay: &ConfigOverlay,
+        staged: ReadOverride,
+    ) -> Result<Discovered, Failed> {
+        let (discovered, _) = discovery::read_overriding::<S, _>(
+            self.plan.clone(),
+            Phase::Reload,
+            &self.resolvers,
+            staged,
+        )?;
+
+        Ok(self.completed(discovered, overlay))
+    }
+
+    /// `discovered` with `overlay` merged above every source and the bound defaults seeded.
+    fn completed(&self, mut discovered: Discovered, overlay: &ConfigOverlay) -> Discovered {
         overlay.apply(&mut discovered.root);
         seed_defaults_into(&mut discovered.root, &self.bindings);
 
-        Ok(discovered)
+        discovered
     }
 }

@@ -6,6 +6,8 @@ mod read;
 mod tree;
 
 use crate::format::Enabled;
+#[cfg(feature = "write")]
+use crate::sources::write::Candidate;
 use crate::sources::{BoxedPlan, Origin};
 use crate::{ConfigValue, Resolver, ResolverChain, WatchHint};
 
@@ -61,6 +63,9 @@ pub struct ConfigManager<S = Enabled> {
     sources: Vec<Origin>,
     /// What the load looked at: every requested source's hint, present or not, and the plan's.
     watch: Vec<WatchHint>,
+    /// Every write target the load layered, present or not, in merge order.
+    #[cfg(feature = "write")]
+    writable: Vec<Candidate>,
     /// The config types registered at property paths, whose defaults are seeded into the
     /// tree so one path's default may reference another.
     bindings: Vec<ConfigBinding>,
@@ -98,6 +103,12 @@ impl<S> ConfigManager<S> {
     /// requested, present or not, and what its plan watched, deduplicated.
     pub fn watch_hints(&self) -> &[WatchHint] {
         &self.watch
+    }
+
+    /// Every write target the load layered, present or not, in merge order.
+    #[cfg(feature = "write")]
+    pub(crate) fn write_candidates(&self) -> &[Candidate] {
+        &self.writable
     }
 
     /// The merged tree as loaded.

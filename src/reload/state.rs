@@ -5,6 +5,8 @@ use std::sync::Arc;
 
 use super::binding::Binding;
 use crate::sources::Origin;
+#[cfg(feature = "write")]
+use crate::sources::write::Candidate;
 use crate::{ConfigValue, WatchHint};
 
 /// One committed generation: the merged tree, its layers' origins, what its run looked at and,
@@ -14,6 +16,9 @@ pub(crate) struct State {
     pub(crate) sources: Arc<[Origin]>,
     /// Every hint of the committed run, deduplicated.
     pub(crate) watch: Arc<[WatchHint]>,
+    /// Every write target the committed run layered, present or not, in merge order.
+    #[cfg(feature = "write")]
+    pub(crate) writable: Arc<[Candidate]>,
     pub(crate) generation: u64,
     pub(crate) bindings: Vec<Bound>,
 }
@@ -36,9 +41,17 @@ impl State {
             root: Arc::clone(&self.root),
             sources: Arc::clone(&self.sources),
             watch,
+            #[cfg(feature = "write")]
+            writable: Arc::clone(&self.writable),
             generation: self.generation,
             bindings: self.bindings.clone(),
         }
+    }
+
+    /// This state with the write targets of a reload that changed nothing else.
+    #[cfg(feature = "write")]
+    pub(crate) fn with_writable(self, writable: Arc<[Candidate]>) -> Self {
+        Self { writable, ..self }
     }
 
     /// This state with one more binding, dropping bindings whose every handle is gone.
@@ -56,6 +69,8 @@ impl State {
             root: Arc::clone(&self.root),
             sources: Arc::clone(&self.sources),
             watch: Arc::clone(&self.watch),
+            #[cfg(feature = "write")]
+            writable: Arc::clone(&self.writable),
             generation: self.generation,
             bindings,
         }

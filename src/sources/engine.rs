@@ -7,6 +7,9 @@ use tracing::{debug, trace};
 
 use super::origin::{Origin, Presence};
 use super::plan::{Context, Flow, Phase, Plan, Probe, Read, Request, Requests, Round};
+use super::source::Source;
+#[cfg(feature = "write")]
+use super::write::{Candidate, ReadOverride};
 use crate::format::FormatSet;
 use crate::managed::{ConfigError, ConfigErrorKind, merge_into};
 use crate::{ConfigValue, ResolverChain, WatchHint};
@@ -26,6 +29,10 @@ pub(crate) struct Run<P> {
     /// What to watch: the plan's own hints and every requested source's, present or not,
     /// deduplicated in first-seen order.
     pub(crate) watch: Vec<WatchHint>,
+    /// The write target of every layered source that has one, present or absent, in merge
+    /// order.
+    #[cfg(feature = "write")]
+    pub(crate) writable: Vec<Candidate>,
     /// The plan's state after its last round.
     pub(crate) plan: P,
 }
@@ -52,17 +59,43 @@ impl From<Failed> for ConfigError {
 /// [`ConfigErrorKind::UnknownProbe`]. Every error comes as a [`Failed`] with the hints recorded
 /// before it.
 pub(crate) fn run<S: FormatSet, P: Plan<S>>(
-    mut plan: P,
+    plan: P,
     phase: Phase,
     resolvers: &ResolverChain,
 ) -> Result<Run<P>, Failed> {
-    let mut layers = Layers::new(NEXT_RUN.fetch_add(1, Ordering::Relaxed));
+    run_in::<S, P>(plan, phase, resolvers, Layers::new())
+}
 
+/// Like [`run`], with `staged` in place of the disk for the source whose write target is its
+/// file.
+#[cfg(feature = "write")]
+pub(crate) fn run_overriding<S: FormatSet, P: Plan<S>>(
+    plan: P,
+    phase: Phase,
+    resolvers: &ResolverChain,
+    staged: ReadOverride,
+) -> Result<Run<P>, Failed> {
+    let mut layers = Layers::new();
+
+    layers.staged = Some(staged);
+
+    run_in::<S, P>(plan, phase, resolvers, layers)
+}
+
+/// Runs `plan` into `layers`.
+fn run_in<S: FormatSet, P: Plan<S>>(
+    mut plan: P,
+    phase: Phase,
+    resolvers: &ResolverChain,
+    mut layers: Layers,
+) -> Result<Run<P>, Failed> {
     match rounds::<S, P>(&mut plan, &mut layers, phase, resolvers) {
         Ok(()) => Ok(Run {
             root: layers.root,
             origins: layers.origins,
             watch: layers.watch,
+            #[cfg(feature = "write")]
+            writable: layers.writable,
             plan,
         }),
 
@@ -118,16 +151,27 @@ struct Layers {
     origins: Vec<Origin>,
     watch: Vec<WatchHint>,
     reads: Vec<Read>,
+    /// The write-target candidates recorded so far, in merge order.
+    #[cfg(feature = "write")]
+    writable: Vec<Candidate>,
+    /// What one source reads instead of the disk.
+    #[cfg(feature = "write")]
+    staged: Option<ReadOverride>,
 }
 
 impl Layers {
-    fn new(run: u64) -> Self {
+    /// The progress of a new run, with an id no other run has.
+    fn new() -> Self {
         Self {
-            run,
+            run: NEXT_RUN.fetch_add(1, Ordering::Relaxed),
             root: ConfigValue::Table(Vec::new()),
             origins: Vec::new(),
             watch: Vec::new(),
             reads: Vec::new(),
+            #[cfg(feature = "write")]
+            writable: Vec::new(),
+            #[cfg(feature = "write")]
+            staged: None,
         }
     }
 
@@ -151,7 +195,7 @@ impl Layers {
                         self.watch(hint);
                     }
 
-                    let value = source.read()?;
+                    let value = self.read(&*source)?;
 
                     if value.is_none() {
                         match source.presence() {
@@ -168,6 +212,8 @@ impl Layers {
                         origin,
                         value,
                         probe,
+                        #[cfg(feature = "write")]
+                        target: source.write_target(),
                     });
                 }
 
@@ -178,13 +224,36 @@ impl Layers {
         Ok(start..self.reads.len())
     }
 
+    /// Reads `source`, or takes the staged value when a read override names its file.
+    fn read(&self, source: &dyn Source) -> Result<Option<ConfigValue>, ConfigError> {
+        #[cfg(feature = "write")]
+        if let Some(value) = self
+            .staged
+            .as_ref()
+            .and_then(|staged| staged.value_for(source))
+        {
+            return Ok(Some(value));
+        }
+
+        source.read()
+    }
+
     /// Merges a copy of what `probe` read, since a probe may be layered again, without the
-    /// top-level key `without`.
+    /// top-level key `without`. A write target is recorded as a candidate here, present or
+    /// absent, at the position the source merges or would have merged.
     fn layer(&mut self, probe: Probe, without: Option<&str>) -> Result<(), ConfigError> {
         let read = match self.reads.get(probe.index) {
             Some(read) if probe.run == self.run => read,
             _ => return Err(ConfigErrorKind::UnknownProbe.into()),
         };
+
+        #[cfg(feature = "write")]
+        if let Some(target) = &read.target {
+            self.writable.push(Candidate {
+                target: target.clone(),
+                present: read.value.is_some(),
+            });
+        }
 
         let Some(value) = &read.value else {
             return Ok(());

@@ -4,6 +4,8 @@
 mod compose;
 mod engine;
 mod source;
+#[cfg(feature = "write")]
+mod write;
 
 use std::path::Path;
 

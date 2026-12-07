@@ -8,8 +8,11 @@ use super::binding::{Binding, Publish, StagedValue};
 use super::error::ReloadError;
 use super::reloader::Shared;
 use super::state::{Bound, State};
-use crate::managed::Discovered;
+use crate::managed::{ConfigManager, Discovered};
 use crate::sources::Origin;
+use crate::sources::engine::Failed;
+#[cfg(feature = "write")]
+use crate::sources::write::{Candidate, ReadOverride};
 use crate::{
     ConfigError, ConfigOverlay, ConfigValue, Enabled, FormatSet, ReloadSummary, WatchHint,
 };
@@ -32,6 +35,8 @@ pub struct StagedReload<S = Enabled> {
     root: Arc<ConfigValue>,
     sources: Arc<[Origin]>,
     watch: Arc<[WatchHint]>,
+    #[cfg(feature = "write")]
+    writable: Arc<[Candidate]>,
     entries: Vec<Entry>,
     changed: Vec<Changed>,
 }
@@ -49,12 +54,40 @@ impl<S: FormatSet> StagedReload<S> {
         shared: Arc<Shared<S>>,
         overlay: &ConfigOverlay,
     ) -> Result<Self, ReloadError> {
+        Self::prepare_with(shared, |manager| manager.reread(overlay))
+    }
+
+    /// Like [`prepare`](Self::prepare), with `staged` in place of the disk for the source whose
+    /// write target is its file: an edit staged before it is written.
+    #[cfg(feature = "write")]
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "the edit transaction stages through it (aquifer#65)"
+        )
+    )]
+    pub(crate) fn prepare_overriding(
+        shared: Arc<Shared<S>>,
+        overlay: &ConfigOverlay,
+        staged: ReadOverride,
+    ) -> Result<Self, ReloadError> {
+        Self::prepare_with(shared, |manager| manager.reread_overriding(overlay, staged))
+    }
+
+    /// Stages what `reread` reads from the manager, against the state committed before it.
+    fn prepare_with(
+        shared: Arc<Shared<S>>,
+        reread: impl FnOnce(&ConfigManager<S>) -> Result<Discovered, Failed>,
+    ) -> Result<Self, ReloadError> {
         let base = shared.state.load_full();
         let Discovered {
             root,
             sources,
             watch,
-        } = match shared.manager.reread(overlay) {
+            #[cfg(feature = "write")]
+            writable,
+        } = match reread(&shared.manager) {
             Ok(discovered) => discovered,
             Err(failed) => {
                 shared.record_failure(failed.watch);
@@ -77,6 +110,8 @@ impl<S: FormatSet> StagedReload<S> {
             root: Arc::new(root),
             sources: sources.into(),
             watch: watch.into(),
+            #[cfg(feature = "write")]
+            writable: writable.into(),
             entries,
             changed,
         })
@@ -163,6 +198,8 @@ impl<S: FormatSet> StagedReload<S> {
             root: Arc::clone(&self.root),
             sources: Arc::clone(&self.sources),
             watch: Arc::clone(&self.watch),
+            #[cfg(feature = "write")]
+            writable: Arc::clone(&self.writable),
             generation,
             bindings,
         });
@@ -180,6 +217,15 @@ impl<S: FormatSet> StagedReload<S> {
         Ok((summary, publishes))
     }
 
+    /// Whether the re-read hints, and write targets, are the committed ones.
+    fn hints_unchanged(&self) -> bool {
+        let unchanged = self.watch == self.base.watch;
+        #[cfg(feature = "write")]
+        let unchanged = unchanged && self.writable == self.base.writable;
+
+        unchanged
+    }
+
     fn into_publishes(self) -> Vec<Publish> {
         self.entries
             .into_iter()
@@ -188,15 +234,19 @@ impl<S: FormatSet> StagedReload<S> {
     }
 
     /// Commits a reload that changes no value: the generation stays, and the re-read hints
-    /// replace the committed ones when they differ, so a newly requested absent file is
-    /// watched.
+    /// (and write targets) replace the committed ones when they differ, so a newly requested
+    /// absent file is watched.
     fn commit_unchanged(&self) -> Result<ReloadSummary, ReloadError> {
-        let current = if self.watch == self.base.watch {
+        let current = if self.hints_unchanged() {
             self.shared.state.load()
         } else {
-            let next = Arc::new(self.base.with_watch(Arc::clone(&self.watch)));
+            let next = self.base.with_watch(Arc::clone(&self.watch));
+            #[cfg(feature = "write")]
+            let next = next.with_writable(Arc::clone(&self.writable));
 
-            self.shared.state.compare_and_swap(&self.base, next)
+            self.shared
+                .state
+                .compare_and_swap(&self.base, Arc::new(next))
         };
 
         if !Arc::ptr_eq(&current, &self.base) {
