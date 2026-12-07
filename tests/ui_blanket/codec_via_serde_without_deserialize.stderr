@@ -1,0 +1,34 @@
+error[E0277]: `Plain` cannot be read out of the config tree
+ --> tests/ui_blanket/codec_via_serde_without_deserialize.rs:5:27
+  |
+5 | aquifer::codec_via_serde!(Plain);
+  |                           ^^^^^ not a `Codec`
+  |
+help: the trait `for<'de> serde_core::de::Deserialize<'de>` is not implemented for `Plain`
+ --> tests/ui_blanket/codec_via_serde_without_deserialize.rs:1:1
+  |
+1 | struct Plain {
+  | ^^^^^^^^^^^^
+  = note: with aquifer's `serde-blanket` feature every `Deserialize` type is a `Codec`; a type with a hand-written `Codec` reads at the top level, but not inside `Option`, `Box`, `Vec`, a map, a tuple or `Secret`, whose `Codec` then comes from serde
+  = help: the following other types implement trait `serde_core::de::Deserialize<'de>`:
+            &'a Path
+            &'a [u8]
+            &'a ron::value::raw::RawValue
+            &'a str
+            ()
+            (T,)
+            (T0, T1)
+            (T0, T1, T2)
+          and $N others
+  = note: required for `Plain` to implement `serde_core::de::DeserializeOwned`
+  = note: required for `Plain` to implement `Codec`
+note: required by a bound in `assert_codec`
+ --> tests/ui_blanket/codec_via_serde_without_deserialize.rs:5:1
+  |
+5 | aquifer::codec_via_serde!(Plain);
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `assert_codec`
+  |
+ ::: src/codec/bridge.rs
+  |
+  |             const fn assert_codec<T: $crate::Codec>() {}
+  = note: this error originates in the macro `aquifer::codec_via_serde` (in Nightly builds, run with -Z macro-backtrace for more info)

@@ -5,7 +5,12 @@
 //! reader can also hand its node to serde (`ConfigReader::serde`), sharing the same
 //! [`ResolveCtx`](crate::ResolveCtx), so one read keeps one set of budgets whichever way each
 //! part of it is decoded.
+//!
+//! With the `serde-blanket` feature every `Deserialize` type is a `Codec`, read through serde,
+//! in place of the built-in impls of the types serde reads (`blanket`).
 
+#[cfg(feature = "serde-blanket")]
+mod blanket;
 #[cfg(feature = "serde")]
 mod bridge;
 mod cursor;
@@ -62,10 +67,21 @@ use crate::resolve::Resolve;
 /// assert_eq!(listener, Listener { host: "localhost".to_string(), port: 8080, backlog: None });
 /// # Ok::<(), TemplateError>(())
 /// ```
-#[diagnostic::on_unimplemented(
-    message = "`{Self}` cannot be read out of the config tree",
-    label = "not a `Codec`",
-    note = "derive `Config`, implement `Codec`, use `aquifer::codec_via_serde!` for a serde type of your own, or read a serde type from another crate as `aquifer::Serde<T>`"
+#[cfg_attr(
+    not(feature = "serde-blanket"),
+    diagnostic::on_unimplemented(
+        message = "`{Self}` cannot be read out of the config tree",
+        label = "not a `Codec`",
+        note = "derive `Config`, implement `Codec`, use `aquifer::codec_via_serde!` for a serde type of your own, or read a serde type from another crate as `aquifer::Serde<T>`"
+    )
+)]
+#[cfg_attr(
+    feature = "serde-blanket",
+    diagnostic::on_unimplemented(
+        message = "`{Self}` cannot be read out of the config tree",
+        label = "not a `Codec`",
+        note = "with aquifer's `serde-blanket` feature every `Deserialize` type is a `Codec`; a type with a hand-written `Codec` reads at the top level, but not inside `Option`, `Box`, `Vec`, a map, a tuple or `Secret`, whose `Codec` then comes from serde"
+    )
 )]
 pub trait Codec: Sized {
     /// Reads the value at the reader's node.
@@ -81,7 +97,7 @@ pub trait Codec: Sized {
 }
 
 /// Stamps `kind` with `path`, or leaves it bare at the root, whose path is empty.
-fn at_path(path: &str, kind: TemplateErrorKind) -> TemplateError {
+pub(crate) fn at_path(path: &str, kind: TemplateErrorKind) -> TemplateError {
     if path.is_empty() {
         TemplateError::Bare(kind)
     } else {

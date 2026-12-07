@@ -23,7 +23,9 @@ enum Mode {
 
 crate::codec_via_serde!(Mode);
 
-/// A native read that holds serde values, directly and optionally.
+/// A native read that holds serde values, directly and optionally. The optional one is read
+/// through `field`, which works under `serde-blanket` too, where `Option<Serde<T>>` is no
+/// `Codec`: `Option`'s impl then comes from serde, and `Serde<T>` is not `Deserialize`.
 #[derive(Debug, PartialEq)]
 struct Service {
     endpoint: Serde<Endpoint>,
@@ -35,7 +37,7 @@ impl Codec for Service {
     fn decode<R: Resolve>(mut reader: ConfigReader<'_, '_, R>) -> Result<Self, TemplateError> {
         Ok(Self {
             endpoint: reader.get("endpoint")?,
-            fallback: reader.get("fallback")?,
+            fallback: reader.field("fallback").map(Serde::decode).transpose()?,
             mode: reader.get("mode")?,
         })
     }

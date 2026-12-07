@@ -13,7 +13,8 @@ mod root;
 /// with its full static schema (fields, serde names, types, docs, defaults and declaration
 /// positions) as constants, so tooling can describe the type without running it. It also
 /// implements `Codec`, reading the type through its `Deserialize` impl, unless the type
-/// declares `codec = manual`.
+/// declares `codec = manual`. With aquifer's `serde-blanket` feature it implements no `Codec`
+/// (aquifer's blanket impl reads every `Deserialize` type), and `codec = manual` is an error.
 ///
 /// `#[config(..)]` is the only helper attribute:
 ///

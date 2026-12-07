@@ -138,6 +138,32 @@ impl Codec for Listen {
 `#[config(codec = manual)]` keeps a derived schema and defaults but leaves `Codec` to you,
 for a type serde cannot read.
 
+### Every serde type as a `Codec`: `serde-blanket`
+
+The `serde-blanket` feature, off by default, implements `Codec` for every `Deserialize` type,
+reading it through serde, so no type needs `Serde<T>`, `codec_via_serde!` or the derive to be
+read. The built-in impls of the types serde reads (the std scalars, `String`, `PathBuf`,
+collections, tuples, `Option`, `Box`, `Secret<T>`, `Zeroizing<T>`, `Duration` and the
+`std::net` addresses) are compiled out in its favour; they read the same through serde, which
+a table test holds them to. `ConfigValue`, which serde cannot read, keeps its own impl.
+
+It is the one feature that changes existing API instead of adding to it, the documented
+exception to aquifer's rule that features only add API. Cargo turns a feature on for the whole
+build, so its cost lands on every crate in the build once any of them enables it:
+
+- A type that derives `Deserialize` cannot also have a `Codec` of its own: the two impls
+  conflict.
+- A type with a hand-written `Codec` and no `Deserialize` reads at the top level
+  (`manager.get::<Listen>("listen")`), but not inside `Option`, `Box`, `Vec`, a map, a tuple
+  or `Secret`, whose `Codec` then comes from serde. Read it with
+  `reader.field("listen").map(Listen::decode).transpose()` instead of
+  `reader.get::<Option<Listen>>("listen")`.
+- `#[derive(Config)]` implements no `Codec`, since the blanket does, and
+  `#[config(codec = manual)]` is a compile error: a type that is not `Deserialize` needs a
+  hand-written `Config` beside its `Codec`.
+- `codec_via_serde!` implements nothing and only checks that each type is a `Codec`, so a
+  crate that uses it keeps compiling when another crate turns the blanket on.
+
 ## Secrets
 
 Wrap a credential in `Secret<T>`. It binds exactly like `T`, from a file value, a `${…}`
@@ -227,6 +253,7 @@ if !report.shadowed.is_empty() {
 | `dirs` | yes | Application directories with native or XDG layouts (`etcetera`). |
 | `serde` | yes | The serde bridge: `ConfigReader::serde`, `Serde<T>`, `codec_via_serde!`, the `Codec` impls of `Duration` and the `std::net` addresses, and `schema::trace`. Formats parse through serde either way. |
 | `derive` | yes | `#[derive(Config)]` with static schema and defaults, and a `Codec` through serde (`aquifer-macros`; implies `serde`). |
+| `serde-blanket` | no | Every `Deserialize` type is a `Codec`, read through serde, in place of the built-in impls; the derive then implements no `Codec`. The one feature that changes existing API: see [Every serde type as a `Codec`](#every-serde-type-as-a-codec-serde-blanket) for its cost (implies `serde`). |
 | `zeroize` | no | `Zeroize` for `Secret<T>`, and `Secret<Zeroizing<T>>` that wipes its value on drop (`zeroize`). |
 | `write` | no | Writing settings back to a config file (aquifer#65): `File::writable` and `Files::writable` mark the files an application may write, and `Reloader::edit_file`, `edit_file_at`, `stage_edit` and `write_section` edit one of them in place, validate the edit like a reload, replace the file atomically and publish it. Every built-in format writes back. |
 
@@ -248,10 +275,13 @@ let _watching = reloader.watch()?; // `watch` feature: reload on file changes, n
 ## Development
 
 ```bash
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets --all-features -- -D warnings
-cargo nextest run --workspace --all-features
+just check   # every gate CI runs
+cargo lint   # clippy with every feature but `serde-blanket`
+just blanket # lint and test the `serde-blanket` build
 ```
+
+The gates run every feature but `serde-blanket` together, and the blanket build on its own, so
+both sets of `Codec` impls are linted and tested.
 
 ## License
 

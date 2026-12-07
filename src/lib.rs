@@ -34,6 +34,15 @@
 //! hand its node to serde: `Serde<T>` reads any `Deserialize` type, such as one from another
 //! crate, and `codec_via_serde!` implements `Codec` for your own serde types.
 //!
+//! The `serde-blanket` feature, off by default, makes every `Deserialize` type a `Codec`,
+//! read through serde, and compiles out the built-in impls of the types serde reads, which
+//! then read through their `Deserialize` impls with the same results. It is the one feature
+//! that changes existing API rather than adding to it, for every crate in the build: a type
+//! that derives `Deserialize` cannot have a `Codec` of its own, and a type with a hand-written
+//! `Codec` reads at the top level but not inside `Option`, `Box`, `Vec`, a map, a tuple or
+//! `Secret`. `#[derive(Config)]` then implements no `Codec`, `codec_via_serde!` implements
+//! nothing, and `#[config(codec = manual)]` is an error.
+//!
 //! # Config types
 //!
 //! A config type is a [`Codec`] and a [`Config`](trait@Config), which names it and carries its
@@ -103,10 +112,10 @@ assert!(app.cache.is_none());
 )]
 //!
 //! `#[config(codec = manual)]` keeps the schema and defaults but leaves `Codec` to you, for a
-//! type serde cannot read or one you would rather read by hand:
+//! type serde cannot read or one you would rather read by hand (not with `serde-blanket`):
 //!
 #![cfg_attr(
-    all(feature = "derive", feature = "toml"),
+    all(feature = "derive", feature = "toml", not(feature = "serde-blanket")),
     doc = r#"```
 use aquifer::{Codec, Config, ConfigManager, ConfigReader, Resolve, TemplateError, Toml};
 

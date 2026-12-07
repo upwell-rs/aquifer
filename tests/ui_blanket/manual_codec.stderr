@@ -1,0 +1,5 @@
+error: `codec = manual` is not available with aquifer's `serde-blanket` feature, which a crate in this build enables: every `Deserialize` type is then a `Codec` through serde. Remove `codec = manual` to read this type through serde; a type that is not `Deserialize` needs a hand-written `Config` beside its `Codec`
+ --> tests/ui_blanket/manual_codec.rs:5:18
+  |
+5 | #[config(codec = manual)]
+  |                  ^^^^^^

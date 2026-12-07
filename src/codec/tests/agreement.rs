@@ -1,6 +1,11 @@
 //! The agreement table: every built-in `Codec` decodes a node exactly as its serde impl does
 //! through `ValueDeserializer`, with the same value, the same error (kind and path) and the
 //! same placeholders resolved.
+//!
+//! That agreement is what lets `serde-blanket` compile the built-in impls out without changing
+//! a read. Under the blanket the native side of each row is the blanket impl, so the table
+//! checks that it routes every type through serde with the same budgets and still meets each
+//! row's expected outcome; the comparison with the built-in impls runs without it.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::fmt::Debug;
@@ -11,12 +16,12 @@ use std::time::Duration;
 use serde::de::DeserializeOwned;
 
 use super::{arr, float, int, read, s, table};
-use crate::{Codec, ConfigValue, Secret};
+use crate::{Codec, ConfigValue, Secret, TemplateError};
 
 /// What both reads must produce for a case. `Either` is for sweeps of one input list across
 /// several types, where agreement is the point and the outcome varies by type.
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum Outcome {
+pub(super) enum Outcome {
     Ok,
     Err,
     Either,
@@ -33,7 +38,30 @@ where
     let (native, native_resolved) = read(node, T::decode);
     let (serde, serde_resolved) = read(node, |reader| reader.serde::<T>());
 
-    let outcome = match (native, serde) {
+    let outcome = compare(native, serde, case, project);
+
+    assert_eq!(
+        native_resolved, serde_resolved,
+        "{case}: resolved placeholders differ"
+    );
+
+    if expected != Outcome::Either {
+        assert_eq!(outcome, expected, "{case}: unexpected outcome");
+    }
+}
+
+/// Asserts that a native and a serde read agree on the value (after `project`) or on the
+/// error, and returns which of the two it was.
+pub(super) fn compare<T, P>(
+    native: Result<T, TemplateError>,
+    serde: Result<T, TemplateError>,
+    case: &str,
+    project: impl Fn(T) -> P,
+) -> Outcome
+where
+    P: PartialEq + Debug,
+{
+    match (native, serde) {
         (Ok(native), Ok(serde)) => {
             assert_eq!(project(native), project(serde), "{case}: values differ");
 
@@ -64,15 +92,6 @@ where
             },
             if serde.is_ok() { "succeeded" } else { "failed" },
         ),
-    };
-
-    assert_eq!(
-        native_resolved, serde_resolved,
-        "{case}: resolved placeholders differ"
-    );
-
-    if expected != Outcome::Either {
-        assert_eq!(outcome, expected, "{case}: unexpected outcome");
     }
 }
 
