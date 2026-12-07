@@ -15,8 +15,7 @@ use crate::reload::ReloadError;
 use crate::sources::tests::{Lines, write};
 use crate::sources::{File, Flow, Origin, Plan, Requests, Round};
 use crate::{
-    Codec, Config, ConfigManager, ConfigReader, ProviderError, ReloadTarget, Resolve, Resolver,
-    ResolverChain, TemplateError, WatchHint,
+    Config, ConfigManager, ProviderError, ReloadTarget, Resolver, ResolverChain, WatchHint,
 };
 
 /// The name of an optional file for [`Including`] to read, switched between reloads without
@@ -68,15 +67,20 @@ impl<S: FormatSet> Plan<S> for Including {
     }
 }
 
-/// Read natively, so these tests need no serde.
+/// Read natively, so these tests need no serde; under `serde-blanket`, where it cannot keep
+/// `codec = manual`, through the blanket impl.
 #[derive(Debug, Config)]
-#[config(codec = manual)]
+#[cfg_attr(not(feature = "serde-blanket"), config(codec = manual))]
+#[cfg_attr(feature = "serde-blanket", derive(serde::Deserialize))]
 struct Port {
     port: u16,
 }
 
-impl Codec for Port {
-    fn decode<R: Resolve>(mut reader: ConfigReader<'_, '_, R>) -> Result<Self, TemplateError> {
+#[cfg(not(feature = "serde-blanket"))]
+impl crate::Codec for Port {
+    fn decode<R: crate::Resolve>(
+        mut reader: crate::ConfigReader<'_, '_, R>,
+    ) -> Result<Self, crate::TemplateError> {
         Ok(Self {
             port: reader.get("port")?,
         })

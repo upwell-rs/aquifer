@@ -6,6 +6,8 @@ use crate::resolve::ResolvedDependency;
 use crate::{ConfigReader, ConfigValue, MapResolver, ResolveCtx, ResolverChain, TemplateError};
 
 #[cfg(feature = "serde")]
+mod absent;
+#[cfg(feature = "serde")]
 mod agreement;
 #[cfg(feature = "serde")]
 mod bridge;

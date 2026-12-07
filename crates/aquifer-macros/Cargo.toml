@@ -16,6 +16,11 @@ proc-macro = true
 [lints]
 workspace = true
 
+[features]
+# Forwarded by `aquifer`'s `serde-blanket`: the derive emits no `Codec`, which aquifer's blanket
+# impl then provides, and rejects `#[config(codec = manual)]`. Enable it through `aquifer`.
+serde-blanket = []
+
 [dependencies]
 proc-macro2 = { workspace = true }
 quote = { workspace = true }

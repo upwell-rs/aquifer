@@ -1,11 +1,11 @@
 error[E0277]: `Http` cannot be read out of the config tree
- --> tests/ui/manual_codec_without_impl.rs:6:8
+ --> tests/ui_manual/manual_codec_without_impl.rs:6:8
   |
 6 | struct Http {
   |        ^^^^ not a `Codec`
   |
 help: the trait `Codec` is not implemented for `Http`
- --> tests/ui/manual_codec_without_impl.rs:6:1
+ --> tests/ui_manual/manual_codec_without_impl.rs:6:1
   |
 6 | struct Http {
   | ^^^^^^^^^^^

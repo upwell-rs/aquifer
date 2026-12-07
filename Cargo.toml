@@ -89,12 +89,23 @@ serde = []
 # `#[derive(Config)]`: a config type's static schema and defaults as constants, and a `Codec`
 # that reads it through serde.
 derive = ["dep:aquifer-macros", "serde"]
+# Every `Deserialize` type is a `Codec`, read through serde, in place of the built-in impls of
+# the std types, `Option`, `Box`, the collections, tuples, `Secret<T>` and `Zeroizing<T>`; the
+# derive then emits no `Codec`. Off by default: the one feature that changes existing API
+# rather than adding to it (see the README), so the gates run every other feature together and
+# this one in a job of its own.
+serde-blanket = ["serde", "aquifer-macros?/serde-blanket"]
 # Writing changed settings back to a config file: `File::writable`, `Files::writable`,
 # `Reloader::edit_file` and the per-format editors (aquifer#65), which keep a file's comments and
 # layout: `toml_edit` for TOML, `jsonc-parser` for the JSON family and `yaml-edit` for YAML.
 write = ["dep:toml_edit", "dep:jsonc-parser", "dep:yaml-edit"]
 # `Zeroize` for `Secret<T>`, and `Secret<Zeroizing<T>>` that wipes its value on drop, via `zeroize`.
 zeroize = ["dep:zeroize"]
+
+[package.metadata.docs.rs]
+# Every feature but `serde-blanket`, which takes the built-in `Codec` impls away (the gates'
+# `cargo lint`, `just test` and `just doc` use the same list).
+features = ["toml", "yaml", "json", "json5", "ron", "sonic-rs", "profiles", "watch", "tokio", "dirs", "serde", "derive", "write", "zeroize"]
 
 [dependencies]
 aquifer-macros = { workspace = true, optional = true }

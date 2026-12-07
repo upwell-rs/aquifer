@@ -91,6 +91,11 @@ impl<T: DeserializeOwned> Codec for Serde<T> {
 /// assert_eq!(decode::<Mode>(&ConfigValue::parsed_str("Safe")?, &ResolverChain::empty())?, Mode::Safe);
 /// # Ok::<(), aquifer::TemplateError>(())
 /// ```
+///
+/// With the `serde-blanket` feature every `Deserialize` type is already a `Codec`, so the macro
+/// implements nothing and only checks that each type is one. A crate that uses it keeps
+/// compiling when another crate in the build turns the blanket on.
+#[cfg(not(feature = "serde-blanket"))]
 #[macro_export]
 macro_rules! codec_via_serde {
     ($($ty:ty),+ $(,)?) => {
@@ -103,5 +108,20 @@ macro_rules! codec_via_serde {
                 }
             }
         )+
+    };
+}
+
+/// Implements [`Codec`](crate::Codec) for each listed type by reading it through its serde
+/// `Deserialize` impl (feature `serde`). With `serde-blanket`, as here, the blanket impl
+/// already does, so this only checks that each type is a `Codec`.
+#[cfg(feature = "serde-blanket")]
+#[macro_export]
+macro_rules! codec_via_serde {
+    ($($ty:ty),+ $(,)?) => {
+        const _: () = {
+            const fn assert_codec<T: $crate::Codec>() {}
+
+            $(assert_codec::<$ty>();)+
+        };
     };
 }

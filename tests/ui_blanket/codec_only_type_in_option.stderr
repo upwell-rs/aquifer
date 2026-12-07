@@ -1,0 +1,31 @@
+error[E0277]: the trait bound `Listen: serde::Deserialize<'de>` is not satisfied
+  --> tests/ui_blanket/codec_only_type_in_option.rs:19:29
+   |
+19 |     let optional = decode::<Option<Listen>>(&tree, &ResolverChain::empty());
+   |                             ^^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `serde_core::de::Deserialize<'_>` is not implemented for `Listen`
+  --> tests/ui_blanket/codec_only_type_in_option.rs:4:1
+   |
+ 4 | struct Listen {
+   | ^^^^^^^^^^^^^
+   = note: for local types consider adding `#[derive(serde::Deserialize)]` to your `Listen` type
+   = note: for types from other crates check whether the crate offers a `serde` feature flag
+   = help: the following other types implement trait `serde_core::de::Deserialize<'de>`:
+             &'a Path
+             &'a [u8]
+             &'a ron::value::raw::RawValue
+             &'a str
+             ()
+             (T,)
+             (T0, T1)
+             (T0, T1, T2)
+           and $N others
+   = note: required for `Option<Listen>` to implement `for<'de> serde_core::de::Deserialize<'de>`
+   = note: required for `Option<Listen>` to implement `serde_core::de::DeserializeOwned`
+   = note: required for `Option<Listen>` to implement `Codec`
+note: required by a bound in `aquifer::decode`
+  --> src/codec/decode.rs
+   |
+   | pub fn decode<T: Codec>(root: &ConfigValue, resolvers: &ResolverChain) -> Result<T, TemplateError> {
+   |                  ^^^^^ required by this bound in `decode`

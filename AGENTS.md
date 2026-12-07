@@ -21,7 +21,11 @@ GitHub issues aquifer#1–#15.
   `toml`, `format::yaml` behind `yaml`, profiles behind `profiles` (aquifer#2, #4), and writing
   settings back behind `write` (aquifer#65).
 - **Features only add API.** Enabling a feature never changes an existing signature or
-  behaviour.
+  behaviour. The one documented exception is `serde-blanket` (aquifer#5, an owner decision):
+  it makes every `Deserialize` type a `Codec` and compiles out the built-in impls of the types
+  serde reads, which then read through serde with the same results, so it takes impls away
+  for every crate in the build. It is off by default, the gates run every other feature
+  together, and it has gates of its own (`just blanket`). No other feature may do this.
 - The core stays synchronous and runtime-agnostic: runtime integrations such as tokio are
   optional, feature-gated modules (`aquifer::tokio`, aquifer#7). Without their feature the crate
   depends on no runtime.
@@ -74,19 +78,23 @@ Releases run through [release-flow](https://github.com/retrokiller543/release-fl
 
 - **Format.** Run `just fmt` before committing. `cargo fmt --all -- --check` must pass; CI
   enforces it, so never push without it.
-- **Lint.** `cargo lint` (alias for `cargo clippy --workspace --all-targets --all-features --locked
-  -- -D warnings`; CI runs the alias itself) must be clean. Reproduce failures with it, not a
-  per-crate clippy.
+- **Lint.** `cargo lint` (alias for `cargo clippy --workspace --all-targets --features <every
+  feature but serde-blanket> --locked -- -D warnings`; CI runs the alias itself) must be clean.
+  Reproduce failures with it, not a per-crate clippy. The feature list is repeated in the
+  alias, the justfile (`gate_features`), CI (`GATE_FEATURES`) and
+  `[package.metadata.docs.rs]`: a new feature goes into all four.
 - **Everything.** `just check` runs every gate CI runs: fmt, lint, tests, the feature matrix
   (`just features`: no features, then each non-format feature alone; the format features run
-  only with none and with all), doctests, `cargo deny check`, the
-  packaging of every published crate (`just package`) and the
+  only with none and with all), the `serde-blanket` build (`just blanket`: lint, tests and
+  doctests with every feature, then lint and tests with the blanket alone), doctests,
+  `cargo deny check`, the packaging of every published crate (`just package`) and the
   MSRV build (`just msrv`, which installs the `rust-version` toolchain
   if it is missing).
 
 ## Standard tests
 
-- `just test` runs nextest with all features, then with the default features only.
+- `just test` runs nextest with every feature but `serde-blanket`, then with the default
+  features only; `just blanket` runs the tests with the blanket.
 - Run doctests with `just test-doc`; nextest does not execute them.
 - Do not enable retries in repository test commands. Intermittent failures must remain visible.
 

@@ -5,16 +5,18 @@ use std::borrow::Cow;
 use std::sync::{Arc, Mutex};
 
 use super::*;
-use crate::{Codec, Config, ConfigReader, ProviderError, Resolve, Resolver, Secret, TemplateError};
+use crate::{Config, ProviderError, Resolver, Secret};
 
 /// Reads every listed field of a struct with [`ConfigReader::get`], so the types here bind
-/// without serde.
+/// without serde. Under `serde-blanket`, where they cannot keep `codec = manual`, they derive
+/// `Deserialize` and read through the blanket impl instead.
 macro_rules! fields_codec {
     ($ty:ident { $($field:ident),+ }) => {
-        impl Codec for $ty {
-            fn decode<R: Resolve>(
-                mut reader: ConfigReader<'_, '_, R>,
-            ) -> Result<Self, TemplateError> {
+        #[cfg(not(feature = "serde-blanket"))]
+        impl crate::Codec for $ty {
+            fn decode<R: crate::Resolve>(
+                mut reader: crate::ConfigReader<'_, '_, R>,
+            ) -> Result<Self, crate::TemplateError> {
                 Ok(Self {
                     $($field: reader.get(stringify!($field))?,)+
                 })
@@ -24,7 +26,8 @@ macro_rules! fields_codec {
 }
 
 #[derive(Debug, Config)]
-#[config(codec = manual)]
+#[cfg_attr(not(feature = "serde-blanket"), config(codec = manual))]
+#[cfg_attr(feature = "serde-blanket", derive(serde::Deserialize))]
 struct Database {
     password: Secret<String>,
 }
@@ -103,7 +106,8 @@ fn a_changed_resolver_value_no_longer_matches_the_snapshot() {
 }
 
 #[derive(Debug, Config)]
-#[config(codec = manual)]
+#[cfg_attr(not(feature = "serde-blanket"), config(codec = manual))]
+#[cfg_attr(feature = "serde-blanket", derive(serde::Deserialize))]
 struct Tuning {
     level: Option<u8>,
 }
@@ -157,7 +161,8 @@ fn a_present_table_failing_to_deserialize_is_a_substitution_error() {
 }
 
 #[derive(Debug, Config)]
-#[config(codec = manual)]
+#[cfg_attr(not(feature = "serde-blanket"), config(codec = manual))]
+#[cfg_attr(feature = "serde-blanket", derive(serde::Deserialize))]
 struct BrokenDefault {
     #[config(default = "${NOPE}")]
     #[allow(dead_code)]

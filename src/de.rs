@@ -8,8 +8,12 @@ use crate::error::TemplateError;
 use crate::resolve::{Resolve, render_str};
 use crate::value::ConfigValue;
 
+#[cfg(any(test, feature = "serde-blanket"))]
+mod absent;
 mod access;
 
+#[cfg(any(test, feature = "serde-blanket"))]
+pub(crate) use absent::absent;
 use access::{EnumWalk, MapWalk, SeqWalk};
 
 /// A serde `Deserializer` over a single `ConfigValue` node, built on a [`ConfigReader`] and

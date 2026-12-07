@@ -1,6 +1,8 @@
 //! `#[derive(Config)]`: implements `Config` (`NAME`, `DEFAULTS`, `SCHEMA`) and
 //! `DescribedValue` for a struct or enum, plus `ConfigPath` when the type declares a path and
-//! `Codec`, through serde, unless the type declares `codec = manual`.
+//! `Codec`, through serde, unless the type declares `codec = manual`. Under aquifer's
+//! `serde-blanket` feature, forwarded to this crate, it emits no `Codec`, which aquifer's
+//! blanket impl provides, and rejects `codec = manual`.
 
 use proc_macro2::TokenStream;
 use quote::quote;
@@ -25,7 +27,13 @@ pub(crate) fn expand(item: &DeriveInput) -> syn::Result<TokenStream> {
         .name
         .unwrap_or_else(|| LitStr::new(&ident.to_string(), ident.span()));
     let config = root.path("Config");
-    let serde_codec = args.manual_codec.is_none();
+    let serde_codec = match args.manual_codec {
+        Some(manual) if cfg!(feature = "serde-blanket") => {
+            return Err(manual_under_blanket(&manual));
+        }
+        Some(_) => false,
+        None => true,
+    };
     let schema = schema::build_schema(item, &root)?;
     let defaults = defaults::build_defaults(item, &root)?;
     let described_value = schema::described_value_impl(item, &root);
@@ -41,7 +49,8 @@ pub(crate) fn expand(item: &DeriveInput) -> syn::Result<TokenStream> {
     });
 
     let undeclared_schema = serde_codec.then(|| undeclared_schema(&root));
-    let codec = serde_codec.then(|| serde_codec_impl(ident, &root));
+    let codec =
+        (serde_codec && !cfg!(feature = "serde-blanket")).then(|| serde_codec_impl(ident, &root));
 
     Ok(quote! {
         #[automatically_derived]
@@ -80,6 +89,18 @@ fn serde_codec_impl(ident: &Ident, root: &Root) -> TokenStream {
             }
         }
     }
+}
+
+/// The error for `codec = manual` under aquifer's `serde-blanket` feature, where aquifer's
+/// blanket impl is the `Codec` of every `Deserialize` type.
+fn manual_under_blanket(manual: &Ident) -> syn::Error {
+    syn::Error::new_spanned(
+        manual,
+        "`codec = manual` is not available with aquifer's `serde-blanket` feature, which a crate \
+         in this build enables: every `Deserialize` type is then a `Codec` through serde. Remove \
+         `codec = manual` to read this type through serde; a type that is not `Deserialize` \
+         needs a hand-written `Config` beside its `Codec`",
+    )
 }
 
 /// `Config::undeclared_schema` as the type's traced `Deserialize` shape.
