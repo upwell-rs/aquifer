@@ -19,7 +19,7 @@ env:
   # Every feature but `serde-blanket`, which replaces the built-in `Codec` impls with serde's and
   # runs in the blanket job. The justfile (`gate_features`), the `cargo lint` alias and
   # `[package.metadata.docs.rs]` repeat the list; keep them in step.
-  GATE_FEATURES: toml,yaml,json,json5,ron,sonic-rs,profiles,watch,tokio,dirs,serde,derive,embed,write,zeroize
+  GATE_FEATURES: toml,yaml,json,json5,ron,sonic-rs,profiles,watch,tokio,dirs,serde,derive,embed,validate,write,zeroize
 
 jobs:
   fmt:
@@ -83,7 +83,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        feature: ["", serde, watch, tokio, dirs, derive, embed, profiles, zeroize, write]
+        feature: ["", serde, watch, tokio, dirs, derive, embed, validate, profiles, zeroize, write]
     runs-on: ubuntu-latest
     steps:
       - *checkout

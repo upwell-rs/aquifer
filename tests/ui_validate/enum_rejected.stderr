@@ -1,0 +1,5 @@
+error: `Validate` supports structs only; enums are not supported yet
+ --> tests/ui_validate/enum_rejected.rs:6:1
+  |
+6 | enum Mode {
+  | ^^^^

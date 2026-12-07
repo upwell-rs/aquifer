@@ -24,7 +24,9 @@ pub(crate) struct ConfigSnapshot {
 
 /// Deserializes a binding and captures a fingerprint of each placeholder value observed by
 /// that exact pass. A second resolution pass could observe different values from a mutable
-/// resolver, so the value and its dependency fingerprint stay together.
+/// resolver, so the value and its dependency fingerprint stay together. The decoded value
+/// then passes `T`'s [`validate`](Config::validate) hook, or the pass fails with
+/// [`Invalid`](ConfigErrorKind::Invalid).
 ///
 /// `defaults` is the manager's base tree, whose keys under `path` are checked against `T`
 /// before anything is filled or read; `base` is the merged tree read from.
@@ -41,7 +43,7 @@ pub(crate) fn config_with_snapshot<T: Config>(
     let (subtree, root) = filled_root::<T>(base, path)?;
 
     let (value, resolved) =
-        decode_in_with_dependencies(&root, &subtree, resolvers).map_err(|source| {
+        decode_in_with_dependencies::<T>(&root, &subtree, resolvers).map_err(|source| {
             if T::DEFAULTS.is_none() && base.get_path(path).is_none() {
                 ConfigErrorKind::MissingPath {
                     path: path.to_string(),
@@ -55,6 +57,14 @@ pub(crate) fn config_with_snapshot<T: Config>(
         })?;
 
     trace!(target: "aquifer", "config subtree deserialized with defaults");
+
+    value
+        .validate()
+        .map_err(|invalid| ConfigErrorKind::Invalid {
+            path: path.to_string(),
+            type_name: T::NAME,
+            invalid: invalid.under(path),
+        })?;
 
     Ok((
         value,

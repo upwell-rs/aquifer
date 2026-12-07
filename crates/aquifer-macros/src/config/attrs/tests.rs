@@ -58,7 +58,7 @@ fn unknown_and_duplicate_container_keys_are_rejected() {
 
     assert_eq!(
         error_of(ContainerArgs::parse(&unknown.attrs)),
-        "unknown `#[config]` key `default` on a type; expected `name`, `path`, `crate` or `codec`"
+        "unknown `#[config]` key `default` on a type; expected `name`, `path`, `crate`, `codec` or `validate`"
     );
     assert_eq!(
         error_of(ContainerArgs::parse(&duplicate.attrs)),

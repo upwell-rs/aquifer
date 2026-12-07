@@ -6,7 +6,8 @@
 use syn::meta::ParseNestedMeta;
 use syn::{Attribute, Ident, LitStr, Path};
 
-/// The container's `#[config(name = "..", path = "..", crate = path, codec = manual)]` keys.
+/// The container's `#[config(name = "..", path = "..", crate = path, codec = manual, validate)]`
+/// keys.
 #[derive(Default)]
 pub(super) struct ContainerArgs {
     pub(super) name: Option<LitStr>,
@@ -14,6 +15,9 @@ pub(super) struct ContainerArgs {
     pub(super) krate: Option<Path>,
     /// `codec = manual`: the author implements `Codec`, so the derive does not.
     pub(super) manual_codec: Option<Ident>,
+    /// `validate`: the derive expands vetter's `#[validate(..)]` rules and fills
+    /// `Config::validate` with them. The path spans the flag.
+    pub(super) validate: Option<Path>,
 }
 
 impl ContainerArgs {
@@ -31,11 +35,18 @@ impl ContainerArgs {
                 let manual = parse_codec(&meta)?;
 
                 set_once(&meta, &mut args.manual_codec, manual)
+            } else if meta.path.is_ident("validate") {
+                if !meta.input.is_empty() && !meta.input.peek(syn::Token![,]) {
+                    return Err(meta
+                        .error("`validate` takes no value; write the rules as `#[validate(..)]`"));
+                }
+
+                set_once(&meta, &mut args.validate, meta.path.clone())
             } else {
                 Err(unknown_key(
                     &meta,
                     "type",
-                    "`name`, `path`, `crate` or `codec`",
+                    "`name`, `path`, `crate`, `codec` or `validate`",
                 ))
             }
         })?;

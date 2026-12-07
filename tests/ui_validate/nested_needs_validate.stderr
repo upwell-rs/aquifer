@@ -1,0 +1,195 @@
+error[E0277]: the trait bound `Pool: aquifer::__private::vetter::RuleTable` is not satisfied
+ --> tests/ui_validate/nested_needs_validate.rs:9:23
+  |
+9 | #[derive(Deserialize, Config)]
+  |                       ^^^^^^ unsatisfied trait bound
+  |
+help: the trait `aquifer::__private::vetter::RuleTable` is not implemented for `Pool`
+ --> tests/ui_validate/nested_needs_validate.rs:5:1
+  |
+5 | struct Pool {
+  | ^^^^^^^^^^^
+  = help: the following other types implement trait `aquifer::__private::vetter::RuleTable`:
+            &T
+            &mut T
+            Arc<T>
+            BTreeMap<K, V>
+            BTreeSet<T>
+            Box<T>
+            Cow<'_, T>
+            HashMap<K, V, S>
+          and $N others
+  = note: this error originates in the derive macro `Config` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: the trait bound `Pool: aquifer::__private::vetter::RuleTable` is not satisfied in `ServerCode`
+ --> tests/ui_validate/nested_needs_validate.rs:9:23
+  |
+9 | #[derive(Deserialize, Config)]
+  |                       ^^^^^^ unsatisfied trait bound
+  |
+help: within `ServerCode`, the trait `aquifer::__private::vetter::RuleTable` is not implemented for `Pool`
+ --> tests/ui_validate/nested_needs_validate.rs:5:1
+  |
+5 | struct Pool {
+  | ^^^^^^^^^^^
+  = help: the following other types implement trait `aquifer::__private::vetter::RuleTable`:
+            &T
+            &mut T
+            Arc<T>
+            BTreeMap<K, V>
+            BTreeSet<T>
+            Box<T>
+            Cow<'_, T>
+            HashMap<K, V, S>
+          and $N others
+note: required because it appears within the type `ServerCode`
+ --> tests/ui_validate/nested_needs_validate.rs:9:23
+  |
+9 | #[derive(Deserialize, Config)]
+  |                       ^^^^^^
+note: required by a bound in `aquifer::__private::vetter::Code`
+ --> $CARGO/vetter-$VERSION/src/error/kind.rs
+  |
+  | pub trait Code: Copy + Eq + Hash + Debug + Send + Sync + 'static {}
+  |                                                   ^^^^ required by this bound in `Code`
+  = note: this error originates in the derive macro `Config` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: the trait bound `Pool: aquifer::__private::vetter::RuleTable` is not satisfied in `ServerCode`
+ --> tests/ui_validate/nested_needs_validate.rs:9:23
+  |
+9 | #[derive(Deserialize, Config)]
+  |                       ^^^^^^ unsatisfied trait bound
+  |
+help: within `ServerCode`, the trait `aquifer::__private::vetter::RuleTable` is not implemented for `Pool`
+ --> tests/ui_validate/nested_needs_validate.rs:5:1
+  |
+5 | struct Pool {
+  | ^^^^^^^^^^^
+  = help: the following other types implement trait `aquifer::__private::vetter::RuleTable`:
+            &T
+            &mut T
+            Arc<T>
+            BTreeMap<K, V>
+            BTreeSet<T>
+            Box<T>
+            Cow<'_, T>
+            HashMap<K, V, S>
+          and $N others
+note: required because it appears within the type `ServerCode`
+ --> tests/ui_validate/nested_needs_validate.rs:9:23
+  |
+9 | #[derive(Deserialize, Config)]
+  |                       ^^^^^^
+  = note: required for `<ServerErrors as aquifer::__private::vetter::ErrorSet>::Code` to implement `aquifer::__private::vetter::Code`
+note: required by a bound in `aquifer::__private::vetter::ErrorSet::Code`
+ --> $CARGO/vetter-$VERSION/src/error/set.rs
+  |
+  | pub trait ErrorSet: 'static {
+  |     /// The code type in [`ErrorKind::Custom`](crate::ErrorKind::Custom).
+  |     type Code: Code;
+  |                ^^^^ required by this bound in `ErrorSet::Code`
+  = note: this error originates in the derive macro `Config` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: the trait bound `Pool: aquifer::__private::vetter::RuleTable` is not satisfied in `ServerUnavailable`
+ --> tests/ui_validate/nested_needs_validate.rs:9:23
+  |
+9 | #[derive(Deserialize, Config)]
+  |                       ^^^^^^ unsatisfied trait bound
+  |
+help: within `ServerUnavailable`, the trait `aquifer::__private::vetter::RuleTable` is not implemented for `Pool`
+ --> tests/ui_validate/nested_needs_validate.rs:5:1
+  |
+5 | struct Pool {
+  | ^^^^^^^^^^^
+  = help: the following other types implement trait `aquifer::__private::vetter::RuleTable`:
+            &T
+            &mut T
+            Arc<T>
+            BTreeMap<K, V>
+            BTreeSet<T>
+            Box<T>
+            Cow<'_, T>
+            HashMap<K, V, S>
+          and $N others
+note: required because it appears within the type `ServerUnavailable`
+ --> tests/ui_validate/nested_needs_validate.rs:9:23
+  |
+9 | #[derive(Deserialize, Config)]
+  |                       ^^^^^^
+note: required by a bound in `aquifer::__private::vetter::ErrorSet::Unavailable`
+ --> $CARGO/vetter-$VERSION/src/error/set.rs
+  |
+  | pub trait ErrorSet: 'static {
+...
+  |     type Unavailable: Error + Send + Sync + 'static;
+  |                                      ^^^^ required by this bound in `ErrorSet::Unavailable`
+  = note: this error originates in the derive macro `Config` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: the trait bound `Pool: aquifer::__private::vetter::RuleTable` is not satisfied
+  --> tests/ui_validate/nested_needs_validate.rs:12:16
+   |
+12 |       #[validate(nested)]
+   |  ________________^
+13 | |     pool: Pool,
+   | |______________^ unsatisfied trait bound
+   |
+help: the trait `aquifer::__private::vetter::RuleTable` is not implemented for `Pool`
+  --> tests/ui_validate/nested_needs_validate.rs:5:1
+   |
+ 5 | struct Pool {
+   | ^^^^^^^^^^^
+   = help: the following other types implement trait `aquifer::__private::vetter::RuleTable`:
+             &T
+             &mut T
+             Arc<T>
+             BTreeMap<K, V>
+             BTreeSet<T>
+             Box<T>
+             Cow<'_, T>
+             HashMap<K, V, S>
+           and $N others
+
+error[E0277]: the trait bound `Pool: aquifer::__private::vetter::Validate` is not satisfied
+  --> tests/ui_validate/nested_needs_validate.rs:9:23
+   |
+ 9 | #[derive(Deserialize, Config)]
+   |                       ^^^^^^ unsatisfied trait bound
+   |
+help: the trait `aquifer::__private::vetter::Validate` is not implemented for `Pool`
+  --> tests/ui_validate/nested_needs_validate.rs:5:1
+   |
+ 5 | struct Pool {
+   | ^^^^^^^^^^^
+   = help: the following other types implement trait `aquifer::__private::vetter::Validate<C>`:
+             `&T` implements `aquifer::__private::vetter::Validate<C>`
+             `&mut T` implements `aquifer::__private::vetter::Validate<C>`
+             `Arc<T>` implements `aquifer::__private::vetter::Validate<C>`
+             `BTreeMap<K, V>` implements `aquifer::__private::vetter::Validate<C>`
+             `BTreeSet<T>` implements `aquifer::__private::vetter::Validate<C>`
+             `Box<T>` implements `aquifer::__private::vetter::Validate<C>`
+             `Cow<'_, T>` implements `aquifer::__private::vetter::Validate<C>`
+             `HashMap<K, V, S>` implements `aquifer::__private::vetter::Validate<C>`
+           and $N others
+note: required for `Server` to implement `aquifer::__private::vetter::Validate`
+  --> tests/ui_validate/nested_needs_validate.rs:11:8
+   |
+11 | struct Server {
+   |        ^^^^^^
+12 |     #[validate(nested)]
+   |                ------ unsatisfied trait bound
+note: required by a bound in `aquifer::__private::vetter::ValidateExt::validate_all`
+  --> $CARGO/vetter-$VERSION/src/validate.rs
+   |
+   | pub trait ValidateExt: Validate<()> {
+   |                        ^^^^^^^^^^^^ required by this bound in `ValidateExt::validate_all`
+...
+   |     fn validate_all(&self) -> Result<(), ValidationErrors<Self::Errors>> {
+   = note: this error originates in the derive macro `Config` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0080]: unable to determine layout for `<<Pool as aquifer::__private::vetter::RuleTable>::Errors as aquifer::__private::vetter::ErrorSet>::Code` because `<<Pool as aquifer::__private::vetter::RuleTable>::Errors as aquifer::__private::vetter::ErrorSet>::Code` cannot be normalized
+ --> tests/ui_validate/nested_needs_validate.rs:9:23
+  |
+9 | #[derive(Deserialize, Config)]
+  |                       ^^^^^^ evaluation of `<Server as aquifer::__private::vetter::RuleTable>::RULES` failed here
+  |
+  = note: this error originates in the derive macro `Config` (in Nightly builds, run with -Z macro-backtrace for more info)

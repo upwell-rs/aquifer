@@ -1,7 +1,7 @@
 # Every feature but `serde-blanket`, which replaces the built-in `Codec` impls with serde's and so
 # gets gates of its own (`just blanket`). The `cargo lint` alias, CI and
 # `[package.metadata.docs.rs]` repeat the list; keep them in step.
-gate_features := "toml,yaml,json,json5,ron,sonic-rs,profiles,watch,tokio,dirs,serde,derive,embed,write,zeroize"
+gate_features := "toml,yaml,json,json5,ron,sonic-rs,profiles,watch,tokio,dirs,serde,derive,embed,validate,write,zeroize"
 
 # Run every gate CI runs.
 check: fmt-check lint test features blanket test-doc doc deny msrv package
@@ -38,7 +38,7 @@ blanket:
 features:
     #!/usr/bin/env bash
     set -euo pipefail
-    for feature in "" serde watch tokio dirs derive embed profiles zeroize write; do
+    for feature in "" serde watch tokio dirs derive embed validate profiles zeroize write; do
         echo "--- features: ${feature:-none}"
         cargo clippy --workspace --no-default-features ${feature:+--features "$feature"} --all-targets --locked -- -D warnings
         cargo nextest run --workspace --no-default-features ${feature:+--features "$feature"} --locked

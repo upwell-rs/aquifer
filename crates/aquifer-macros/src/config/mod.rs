@@ -2,7 +2,8 @@
 //! `DescribedValue` for a struct or enum, plus `ConfigPath` when the type declares a path and
 //! `Codec`, through serde, unless the type declares `codec = manual`. Under aquifer's
 //! `serde-blanket` feature, forwarded to this crate, it emits no `Codec`, which aquifer's
-//! blanket impl provides, and rejects `codec = manual`.
+//! blanket impl provides, and rejects `codec = manual`. With `validate`, it also expands
+//! vetter's rules and overrides `Config::validate`.
 
 use proc_macro2::TokenStream;
 use quote::quote;
@@ -16,6 +17,7 @@ mod attrs;
 mod defaults;
 mod schema;
 mod serde_attrs;
+mod validate;
 
 pub(crate) fn expand(item: &DeriveInput) -> syn::Result<TokenStream> {
     reject_generics(item)?;
@@ -48,6 +50,10 @@ pub(crate) fn expand(item: &DeriveInput) -> syn::Result<TokenStream> {
         }
     });
 
+    let (validate_hook, validate_rules) = match &args.validate {
+        Some(flag) => validate::expand_validate(item, &root, flag)?,
+        None => (TokenStream::new(), TokenStream::new()),
+    };
     let undeclared_schema = serde_codec.then(|| undeclared_schema(&root));
     let codec =
         (serde_codec && !cfg!(feature = "serde-blanket")).then(|| serde_codec_impl(ident, &root));
@@ -62,9 +68,13 @@ pub(crate) fn expand(item: &DeriveInput) -> syn::Result<TokenStream> {
             #schema
 
             #undeclared_schema
+
+            #validate_hook
         }
 
         #codec
+
+        #validate_rules
 
         #described_value
 

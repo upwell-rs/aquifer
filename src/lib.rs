@@ -140,6 +140,54 @@ assert_eq!(manager.get_declared::<Pool>()?.size, 4);
 ```"#
 )]
 //!
+//! # Validation
+//!
+//! Every typed read and every reload staging passes the decoded value to
+//! [`Config::validate`], which accepts everything unless the type overrides it. A rejected
+//! value is a [`ConfigErrorKind::Invalid`] naming every [`Violation`] at its full config path,
+//! never its value, and a reload it rejects keeps the previous value live.
+//!
+//! With the `validate` feature, `#[config(validate)]` opts a derived type in: the derive also
+//! expands [vetter](https://docs.rs/vetter)'s rules, written in `#[validate(..)]` attributes as
+//! vetter documents them, and fills the hook with them:
+//!
+#![cfg_attr(
+    all(feature = "validate", feature = "toml"),
+    doc = r#"```
+use aquifer::{Config, ConfigErrorKind, ConfigManager, Toml, Violation};
+
+#[derive(serde::Deserialize, Config)]
+#[config(path = "server", validate)]
+struct Server {
+    #[validate(length(min = 1, max = 253))]
+    host: String,
+    #[validate(range(min = 1, max = 65535))]
+    port: u16,
+}
+
+let manager = ConfigManager::<Toml>::from_str("[server]\nhost = \"\"\nport = 0\n")?;
+let Err(error) = manager.get_declared::<Server>() else { panic!("both fields are invalid") };
+let ConfigErrorKind::Invalid { invalid, .. } = error.kind() else { panic!("{error}") };
+let paths: Vec<&str> = invalid.iter().map(Violation::path).collect();
+
+assert_eq!(paths, ["server.host", "server.port"]);
+# Ok::<(), aquifer::ConfigError>(())
+```"#
+)]
+//!
+//! - A type without `#[config(validate)]` is never checked, and its `#[validate(..)]`
+//!   attributes do nothing. Without the feature, `#[config(validate)]` is a compile error.
+//! - A `#[validate(nested)]` field's type needs `#[config(validate)]` too; otherwise the
+//!   derive fails to compile, naming the missing `Validate` impl.
+//! - Don't also derive vetter's `Validate` on such a type: the derive already implements it.
+//! - A `#[validate(schema = check)]` function returns vetter's `ValidationError`, so a crate
+//!   that writes one depends on `vetter` itself, with `default-features = false`.
+//! - With vetter's `ValidateExt` in scope too, `value.validate()` is ambiguous between the two
+//!   traits: call `Config::validate(&value)`.
+//!
+//! A hand-written `impl Config` overrides [`Config::validate`] with any check, recording each
+//! violation with [`Invalid::push`].
+//!
 //! # Base defaults
 //!
 //! An application can own one base config, set with [`ConfigManagerBuilder::defaults`], which
@@ -296,6 +344,10 @@ extern crate self as aquifer;
 #[doc(hidden)]
 pub mod __private {
     pub use crate::defaults::{Direct, NestedDefaults, Optional, Pointer};
+    #[cfg(feature = "validate")]
+    pub use crate::managed::invalid_from_vetter;
+    #[cfg(feature = "validate")]
+    pub use vetter;
 }
 
 pub use aquifer_value::{
@@ -336,7 +388,7 @@ pub use format::{Edit, EditSet};
 pub use managed::{
     Config, ConfigBinding, ConfigDefaults, ConfigError, ConfigErrorKind, ConfigManager,
     ConfigManagerBuilder, ConfigOverlay, ConfigOverlayError, ConfigPath, Defaults,
-    DirectoriesResolver, IncludeError, SelectionError,
+    DirectoriesResolver, IncludeError, Invalid, SelectionError, Violation,
 };
 // The loading primitives an application names next to `ConfigManager`, and the profile plan
 // built from them. Every other source and plan type stays under `aquifer::sources`.

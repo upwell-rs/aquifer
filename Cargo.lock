@@ -40,6 +40,7 @@ dependencies = [
  "toml_edit",
  "tracing",
  "trybuild",
+ "vetter",
  "windows-sys 0.61.2",
  "yaml-edit",
  "zeroize",
@@ -52,8 +53,9 @@ dependencies = [
  "aquifer-value",
  "proc-macro2",
  "quote",
- "syn 2.0.119",
+ "syn 3.0.10",
  "tempfile",
+ "vetter-macros-core",
 ]
 
 [[package]]
@@ -963,6 +965,23 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
+name = "vetter"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f93416d5a3f230ef9a208bf4cf77b6fd466d4d34f037e1901c48cc5baeb4ac67"
+
+[[package]]
+name = "vetter-macros-core"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8ad1de394331a4f0421ae7470bca1ba49832cd52dc6f822548c68d0390e20502"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
 
 [[package]]
 name = "walkdir"

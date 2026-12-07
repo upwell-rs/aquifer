@@ -4,7 +4,7 @@ use std::error;
 use std::fmt;
 use std::path::PathBuf;
 
-use super::{IncludeError, SelectionError};
+use super::{IncludeError, Invalid, SelectionError};
 use crate::sources::Origin;
 
 /// An error from loading, merging, or binding configuration.
@@ -126,6 +126,16 @@ pub enum ConfigErrorKind {
         path: String,
         key: String,
         type_name: &'static str,
+    },
+
+    /// The value of `type_name` read at `path` decoded, and its
+    /// [`validate`](crate::Config::validate) hook rejected it. Each violation's path is the full
+    /// config path; no violation quotes a value.
+    #[error("invalid config at '{path}' ({type_name}): {invalid}")]
+    Invalid {
+        path: String,
+        type_name: &'static str,
+        invalid: Invalid,
     },
 
     /// A resolver failed while answering a load-time key, such as a profile selector.
