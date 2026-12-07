@@ -40,10 +40,6 @@ pub struct FileEdit<'a> {
 impl<'a> FileEdit<'a> {
     /// An edit of `target`, whose `text` parses to `tree`, refusing the `secrets` and checking
     /// each value by replaying the edits with `edit`, the `EditSet::edit` of the reloader's set.
-    #[allow(
-        dead_code,
-        reason = "only the reloader's edit transaction calls it (aquifer#65)"
-    )]
     pub(crate) fn new(
         target: &'a WriteTarget,
         text: &'a str,
@@ -63,10 +59,6 @@ impl<'a> FileEdit<'a> {
     }
 
     /// The recorded edits, and the tree the edited file must read back as.
-    #[allow(
-        dead_code,
-        reason = "only the reloader's edit transaction calls it (aquifer#65)"
-    )]
     pub(crate) fn into_parts(self) -> (Edits, ConfigValue) {
         (self.edits, self.tree)
     }

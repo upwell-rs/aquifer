@@ -27,10 +27,6 @@ enum Op {
 
 impl Edits {
     /// No edits yet to `file`, the path a parse failure names.
-    #[allow(
-        dead_code,
-        reason = "only the reloader's edit transaction calls it (aquifer#65)"
-    )]
     pub(crate) fn new(file: impl Into<PathBuf>) -> Self {
         Self {
             file: file.into(),
@@ -51,6 +47,14 @@ impl Edits {
         self.ops.push(Op::Remove {
             path: path.to_string(),
         });
+    }
+
+    /// The dotted paths of the recorded `set`s, in order.
+    pub(crate) fn set_paths(&self) -> impl Iterator<Item = &str> {
+        self.ops.iter().filter_map(|op| match op {
+            Op::Set { path, .. } => Some(path.as_str()),
+            Op::Remove { .. } => None,
+        })
     }
 
     /// Drops the last recorded edit, after it failed a check.

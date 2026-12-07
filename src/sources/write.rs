@@ -69,13 +69,6 @@ pub(crate) struct ReadOverride {
 
 impl ReadOverride {
     /// The file at `path`, as the plan names it, reading `value`.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the edit transaction stages through it (aquifer#65)"
-        )
-    )]
     pub(crate) fn new(path: impl Into<PathBuf>, value: ConfigValue) -> Self {
         Self {
             path: path.into(),

@@ -1,0 +1,76 @@
+//! The reloader's write-back: its write targets, and the edits that write them.
+
+#[cfg(feature = "toml")]
+mod edit;
+#[cfg(feature = "toml")]
+mod section;
+mod targets;
+mod verify;
+
+#[cfg(feature = "toml")]
+use std::path::PathBuf;
+
+#[cfg(feature = "toml")]
+use tempfile::TempDir;
+
+#[cfg(feature = "toml")]
+use crate::sources::Env;
+#[cfg(feature = "toml")]
+use crate::{ConfigManager, Files, Reloader, Toml};
+
+/// A config directory whose writable `config.toml` a TOML reloader reads, under the
+/// environment layer `vars` (prefix `APP_`).
+#[cfg(feature = "toml")]
+struct Fixture {
+    dir: TempDir,
+    reloader: Reloader<Toml>,
+}
+
+#[cfg(feature = "toml")]
+impl Fixture {
+    /// `config.toml` holding `text`, or absent with `None`.
+    fn new(text: Option<&str>) -> Self {
+        Self::with_env(text, &[])
+    }
+
+    fn with_env(text: Option<&str>, vars: &[(&str, &str)]) -> Self {
+        Self::with_manager(text, vars, |manager| manager)
+    }
+
+    /// Like [`with_env`](Self::with_env), with the loaded manager passed through `configure`.
+    fn with_manager(
+        text: Option<&str>,
+        vars: &[(&str, &str)],
+        configure: impl FnOnce(ConfigManager<Toml>) -> ConfigManager<Toml>,
+    ) -> Self {
+        let dir = tempfile::Builder::new()
+            .prefix("aquifer-write-")
+            .tempdir()
+            .expect("create a temp config dir");
+
+        if let Some(text) = text {
+            std::fs::write(dir.path().join("config.toml"), text).expect("write the config");
+        }
+
+        let manager = ConfigManager::builder()
+            .formats::<Toml>()
+            .plan(Files::new(dir.path(), "config").writable())
+            .source(Env::from_vars("APP_", vars.iter().copied()))
+            .load()
+            .expect("the load succeeds");
+
+        Self {
+            dir,
+            reloader: Reloader::new(configure(manager)),
+        }
+    }
+
+    fn path(&self) -> PathBuf {
+        self.dir.path().join("config.toml")
+    }
+
+    /// The file's text, `None` when it is absent.
+    fn text(&self) -> Option<String> {
+        std::fs::read_to_string(self.path()).ok()
+    }
+}

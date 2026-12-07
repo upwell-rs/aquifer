@@ -1,5 +1,6 @@
 //! Compile-fail diagnostics of the write-back API: a format set holding a format that cannot
-//! edit is no `EditSet`, and the error says how to make it one.
+//! edit is no `EditSet`, the error says how to make it one, and a reloader over it has no edit
+//! methods.
 
 #![cfg(feature = "write")]
 

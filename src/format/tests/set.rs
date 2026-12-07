@@ -161,3 +161,32 @@ fn first_id_names_the_format_that_parses_first() {
     assert_eq!(<(Zeta, Alpha)>::first_id(), Some(Zeta::ID));
     assert_eq!(first::<(Zeta, Alpha)>().as_deref(), Some("zeta"));
 }
+
+#[test]
+fn parse_by_id_parses_with_the_format_of_that_id_in_every_shape_of_set() {
+    let parsed = |parsed: Option<Result<_, _>>| parsed.map(super::parsed_id);
+
+    assert_eq!(parsed(Nil::parse_by_id(Alpha::ID, "")), None);
+    assert_eq!(
+        parsed(Alpha::parse_by_id(Alpha::ID, "")).as_deref(),
+        Some("alpha")
+    );
+    assert_eq!(parsed(Alpha::parse_by_id(Beta::ID, "")), None);
+    assert_eq!(
+        parsed(<Cons<Gamma, (Delta, Epsilon)>>::parse_by_id(
+            Epsilon::ID,
+            ""
+        ))
+        .as_deref(),
+        Some("epsilon")
+    );
+    assert_eq!(
+        parsed(<(Zeta, Epsilon, Delta, Gamma, Beta, Alpha)>::parse_by_id(
+            Alpha::ID,
+            ""
+        ))
+        .as_deref(),
+        Some("alpha")
+    );
+    assert_eq!(parsed(<(Alpha, Beta)>::parse_by_id(Zeta::ID, "")), None);
+}

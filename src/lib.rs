@@ -23,7 +23,8 @@
 //!
 //! The parser's substitution failure type is [`TemplateError`]; loading and reading report
 //! [`ConfigError`]; reloads report [`ReloadError`]; writing a tree back to text with a
-//! [`Render`] format reports [`RenderError`].
+//! [`Render`] format reports [`RenderError`]. With the `write` feature, writing settings back
+//! to a config file reports `WriteError`.
 //!
 //! # Config types
 //!
@@ -134,6 +135,38 @@ assert_eq!(database.password.expose().as_str(), "hunter2");
 //! freed while a value was rendered. Keep secrets in a resolver such as the
 //! environment rather than in a config file when that matters, and treat `Secret<T>` as
 //! protection against leaking through output, not against reading process memory.
+//!
+//! # Writing settings back
+//!
+//! With the `write` feature, `File::writable` and `Files::writable` mark the files an
+//! application may write, and `Reloader::edit_file` edits one of them in place: the edit sees
+//! the file's own tree alone, is validated like a reload before anything is written, replaces
+//! the file atomically, and is published to every [`Live`] handle before it returns. See the
+//! `write` module for the checks an edit runs and the report it returns.
+//!
+#![cfg_attr(
+    all(feature = "write", feature = "toml"),
+    doc = r#"```
+use aquifer::{ConfigManager, Files, Reloader, Toml, WriteError};
+
+let dir = tempfile::tempdir()?;
+let manager = ConfigManager::builder()
+    .formats::<Toml>()
+    .plan(Files::new(dir.path(), "config").writable())
+    .load()?;
+let reloader = Reloader::new(manager);
+
+let report = reloader.edit_file(|file| {
+    file.set("appearance.mode", "dark")?;
+    Ok::<_, WriteError>(())
+})?;
+
+assert!(report.created);
+assert_eq!(reloader.get::<String>("appearance.mode")?, "dark");
+assert_eq!(std::fs::read_to_string(dir.path().join("config.toml"))?, "[appearance]\nmode = \"dark\"\n");
+# Ok::<(), Box<dyn std::error::Error>>(())
+```"#
+)]
 
 pub mod condition;
 mod de;
@@ -219,4 +252,4 @@ pub use trigger::{
     ReloadTarget, Trigger, TriggerError, WatchHint, Watcher,
 };
 #[cfg(feature = "write")]
-pub use write::{FileEdit, WriteError, WriteErrorKind};
+pub use write::{FileEdit, StagedEdit, WriteError, WriteErrorKind, WriteReport};

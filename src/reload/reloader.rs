@@ -6,6 +6,8 @@ use arc_swap::ArcSwap;
 use serde::de::DeserializeOwned;
 
 use super::binding::TypedBinding;
+#[cfg(feature = "write")]
+use super::edit::EditLock;
 use super::error::ReloadError;
 use super::live::Live;
 use super::staged::StagedReload;
@@ -24,7 +26,7 @@ use crate::{
 /// format feature; name a format, as in `Reloader<Toml>`, to pick a specific one. Cheap to
 /// clone; every clone drives the same state. See the [module docs](super).
 pub struct Reloader<S = Enabled> {
-    shared: Arc<Shared<S>>,
+    pub(super) shared: Arc<Shared<S>>,
 }
 
 /// What every clone of a [`Reloader`] and every [`StagedReload`] shares.
@@ -34,6 +36,9 @@ pub(crate) struct Shared<S> {
     /// The hints of the last failed reload, watched beside the committed ones until a reload
     /// commits. Never part of the committed state.
     failed: ArcSwap<Vec<WatchHint>>,
+    /// Serializes edits of the configuration's files.
+    #[cfg(feature = "write")]
+    pub(crate) edit_lock: Arc<EditLock>,
 }
 
 impl<S> Clone for Reloader<S> {
@@ -74,6 +79,8 @@ impl<S: FormatSet> Reloader<S> {
                 manager,
                 state: ArcSwap::from_pointee(state),
                 failed: ArcSwap::from_pointee(Vec::new()),
+                #[cfg(feature = "write")]
+                edit_lock: Arc::default(),
             }),
         }
     }

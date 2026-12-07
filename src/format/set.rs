@@ -30,6 +30,11 @@ pub trait FormatSet: 'static {
     /// Parses `text` with the set's first format, or `None` when the set is empty.
     fn parse_first(text: &str) -> Option<Result<ConfigValue, TemplateError>>;
 
+    /// Parses `text` with the first format of the set whose [`ID`](Format::ID) is `id`, or
+    /// `None` when no format of the set has it: how a file is read again by the format a
+    /// write target names.
+    fn parse_by_id(id: FormatId, text: &str) -> Option<Result<ConfigValue, TemplateError>>;
+
     /// The id of the first format that claims `extension`, the one
     /// [`parse_by_extension`](Self::parse_by_extension) parses with, or `None` when none does.
     fn id_by_extension(extension: &str) -> Option<FormatId>;
@@ -78,6 +83,10 @@ impl FormatSet for Nil {
         None
     }
 
+    fn parse_by_id(_id: FormatId, _text: &str) -> Option<Result<ConfigValue, TemplateError>> {
+        None
+    }
+
     fn id_by_extension(_extension: &str) -> Option<FormatId> {
         None
     }
@@ -109,6 +118,14 @@ impl<H: Format, Tl: FormatSet> FormatSet for Cons<H, Tl> {
 
     fn parse_first(text: &str) -> Option<Result<ConfigValue, TemplateError>> {
         Some(H::parse(text))
+    }
+
+    fn parse_by_id(id: FormatId, text: &str) -> Option<Result<ConfigValue, TemplateError>> {
+        if H::ID == id {
+            return Some(H::parse(text));
+        }
+
+        Tl::parse_by_id(id, text)
     }
 
     fn id_by_extension(extension: &str) -> Option<FormatId> {
@@ -153,6 +170,10 @@ impl<F: Format> FormatSet for F {
         <Cons<F, Nil>>::parse_first(text)
     }
 
+    fn parse_by_id(id: FormatId, text: &str) -> Option<Result<ConfigValue, TemplateError>> {
+        <Cons<F, Nil>>::parse_by_id(id, text)
+    }
+
     fn id_by_extension(extension: &str) -> Option<FormatId> {
         <Cons<F, Nil>>::id_by_extension(extension)
     }
@@ -183,6 +204,10 @@ macro_rules! tuple_set {
 
             fn parse_first(text: &str) -> Option<Result<ConfigValue, TemplateError>> {
                 <$list>::parse_first(text)
+            }
+
+            fn parse_by_id(id: FormatId, text: &str) -> Option<Result<ConfigValue, TemplateError>> {
+                <$list>::parse_by_id(id, text)
             }
 
             fn id_by_extension(extension: &str) -> Option<FormatId> {

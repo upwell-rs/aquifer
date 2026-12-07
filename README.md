@@ -140,6 +140,46 @@ config tree aquifer keeps for reloads still holds the source text, so prefer `${
 in the file and the value in a resolver such as the environment. `Secret<T>` protects against
 leaking a secret through output, not against reading process memory.
 
+## Writing settings back
+
+With the `write` feature, an application can save a setting the user changed at runtime to the
+config file it was read from. Mark the files it may write; the edit goes to the writable file
+with the highest precedence that exists, or creates the first one the plan requested:
+
+```rust,ignore
+let manager = ConfigManager::builder()
+    .plan(Files::exact("/usr/share/app/config.toml"))         // shipped, never written
+    .plan(Files::new(user_config_dir, "config").writable())    // created on first save
+    .env("APP_")
+    .load()?;
+let reloader = Reloader::new(manager);
+let appearance = reloader.bind_declared::<Appearance>()?;
+
+let report = reloader.edit_file(|file| {
+    file.set("appearance.mode", "dark")?;
+    Ok::<_, aquifer::WriteError>(())
+})?;
+
+assert_eq!(appearance.get().mode, Mode::Dark);    // published before `edit_file` returns
+if !report.shadowed.is_empty() {
+    // APP_APPEARANCE__MODE still overrides the saved choice: tell the user.
+}
+```
+
+- **One file, nothing copied.** The edit sees the file's own tree, and nothing from the
+  environment, a default or another file is written into it.
+- **Validated first.** The edited file is staged like any reload; an edit a bound type rejects
+  fails, and the file is left untouched.
+- **Atomic.** The file is replaced by renaming a fully written temporary file over it, after
+  checking that it still holds what the edit read (`Conflict` otherwise; the edit is not run
+  again).
+- **Checked.** A path through a non-table, a field a bound type declares as `Secret<T>`, a
+  `${…}` template in the file (unless the edit calls `replace_templates()`), and a value the
+  format cannot write are refused. The written text must read back as the edit.
+- `write_section(&value)` writes a `#[config(path = "..")]` type back, only the leaves that
+  changed; `stage_edit(…)?.write()` writes without publishing, for a framework whose own
+  reload picks the change up.
+
 ## Feature flags (`aquifer`)
 
 | Feature | Default | Effect |
@@ -156,7 +196,7 @@ leaking a secret through output, not against reading process memory.
 | `dirs` | yes | Application directories with native or XDG layouts (`etcetera`). |
 | `derive` | yes | `#[derive(Config)]` with static schema and defaults (`aquifer-macros`). |
 | `zeroize` | no | `Zeroize` for `Secret<T>`, and `Secret<Zeroizing<T>>` that wipes its value on drop (`zeroize`). |
-| `write` | no | Writing settings back to a config file (aquifer#65), in progress: so far `File::writable` and `Files::writable` mark the files an application may write, and `Reloader::write_target` and `Reloader::write_targets` list them as `WriteTarget`s. |
+| `write` | no | Writing settings back to a config file (aquifer#65): `File::writable` and `Files::writable` mark the files an application may write, and `Reloader::edit_file`, `edit_file_at`, `stage_edit` and `write_section` edit one of them in place, validate the edit like a reload, replace the file atomically and publish it. Every built-in format writes back. |
 
 By default, `ConfigManager` and `Reloader` read with `Enabled`, the format set built from every
 active format feature, in the order of the table above. To read one specific format, name it:
