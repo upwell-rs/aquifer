@@ -4,6 +4,8 @@ use serde_yaml_ng::Value as YamlValue;
 
 use super::render::limits::{Ints, Limits};
 use super::render::node::render_with;
+#[cfg(feature = "write")]
+use super::{Edit, Rewrite};
 use super::{Format, FormatId, Render, RenderError, SyntaxError};
 use crate::error::{TemplateError, TemplateErrorKind};
 use crate::value::{ConfigStr, ConfigValue};
@@ -107,5 +109,15 @@ const LIMITS: Limits = Limits {
 impl Render for Yaml {
     fn render(value: &ConfigValue) -> Result<String, RenderError> {
         render_with(Self::ID, &LIMITS, value, serde_yaml_ng::to_string)
+    }
+}
+
+/// Rewrites the whole document with its [`Render`] impl.
+#[cfg(feature = "write")]
+impl Edit for Yaml {
+    type Document = Rewrite<Self>;
+
+    fn open(text: &str) -> Result<Self::Document, TemplateError> {
+        Rewrite::open(text)
     }
 }

@@ -3,6 +3,8 @@
 use super::render::limits::{Ints, Limits};
 use super::render::node::render_with;
 use super::tree::Raw;
+#[cfg(feature = "write")]
+use super::{Edit, Rewrite};
 use super::{Format, FormatId, Render, RenderError, SyntaxError};
 use crate::error::{TemplateError, TemplateErrorKind};
 use crate::value::ConfigValue;
@@ -41,5 +43,15 @@ impl Render for Ron {
         render_with(Self::ID, &LIMITS, value, |node| {
             ron::ser::to_string_pretty(node, ron::ser::PrettyConfig::default())
         })
+    }
+}
+
+/// Rewrites the whole document with its [`Render`] impl.
+#[cfg(feature = "write")]
+impl Edit for Ron {
+    type Document = Rewrite<Self>;
+
+    fn open(text: &str) -> Result<Self::Document, TemplateError> {
+        Rewrite::open(text)
     }
 }

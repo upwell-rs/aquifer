@@ -3,6 +3,8 @@
 use super::render::limits::{Ints, Limits};
 use super::render::node::render_with;
 use super::tree::Raw;
+#[cfg(feature = "write")]
+use super::{Edit, Rewrite};
 use super::{Format, FormatId, Render, RenderError, SyntaxError};
 use crate::error::{TemplateError, TemplateErrorKind};
 use crate::value::ConfigValue;
@@ -43,5 +45,15 @@ const LIMITS: Limits = Limits {
 impl Render for Json5 {
     fn render(value: &ConfigValue) -> Result<String, RenderError> {
         render_with(Self::ID, &LIMITS, value, json5::to_string)
+    }
+}
+
+/// Rewrites the whole document with its [`Render`] impl.
+#[cfg(feature = "write")]
+impl Edit for Json5 {
+    type Document = Rewrite<Self>;
+
+    fn open(text: &str) -> Result<Self::Document, TemplateError> {
+        Rewrite::open(text)
     }
 }

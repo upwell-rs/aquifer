@@ -11,6 +11,8 @@
 ))]
 mod builtin;
 mod dispatch;
+#[cfg(feature = "write")]
+mod edit;
 mod render;
 #[cfg(any(
     feature = "json",

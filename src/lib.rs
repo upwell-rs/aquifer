@@ -156,6 +156,8 @@ mod trigger;
 mod value;
 #[cfg(feature = "watch")]
 pub mod watch;
+#[cfg(feature = "write")]
+pub mod write;
 
 #[cfg(feature = "derive")]
 pub use aquifer_macros::Config;
@@ -198,6 +200,8 @@ pub use format::{
     Cons, Enabled, Format, FormatId, FormatSet, Nil, Render, RenderError, RenderErrorKind,
     RenderSet, SyntaxError,
 };
+#[cfg(feature = "write")]
+pub use format::{Edit, EditSet};
 pub use managed::{
     ConfigBinding, ConfigDefaults, ConfigError, ConfigErrorKind, ConfigManager,
     ConfigManagerBuilder, ConfigOverlay, ConfigOverlayError, ConfigPath, ConfigProperties,
@@ -214,3 +218,5 @@ pub use trigger::{
     AsyncReloadTarget, DriverHandle, ReloadCause, ReloadDriver, ReloadRequests, ReloadSummary,
     ReloadTarget, Trigger, TriggerError, WatchHint, Watcher,
 };
+#[cfg(feature = "write")]
+pub use write::{WriteError, WriteErrorKind};
