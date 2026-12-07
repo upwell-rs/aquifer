@@ -259,7 +259,9 @@ the hook.
     - opting in with `#[config(validate)]`;
     - that nested types need `#[config(validate)]` too;
     - not deriving vetter's `Validate` as well;
-    - the hand-written hook.
+    - the hand-written hook;
+    - that with vetter's `ValidateExt` also in scope, `value.validate()` is ambiguous between the
+      two traits, so call `Config::validate(&value)`.
   - **The README:** the `validate` row in the feature table, and a short "Validation" section.
 
 - [ ] **Step 6: Run `just check`.** Expected: exit 0. That includes `validate` alone, which must
