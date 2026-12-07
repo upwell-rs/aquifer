@@ -18,7 +18,7 @@ dependencies = [
 
 [[package]]
 name = "aquifer"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "aquifer-macros",
  "aquifer-value",
@@ -48,7 +48,7 @@ dependencies = [
 
 [[package]]
 name = "aquifer-macros"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "aquifer-value",
  "proc-macro2",
@@ -60,7 +60,7 @@ dependencies = [
 
 [[package]]
 name = "aquifer-value"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "json5",
  "ron",
