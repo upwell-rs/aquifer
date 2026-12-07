@@ -40,7 +40,7 @@ fn syntax_error(text: &str, error: &toml::de::Error) -> SyntaxError {
 }
 
 /// Normalizes a parsed TOML value into the shared [`ConfigValue`] tree, parsing
-/// placeholders in every string leaf. Datetimes are rendered to their TOML string
+/// placeholders in every string leaf, whose errors name the leaf's key. Datetimes are rendered to their TOML string
 /// form (a literal leaf), so they round-trip into `String` targets.
 fn from_toml(value: TomlValue) -> Result<ConfigValue, ParseError> {
     let normalized = match value {
@@ -53,8 +53,8 @@ fn from_toml(value: TomlValue) -> Result<ConfigValue, ParseError> {
         TomlValue::Array(items) => {
             let mut out = Vec::with_capacity(items.len());
 
-            for item in items {
-                out.push(from_toml(item)?);
+            for (index, item) in items.into_iter().enumerate() {
+                out.push(from_toml(item).map_err(|error| error.under_index(index))?);
             }
 
             ConfigValue::Array(out)
@@ -64,7 +64,9 @@ fn from_toml(value: TomlValue) -> Result<ConfigValue, ParseError> {
             let mut out = Vec::with_capacity(table.len());
 
             for (key, item) in table {
-                out.push((key, from_toml(item)?));
+                let item = from_toml(item).map_err(|error| error.under_key(&key))?;
+
+                out.push((key, item));
             }
 
             ConfigValue::Table(out)

@@ -140,6 +140,47 @@ assert_eq!(manager.get_declared::<Pool>()?.size, 4);
 ```"#
 )]
 //!
+//! # Base defaults
+//!
+//! An application can own one base config, set with [`ConfigManagerBuilder::defaults`], which
+//! states its defaults per path in one place. Every plan and source merges over it whatever the
+//! call order, and the field defaults of the bound types fill only what it leaves out: field
+//! defaults, then the base, then each plan and source in turn. It is listed first in
+//! [`sources`](ConfigManager::sources) and is never written back. The keys it sets under a
+//! bound type's path are checked against that type, so a misspelled field is an error rather
+//! than a silently unused default.
+//!
+//! With the `embed` feature, `aquifer::defaults!` reads the file at compile time, relative to
+//! the crate's `Cargo.toml`, and parses it with the same code that reads files at runtime. A
+//! syntax error (with its line and column) or a malformed `${…}` placeholder (with its key) is
+//! a compile error, and loading never parses the file again:
+//!
+#![cfg_attr(
+    all(feature = "embed", feature = "toml"),
+    doc = r#"```
+use aquifer::sources::Memory;
+use aquifer::{ConfigManager, Defaults, Toml};
+
+static DEFAULTS: Defaults = aquifer::defaults!("tests/fixtures/defaults.toml");
+
+let manager = ConfigManager::builder()
+    .defaults(&DEFAULTS)
+    .source(Memory::new(Toml, "name = \"mine\"\n"))
+    .load()?;
+
+assert_eq!(manager.get::<String>("name")?, "mine");
+assert_eq!(manager.get::<String>("server.host")?, "localhost");
+# Ok::<(), aquifer::ConfigError>(())
+```"#
+)]
+//!
+//! A format the macro cannot run, such as one of your own, goes through [`Defaults::parse`],
+//! which parses the text once, when the manager is built.
+//!
+//! **The file is compiled into the binary in plain text,** whichever way it is read, so it
+//! must not hold secrets: write a `${…}` placeholder for each, resolved from the environment
+//! or another resolver when the value is read.
+//!
 //! # Secrets
 //!
 //! Wrap a credential in [`Secret<T>`] to keep it out of formatted output. A `Secret<T>` field
@@ -245,6 +286,8 @@ pub mod write;
 pub use aquifer_macros::Config;
 #[cfg(all(test, not(feature = "derive")))]
 use aquifer_macros::Config;
+#[cfg(feature = "embed")]
+pub use aquifer_macros::defaults;
 
 #[cfg(test)]
 extern crate self as aquifer;

@@ -1,6 +1,6 @@
 [package]
 name = "aquifer-macros"
-description = "The `#[derive(Config)]` macro for aquifer; use it through `aquifer::Config`."
+description = "The `#[derive(Config)]` and `defaults!` macros for aquifer; use them through `aquifer`."
 version.workspace = true
 rust-version.workspace = true
 edition.workspace = true
@@ -20,8 +20,22 @@ workspace = true
 # Forwarded by `aquifer`'s `serde-blanket`: the derive emits no `Codec`, which aquifer's blanket
 # impl then provides, and rejects `#[config(codec = manual)]`. Enable it through `aquifer`.
 serde-blanket = []
+# `defaults!`: a base config file parsed at compile time with `aquifer-value`. Enable it through
+# `aquifer`'s `embed` feature, which also forwards the format features below.
+embed = ["dep:aquifer-value"]
+# The formats `defaults!` can parse, each forwarded from `aquifer`'s feature of the same name.
+toml = ["aquifer-value?/toml"]
+yaml = ["aquifer-value?/yaml"]
+json = ["aquifer-value?/json"]
+json5 = ["aquifer-value?/json5"]
+ron = ["aquifer-value?/ron"]
+sonic-rs = ["aquifer-value?/sonic-rs"]
 
 [dependencies]
+aquifer-value = { workspace = true, optional = true }
 proc-macro2 = { workspace = true }
 quote = { workspace = true }
 syn = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

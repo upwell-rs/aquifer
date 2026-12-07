@@ -49,9 +49,11 @@ dependencies = [
 name = "aquifer-macros"
 version = "0.0.0"
 dependencies = [
+ "aquifer-value",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+ "tempfile",
 ]
 
 [[package]]

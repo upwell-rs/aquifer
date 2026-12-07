@@ -141,6 +141,10 @@ impl<P, S: FormatSet> ConfigManagerBuilder<P, S> {
     /// The keys it sets under a bound type's path must be fields of that type (or their serde
     /// aliases): the first typed read of that binding fails with
     /// [`UnknownDefault`](crate::ConfigErrorKind::UnknownDefault) otherwise.
+    ///
+    /// Pass a `static` built by `aquifer::defaults!` (the `embed` feature) as
+    /// `.defaults(&DEFAULTS)`, or a [`Defaults::parse`] result. The base is compiled into the
+    /// binary in plain text, so keep secrets out of it and use `${…}` placeholders for them.
     pub fn defaults(self, defaults: impl Into<Defaults>) -> Self {
         Self {
             defaults: Some(defaults.into()),

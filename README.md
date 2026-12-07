@@ -40,7 +40,8 @@ println!("port {}", server.get().port);
 | Path | Crate |
 |---|---|
 | `/` (root) | `aquifer`, the configuration core. |
-| `crates/aquifer-macros` | `#[derive(Config)]`, re-exported as `aquifer::Config`. |
+| `crates/aquifer-macros` | `#[derive(Config)]` and `defaults!`, re-exported as `aquifer::Config` and `aquifer::defaults!`. |
+| `crates/aquifer-value` | The `ConfigValue` tree, `${…}` templates, `Format`, format sets and the built-in parsers, re-exported by `aquifer` at its own paths. `defaults!` parses with it at compile time. |
 | `crates/*` | Companion crates for heavy dependencies, as they are split out (aquifer#11). Formats and profiles are features of `aquifer` instead. |
 
 The root crate holds two layers. The **parser** is the format-agnostic core: a normalized
@@ -80,7 +81,38 @@ let manager = ConfigManager::builder().file("app.toml").env("APP_").load()?;
 4. A probe is a layer only when layered.
 
 A staged `ConfigOverlay` merges above every layer, and bound defaults fill only the leaves
-still missing, below every layer.
+still missing, below every layer. From the bottom up, the order is: field defaults, then the
+base defaults, then every plan and source in call order, then the overlay.
+
+### Base defaults
+
+An application can own one base config, set with `.defaults(…)`, that states its defaults per
+path in one place. It is the first layer of every load and reload, below every plan and source
+whatever the call order, and above the field defaults of the bound types, which fill only what
+it leaves out. It is listed first in `sources()` and never written back. Under a bound type's
+path, a key the type doesn't declare (a misspelled field) is an `UnknownDefault` error at the
+first read of that binding.
+
+With the `embed` feature, `aquifer::defaults!` reads the file at compile time, relative to the
+crate's `Cargo.toml`, and parses it with the code that reads files at runtime, so a syntax
+error (with its line and column) or a malformed `${…}` (with its key) is a compile error:
+
+```rust,ignore
+static DEFAULTS: Defaults = aquifer::defaults!("config/defaults.toml");
+
+let manager = ConfigManager::builder()
+    .defaults(&DEFAULTS)
+    .file("app.toml")
+    .env("APP_")
+    .load()?;
+```
+
+The format is chosen by extension among the format features that are on, or named with
+`format = Json5`. A custom format goes through `Defaults::parse::<MyFormat>(label, text)`
+instead, which parses once when the manager is built.
+
+**The file is compiled into the binary in plain text, so it must not hold secrets.** Write a
+`${…}` placeholder for each one, resolved from the environment or another resolver.
 
 Formats are types. The manager reads with a `FormatSet`, `Enabled` by default (every
 built-in format whose feature is on), and every plan searches with it: a file's format is
@@ -254,6 +286,7 @@ if !report.shadowed.is_empty() {
 | `dirs` | yes | Application directories with native or XDG layouts (`etcetera`). |
 | `serde` | yes | The serde bridge: `ConfigReader::serde`, `Serde<T>`, `codec_via_serde!`, the `Codec` impls of `Duration` and the `std::net` addresses, and `schema::trace`. Formats parse through serde either way. |
 | `derive` | yes | `#[derive(Config)]` with static schema and defaults, and a `Codec` through serde (`aquifer-macros`; implies `serde`). |
+| `embed` | no | `aquifer::defaults!`: a base defaults file read, parsed and checked at compile time and embedded as a static tree for `ConfigManagerBuilder::defaults` (`aquifer-macros`, which then compiles the parsers of the format features that are on for the build host too). |
 | `serde-blanket` | no | Every `Deserialize` type is a `Codec`, read through serde, in place of the built-in impls; the derive then implements no `Codec`. The one feature that changes existing API: see [Every serde type as a `Codec`](#every-serde-type-as-a-codec-serde-blanket) for its cost (implies `serde`). |
 | `zeroize` | no | `Zeroize` for `Secret<T>`, and `Secret<Zeroizing<T>>` that wipes its value on drop (`zeroize`). |
 | `write` | no | Writing settings back to a config file (aquifer#65): `File::writable` and `Files::writable` mark the files an application may write, and `Reloader::edit_file`, `edit_file_at`, `stage_edit` and `write_section` edit one of them in place, validate the edit like a reload, replace the file atomically and publish it. Every built-in format writes back. |

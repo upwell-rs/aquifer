@@ -22,9 +22,16 @@ use crate::{ConfigValue, StaticValue, TemplateError, TemplateErrorKind};
 /// it leaves out. It is listed first in [`sources`](crate::ConfigManager::sources), as
 /// [`Origin::Memory`] with its label, and is never written back.
 ///
-/// Build one with [`parse`](Self::parse), which reads text in any [`Format`] once. The text is
-/// usually `include_str!`ed, which compiles it into the binary in plain text, so keep secrets out
-/// of it and use `${…}` placeholders for them instead.
+/// With the `embed` feature, `aquifer::defaults!("config/defaults.toml")` builds one at compile
+/// time: it reads the file relative to the crate's `Cargo.toml`, picks a built-in format by its
+/// extension (or `format = Name`), and makes a syntax error or a malformed `${…}` placeholder a
+/// compile error. Its value is usable in a `static`, passed as `.defaults(&DEFAULTS)`. For any
+/// other [`Format`], such as one of your own, [`parse`](Self::parse) reads the text once at
+/// runtime.
+///
+/// Either way the text is compiled into the binary in plain text (`defaults!` embeds it, and
+/// [`parse`](Self::parse) is usually given an `include_str!`), so it must not hold secrets: use
+/// `${…}` placeholders for them instead.
 #[derive(Clone)]
 pub struct Defaults {
     label: Cow<'static, str>,

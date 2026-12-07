@@ -1,0 +1,5 @@
+error: no built-in format reads `.ini` files; name one with `format = ..` (`Toml`, `Yaml`, `SonicJson`, `Json`, `Json5`, `Ron`), or parse a custom format at runtime with `Defaults::parse`
+ --> tests/ui_embed/unknown_extension.rs:3:48
+  |
+3 | static DEFAULTS: Defaults = aquifer::defaults!("config/defaults.ini");
+  |                                                ^^^^^^^^^^^^^^^^^^^^^
