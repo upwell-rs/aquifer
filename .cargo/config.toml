@@ -3,4 +3,4 @@
 # The features are every feature but `serde-blanket`, which compiles the built-in `Codec` impls
 # out and is linted on its own (`just blanket`). Keep the list in step with the justfile, CI
 # and `[package.metadata.docs.rs]`.
-lint = "clippy --workspace --all-targets --features toml,yaml,json,json5,ron,sonic-rs,profiles,watch,tokio,dirs,serde,derive,embed,write,zeroize --locked -- -D warnings"
+lint = "clippy --workspace --all-targets --features toml,yaml,json,json5,ron,sonic-rs,profiles,watch,tokio,dirs,serde,derive,embed,validate,write,zeroize --locked -- -D warnings"

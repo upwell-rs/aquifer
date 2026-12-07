@@ -1,4 +1,4 @@
-error: unknown `#[config]` key `paht` on a type; expected `name`, `path`, `crate` or `codec`
+error: unknown `#[config]` key `paht` on a type; expected `name`, `path`, `crate`, `codec` or `validate`
  --> tests/ui/unknown_container_key.rs:5:10
   |
 5 | #[config(paht = "app.http")]

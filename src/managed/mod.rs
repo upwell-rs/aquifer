@@ -11,6 +11,7 @@ mod dirs;
 mod discovery;
 mod error;
 mod include;
+mod invalid;
 mod overlay;
 mod selection;
 mod snapshot;
@@ -26,6 +27,9 @@ pub use dirs::DirectoriesResolver;
 pub(crate) use discovery::Discovered;
 pub use error::{ConfigError, ConfigErrorKind};
 pub use include::IncludeError;
+#[cfg(feature = "validate")]
+pub use invalid::invalid_from_vetter;
+pub use invalid::{Invalid, Violation};
 #[cfg(feature = "write")]
 pub(crate) use overlay::is_property_path;
 pub use overlay::{ConfigOverlay, ConfigOverlayError};
@@ -112,6 +116,51 @@ pub trait Config: Codec + Send + Sync + 'static {
     /// same.
     fn undeclared_schema() -> ValueSchema {
         ValueSchema::Any
+    }
+
+    /// Checks a decoded value. Every typed read and every reload staging calls it right after
+    /// decoding, and a failure is a [`ConfigErrorKind::Invalid`] naming each violation at its
+    /// full config path, so a reload that fails it keeps the previous value live.
+    ///
+    /// Accepts every value by default. With the `validate` feature, `#[derive(Config)]` fills
+    /// it from vetter's `#[validate(..)]` rules when the type carries `#[config(validate)]`. A
+    /// hand-written impl may override it with any check, recording each violation's path
+    /// relative to the value:
+    ///
+    /// ```
+    /// use aquifer::{Codec, Config, ConfigReader, Invalid, Resolve, TemplateError};
+    ///
+    /// /// A pool whose bounds must be ordered.
+    /// struct Pool {
+    ///     min: u32,
+    ///     max: u32,
+    /// }
+    ///
+    /// impl Codec for Pool {
+    ///     fn decode<R: Resolve>(mut reader: ConfigReader<'_, '_, R>) -> Result<Self, TemplateError> {
+    ///         Ok(Self { min: reader.get("min")?, max: reader.get("max")? })
+    ///     }
+    /// }
+    ///
+    /// impl Config for Pool {
+    ///     const NAME: &'static str = "Pool";
+    ///
+    ///     fn validate(&self) -> Result<(), Invalid> {
+    ///         let mut invalid = Invalid::new();
+    ///
+    ///         if self.min > self.max {
+    ///             invalid.push("min", "order", "must not exceed max");
+    ///         }
+    ///
+    ///         invalid.into_result()
+    ///     }
+    /// }
+    ///
+    /// assert!(Config::validate(&Pool { min: 1, max: 4 }).is_ok());
+    /// assert_eq!(Config::validate(&Pool { min: 9, max: 4 }).unwrap_err().len(), 1);
+    /// ```
+    fn validate(&self) -> Result<(), Invalid> {
+        Ok(())
     }
 }
 

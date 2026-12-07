@@ -23,6 +23,9 @@ serde-blanket = []
 # `defaults!`: a base config file parsed at compile time with `aquifer-value`. Enable it through
 # `aquifer`'s `embed` feature, which also forwards the format features below.
 embed = ["dep:aquifer-value"]
+# `#[config(validate)]`: the derive also expands vetter's `#[validate(..)]` rules, via
+# `vetter-macros-core`. Enable it through `aquifer`'s `validate` feature.
+validate = ["dep:vetter-macros-core"]
 # The formats `defaults!` can parse, each forwarded from `aquifer`'s feature of the same name.
 toml = ["aquifer-value?/toml"]
 yaml = ["aquifer-value?/yaml"]
@@ -36,6 +39,7 @@ aquifer-value = { workspace = true, optional = true }
 proc-macro2 = { workspace = true }
 quote = { workspace = true }
 syn = { workspace = true }
+vetter-macros-core = { workspace = true, optional = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

@@ -19,13 +19,14 @@ mod root;
 /// declares `codec = manual`. With aquifer's `serde-blanket` feature it implements no `Codec`
 /// (aquifer's blanket impl reads every `Deserialize` type), and `codec = manual` is an error.
 ///
-/// `#[config(..)]` is the only helper attribute:
+/// `#[config(..)]` is the derive's own helper attribute:
 ///
 /// - on the type: `name = ".."` (the display name; defaults to the type's name),
 ///   `path = ".."` (implements `ConfigPath`, so the type works with `get_declared` and the
 ///   other `*_declared` APIs), `crate = path` (where aquifer is, for a crate that
-///   re-exports it; defaults to `::aquifer`), and `codec = manual` (no `Codec` impl: you
-///   write it, for a type serde cannot read; the schema and defaults are derived as usual);
+///   re-exports it; defaults to `::aquifer`), `codec = manual` (no `Codec` impl: you
+///   write it, for a type serde cannot read; the schema and defaults are derived as usual),
+///   and `validate` (see below);
 /// - on a named field: `default = ".."`, a template merged under the config, resolved through
 ///   the usual `${..}` placeholders;
 /// - on a named field: `nested`, for a field holding another config section (a
@@ -47,7 +48,15 @@ mod root;
 /// `default`, `flatten`, `transparent`, `tag`, `content` and `untagged` are read, so the
 /// schema and the defaults use the names serde deserializes. Generic types and unions are
 /// rejected.
-#[proc_macro_derive(Config, attributes(config))]
+///
+/// `#[config(validate)]`, with aquifer's `validate` feature, also expands
+/// [vetter](https://docs.rs/vetter)'s rules, written as vetter documents them in
+/// `#[validate(..)]` attributes on the fields and the type, and overrides `Config::validate`
+/// to run them all, so every typed read and reload staging checks the value. It works on
+/// structs only. A `#[validate(nested)]` field's type needs `#[config(validate)]` too, and the
+/// type must not also derive vetter's `Validate`. Without `#[config(validate)]`, the
+/// `#[validate(..)]` attributes do nothing; without the feature, the flag is a compile error.
+#[proc_macro_derive(Config, attributes(config, validate))]
 pub fn derive_config(input: TokenStream) -> TokenStream {
     let item = parse_macro_input!(input as DeriveInput);
 

@@ -230,6 +230,33 @@ config tree aquifer keeps for reloads still holds the source text, so prefer `${
 in the file and the value in a resolver such as the environment. `Secret<T>` protects against
 leaking a secret through output, not against reading process memory.
 
+## Validation
+
+A config can decode cleanly and still be wrong. With the `validate` feature,
+`#[config(validate)]` makes `#[derive(Config)]` also expand [vetter](https://docs.rs/vetter)'s
+rules, written as vetter documents them:
+
+```rust,ignore
+#[derive(serde::Deserialize, Config)]
+#[config(path = "server", validate)]
+struct Server {
+    #[validate(length(min = 1, max = 253))]
+    host: String,
+    #[validate(range(min = 1, max = 65535))]
+    port: u16,
+    #[validate(nested)]
+    pool: Pool, // `Pool` carries `#[config(validate)]` too
+}
+```
+
+Every typed read and every reload staging then checks the value. A failure is
+`ConfigErrorKind::Invalid`, listing every violation at its full config path (`server.port`,
+`server.pool.max`) and never the value, and a reload it rejects keeps the previous value live.
+Nothing is checked unless the type opts in, and a hand-written `impl Config` can override
+`Config::validate` with any check. Don't also derive vetter's `Validate` on the type; a
+`schema = check` function names vetter's `ValidationError`, so its crate depends on `vetter`
+(`default-features = false`).
+
 ## Writing settings back
 
 With the `write` feature, an application can save a setting the user changed at runtime to the
@@ -287,6 +314,7 @@ if !report.shadowed.is_empty() {
 | `serde` | yes | The serde bridge: `ConfigReader::serde`, `Serde<T>`, `codec_via_serde!`, the `Codec` impls of `Duration` and the `std::net` addresses, and `schema::trace`. Formats parse through serde either way. |
 | `derive` | yes | `#[derive(Config)]` with static schema and defaults, and a `Codec` through serde (`aquifer-macros`; implies `serde`). |
 | `embed` | no | `aquifer::defaults!`: a base defaults file read, parsed and checked at compile time and embedded as a static tree for `ConfigManagerBuilder::defaults` (`aquifer-macros`, which then compiles the parsers of the format features that are on for the build host too). |
+| `validate` | no | `#[config(validate)]`: the derive also expands vetter's `#[validate(..)]` rules into `Config::validate`, so typed reads and reloads check the value (`vetter`, `vetter-macros-core`; implies `derive`). |
 | `serde-blanket` | no | Every `Deserialize` type is a `Codec`, read through serde, in place of the built-in impls; the derive then implements no `Codec`. The one feature that changes existing API: see [Every serde type as a `Codec`](#every-serde-type-as-a-codec-serde-blanket) for its cost (implies `serde`). |
 | `zeroize` | no | `Zeroize` for `Secret<T>`, and `Secret<Zeroizing<T>>` that wipes its value on drop (`zeroize`). |
 | `write` | no | Writing settings back to a config file (aquifer#65): `File::writable` and `Files::writable` mark the files an application may write, and `Reloader::edit_file`, `edit_file_at`, `stage_edit` and `write_section` edit one of them in place, validate the edit like a reload, replace the file atomically and publish it. Every built-in format writes back. |

@@ -28,7 +28,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.140"
 serde_yaml_ng = "0.10"
 sonic-rs = "0.5"
-syn = { version = "2.0.119", features = ["full"] }
+syn = { version = "3.0.10", features = ["full"] }
 tempfile = "3"
 thiserror = "2"
 tokio = "1"
@@ -36,6 +36,9 @@ toml = "1.1"
 toml_edit = "0.25"
 tracing = "0.1"
 trybuild = "1"
+# The runtime crate only: aquifer's own derive expands the rules through `vetter-macros-core`.
+vetter = { version = "0.1", default-features = false }
+vetter-macros-core = "0.1"
 windows-sys = "0.61"
 yaml-edit = { version = "0.3", default-features = false }
 zeroize = "1.8"
@@ -100,6 +103,9 @@ embed = ["dep:aquifer-macros", "aquifer-macros/embed"]
 # feature that changes existing API rather than adding to it (see the README), so the gates run
 # every other feature together and this one in a job of its own.
 serde-blanket = ["serde", "aquifer-macros?/serde-blanket"]
+# `#[config(validate)]`: `#[derive(Config)]` also expands vetter's `#[validate(..)]` rules and
+# fills `Config::validate` with them, so every typed read and reload staging checks the value.
+validate = ["derive", "dep:vetter", "aquifer-macros/validate"]
 # Writing changed settings back to a config file: `File::writable`, `Files::writable`,
 # `Reloader::edit_file` and the per-format editors (aquifer#65), which keep a file's comments and
 # layout: `toml_edit` for TOML, `jsonc-parser` for the JSON family and `yaml-edit` for YAML.
@@ -110,7 +116,7 @@ zeroize = ["dep:zeroize"]
 [package.metadata.docs.rs]
 # Every feature but `serde-blanket`, which takes the built-in `Codec` impls away (the gates'
 # `cargo lint`, `just test` and `just doc` use the same list).
-features = ["toml", "yaml", "json", "json5", "ron", "sonic-rs", "profiles", "watch", "tokio", "dirs", "serde", "derive", "embed", "write", "zeroize"]
+features = ["toml", "yaml", "json", "json5", "ron", "sonic-rs", "profiles", "watch", "tokio", "dirs", "serde", "derive", "embed", "validate", "write", "zeroize"]
 
 [dependencies]
 aquifer-macros = { workspace = true, optional = true }
@@ -131,6 +137,7 @@ yaml-edit = { workspace = true, optional = true }
 etcetera = { workspace = true, optional = true }
 notify = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true, features = ["rt", "signal", "sync", "time"] }
+vetter = { workspace = true, optional = true }
 zeroize = { workspace = true, optional = true, features = ["serde"] }
 
 [target.'cfg(unix)'.dependencies]
