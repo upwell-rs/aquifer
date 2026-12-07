@@ -81,6 +81,9 @@ pub enum ConfigShape {
 pub struct FieldSchema {
     /// The key serde deserializes the field from (after `rename`/`rename_all`).
     pub name: &'static str,
+    /// The other keys serde accepts for the field (`#[serde(alias = "..")]`), in declaration
+    /// order.
+    pub aliases: &'static [&'static str],
     /// The Rust field identifier.
     pub ident: &'static str,
     /// The field's `///` documentation.
@@ -115,6 +118,7 @@ impl fmt::Debug for FieldSchema {
 
         f.debug_struct("FieldSchema")
             .field("name", &self.name)
+            .field("aliases", &self.aliases)
             .field("declared_type", &self.declared_type)
             .field("default", &default)
             .field("required", &self.required)

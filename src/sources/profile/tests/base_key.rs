@@ -145,7 +145,7 @@ mod toml {
         let plan = ProfilePlan::new(Files::new(dir.path().to_path_buf(), "application"), pattern)
             .profiles(by_base_key());
 
-        let run = run::<Toml, _>(plan, Phase::Load, &ResolverChain::empty())?;
+        let run = run::<Toml, _>(plan, Phase::Load, &ResolverChain::empty(), None)?;
 
         Ok(run
             .plan

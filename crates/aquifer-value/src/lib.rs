@@ -14,6 +14,6 @@ mod parse;
 mod value;
 
 pub use error::{ParseError, ParseErrorKind};
-pub use value::{ConfigStr, ConfigValue, Placeholder, Segment};
+pub use value::{ConfigStr, ConfigValue, Placeholder, Segment, StaticValue};
 #[doc(hidden)]
 pub use value::{StrKind, ToValueError, lookup_path, to_value};

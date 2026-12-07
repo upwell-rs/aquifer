@@ -255,7 +255,9 @@ pub mod __private {
     pub use crate::defaults::{Direct, NestedDefaults, Optional, Pointer};
 }
 
-pub use aquifer_value::{ConfigStr, ConfigValue, ParseError, ParseErrorKind, Placeholder, Segment};
+pub use aquifer_value::{
+    ConfigStr, ConfigValue, ParseError, ParseErrorKind, Placeholder, Segment, StaticValue,
+};
 #[cfg(feature = "serde")]
 pub use codec::Serde;
 pub use codec::{Codec, ConfigReader, MapReader, NodeKind, SeqReader, decode, decode_in};
@@ -290,8 +292,8 @@ pub use format::{
 pub use format::{Edit, EditSet};
 pub use managed::{
     Config, ConfigBinding, ConfigDefaults, ConfigError, ConfigErrorKind, ConfigManager,
-    ConfigManagerBuilder, ConfigOverlay, ConfigOverlayError, ConfigPath, DirectoriesResolver,
-    IncludeError, SelectionError,
+    ConfigManagerBuilder, ConfigOverlay, ConfigOverlayError, ConfigPath, Defaults,
+    DirectoriesResolver, IncludeError, SelectionError,
 };
 // The loading primitives an application names next to `ConfigManager`, and the profile plan
 // built from them. Every other source and plan type stays under `aquifer::sources`.

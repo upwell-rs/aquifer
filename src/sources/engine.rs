@@ -11,7 +11,7 @@ use super::source::Source;
 #[cfg(feature = "write")]
 use super::write::{Candidate, ReadOverride};
 use crate::format::FormatSet;
-use crate::managed::{ConfigError, ConfigErrorKind, merge_into};
+use crate::managed::{BaseLayer, ConfigError, ConfigErrorKind, merge_into};
 use crate::{ConfigValue, ResolverChain, WatchHint};
 
 /// The most rounds a plan may take, so a plan that never finishes fails instead of spinning.
@@ -51,8 +51,8 @@ impl From<Failed> for ConfigError {
     }
 }
 
-/// Runs `plan` from an empty table for a run that reads with the format set `S`, resolving
-/// with `resolvers`.
+/// Runs `plan` from `base`, or an empty table without one, for a run that reads with the format
+/// set `S`, resolving with `resolvers`. The base is the run's first layer, so the plan sees it.
 ///
 /// An absent required source is [`ConfigErrorKind::MissingSource`], a plan still continuing after
 /// [`MAX_ROUNDS`] is [`ConfigErrorKind::RoundLimit`], and layering a probe of another run is
@@ -62,8 +62,9 @@ pub(crate) fn run<S: FormatSet, P: Plan<S>>(
     plan: P,
     phase: Phase,
     resolvers: &ResolverChain,
+    base: Option<&BaseLayer>,
 ) -> Result<Run<P>, Failed> {
-    run_in::<S, P>(plan, phase, resolvers, Layers::new())
+    run_in::<S, P>(plan, phase, resolvers, Layers::new(base))
 }
 
 /// Like [`run`], with `staged` in place of the disk for the source whose write target is its
@@ -73,9 +74,10 @@ pub(crate) fn run_overriding<S: FormatSet, P: Plan<S>>(
     plan: P,
     phase: Phase,
     resolvers: &ResolverChain,
+    base: Option<&BaseLayer>,
     staged: ReadOverride,
 ) -> Result<Run<P>, Failed> {
-    let mut layers = Layers::new();
+    let mut layers = Layers::new(base);
 
     layers.staged = Some(staged);
 
@@ -160,12 +162,18 @@ struct Layers {
 }
 
 impl Layers {
-    /// The progress of a new run, with an id no other run has.
-    fn new() -> Self {
+    /// The progress of a new run, with an id no other run has, starting from `base` as its
+    /// first layer. A base is never a write candidate.
+    fn new(base: Option<&BaseLayer>) -> Self {
+        let (root, origins) = match base {
+            Some(base) => (base.tree().clone(), vec![base.origin().clone()]),
+            None => (ConfigValue::Table(Vec::new()), Vec::new()),
+        };
+
         Self {
             run: NEXT_RUN.fetch_add(1, Ordering::Relaxed),
-            root: ConfigValue::Table(Vec::new()),
-            origins: Vec::new(),
+            root,
+            origins,
             watch: Vec::new(),
             reads: Vec::new(),
             #[cfg(feature = "write")]

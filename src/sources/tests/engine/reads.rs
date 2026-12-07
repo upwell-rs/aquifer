@@ -163,7 +163,7 @@ fn get_deserializes_a_path_of_a_tree_with_placeholders_resolved() {
         })
     };
 
-    run::<Nil, _>(plan, Phase::Load, &resolvers).expect("the run succeeds");
+    run::<Nil, _>(plan, Phase::Load, &resolvers, None).expect("the run succeeds");
 
     assert_eq!(
         *seen.lock().expect("lock"),

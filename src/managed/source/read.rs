@@ -88,6 +88,7 @@ impl<S> ConfigManager<S> {
         base: &ConfigValue,
         path: &str,
     ) -> Result<T, ConfigError> {
-        config_with_snapshot::<T>(&self.resolvers, base, path).map(|(value, _)| value)
+        config_with_snapshot::<T>(&self.resolvers, self.base_tree(), base, path)
+            .map(|(value, _)| value)
     }
 }

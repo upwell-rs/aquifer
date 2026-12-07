@@ -79,7 +79,7 @@ fn load_with(
     plan: ProfilePlan,
     resolvers: &ResolverChain,
 ) -> Result<Run<ProfilePlan>, ConfigError> {
-    run::<Lists, _>(plan, Phase::Load, resolvers).map_err(ConfigError::from)
+    run::<Lists, _>(plan, Phase::Load, resolvers, None).map_err(ConfigError::from)
 }
 
 fn load(plan: ProfilePlan) -> Result<Run<ProfilePlan>, ConfigError> {
@@ -260,12 +260,12 @@ fn a_reload_follows_an_edited_include_list_and_watches_a_missing_include() {
 
     let loaded = load(plan(dir.path(), &[])).expect("the load succeeds");
     std::fs::write(&root, "include = [redis]\n").expect("add an include");
-    let failed = run::<Lists, _>(loaded.plan.clone(), Phase::Reload, &resolvers)
+    let failed = run::<Lists, _>(loaded.plan.clone(), Phase::Reload, &resolvers, None)
         .err()
         .expect("the include has no file yet");
     write(dir.path(), "dev.redis.lists", "port = 1\n");
     let reloaded =
-        run::<Lists, _>(loaded.plan, Phase::Reload, &resolvers).expect("the reload succeeds");
+        run::<Lists, _>(loaded.plan, Phase::Reload, &resolvers, None).expect("the reload succeeds");
 
     assert!(
         matches!(failed.error.kind(), ConfigErrorKind::Include { .. }),

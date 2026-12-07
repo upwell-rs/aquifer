@@ -92,8 +92,13 @@ impl<S: FormatSet> Reloader<S> {
     pub fn bind<T: Config>(&self, path: &str) -> Result<Live<T>, ConfigError> {
         loop {
             let current = self.shared.state.load_full();
-            let (value, snapshot) =
-                config_with_snapshot::<T>(self.shared.manager.resolvers(), &current.root, path)?;
+            let manager = &self.shared.manager;
+            let (value, snapshot) = config_with_snapshot::<T>(
+                manager.resolvers(),
+                manager.base_tree(),
+                &current.root,
+                path,
+            )?;
             let live = Live::new(value, snapshot, current.generation);
             let bound = Bound {
                 binding: Arc::new(TypedBinding::new(path, &live)),

@@ -3,6 +3,7 @@
 //! search instead of replaying the files it found: a file created after load is read and an
 //! optional file deleted since is skipped, exactly as a fresh load would.
 
+use super::BaseLayer;
 use crate::format::FormatSet;
 use crate::sources::engine::{self, Failed, Run};
 #[cfg(feature = "write")]
@@ -34,14 +35,15 @@ impl Discovered {
     }
 }
 
-/// Runs `plan` with the format set `S` and returns what it read with the plan's final
-/// state. A failed run keeps the hints it reached.
+/// Runs `plan` over `base` with the format set `S` and returns what it read with the plan's
+/// final state. A failed run keeps the hints it reached.
 pub(super) fn read<S: FormatSet, P: Plan<S>>(
     plan: P,
     phase: Phase,
     resolvers: &ResolverChain,
+    base: Option<&BaseLayer>,
 ) -> Result<(Discovered, P), Failed> {
-    engine::run::<S, P>(plan, phase, resolvers).map(discovered)
+    engine::run::<S, P>(plan, phase, resolvers, base).map(discovered)
 }
 
 /// Like [`read`], with `staged` in place of the disk for the source whose write target is
@@ -51,9 +53,10 @@ pub(super) fn read_overriding<S: FormatSet, P: Plan<S>>(
     plan: P,
     phase: Phase,
     resolvers: &ResolverChain,
+    base: Option<&BaseLayer>,
     staged: ReadOverride,
 ) -> Result<(Discovered, P), Failed> {
-    engine::run_overriding::<S, P>(plan, phase, resolvers, staged).map(discovered)
+    engine::run_overriding::<S, P>(plan, phase, resolvers, base, staged).map(discovered)
 }
 
 /// What a run read, and the plan's final state.

@@ -11,7 +11,7 @@ use crate::sources::write::Candidate;
 use crate::sources::{BoxedPlan, Origin};
 use crate::{ConfigValue, Resolver, ResolverChain, WatchHint};
 
-use super::ConfigBinding;
+use super::{BaseLayer, ConfigBinding};
 
 pub(crate) use tree::{ensure_path_mut, merge_into};
 
@@ -49,8 +49,10 @@ let manager = ConfigManager::load(Files::new("config", "app"))?;
 /// 3. Within a round, sources and layered probes merge in request order.
 /// 4. A probe is a layer only when layered.
 ///
-/// Two more inputs sit outside the plan:
+/// Three more inputs sit outside the plan:
 ///
+/// - The base [`defaults`](crate::ConfigManagerBuilder::defaults) are the first layer, below
+///   every plan, and the plans see them.
 /// - A staged [`ConfigOverlay`](crate::ConfigOverlay) merges above every layer.
 /// - Bound defaults ([`with_config`](Self::with_config)) fill only the leaves still missing,
 ///   below every layer.
@@ -69,6 +71,8 @@ pub struct ConfigManager<S = Enabled> {
     /// The config types registered at property paths, whose defaults are seeded into the
     /// tree so one path's default may reference another.
     bindings: Vec<ConfigBinding>,
+    /// The base defaults every run starts from, converted once for the load and its reloads.
+    base: Option<BaseLayer>,
 }
 
 impl<S> ConfigManager<S> {
@@ -119,6 +123,11 @@ impl<S> ConfigManager<S> {
     /// The chain placeholders resolve against.
     pub(crate) fn resolvers(&self) -> &ResolverChain {
         &self.resolvers
+    }
+
+    /// The base defaults' tree, which typed reads check against the bound types.
+    pub(crate) fn base_tree(&self) -> Option<&ConfigValue> {
+        self.base.as_ref().map(BaseLayer::tree)
     }
 }
 

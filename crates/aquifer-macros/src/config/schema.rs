@@ -11,7 +11,9 @@ use quote::{ToTokens, quote};
 use syn::{Attribute, Data, DeriveInput, Expr, ExprLit, Field, Fields, Lit, Meta, Type, Variant};
 
 use super::attrs::{FieldArgs, variant_is_default};
-use super::serde_attrs::{field_serde_name, serde_flag, serde_rename_all, variant_serde_name};
+use super::serde_attrs::{
+    field_serde_name, serde_aliases, serde_flag, serde_rename_all, variant_serde_name,
+};
 use crate::case::RenameRule;
 use crate::root::Root;
 
@@ -210,6 +212,7 @@ fn field_schema(
     let ident = field.ident.as_ref().expect("named field has an identifier");
     let ident_text = ident.to_string();
     let name = field_serde_name(&field.attrs, &ident_text, rule)?;
+    let aliases = serde_aliases(&field.attrs)?;
     let docs = doc_text(&field.attrs);
     let ty = &field.ty;
     let declared_type = type_text(ty);
@@ -231,6 +234,7 @@ fn field_schema(
     Ok(quote! {
         #field_schema {
             name: #name,
+            aliases: &[ #(#aliases),* ],
             ident: #ident_text,
             docs: #docs,
             declared_type: #declared_type,

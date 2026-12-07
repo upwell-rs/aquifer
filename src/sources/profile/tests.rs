@@ -48,7 +48,7 @@ fn execute<N: Narrowing>(
     phase: Phase,
     resolvers: &ResolverChain,
 ) -> Result<Run<ProfilePlan<N>>, ConfigError> {
-    run::<Lines, _>(plan, phase, resolvers).map_err(ConfigError::from)
+    run::<Lines, _>(plan, phase, resolvers, None).map_err(ConfigError::from)
 }
 
 fn load<N: Narrowing>(plan: ProfilePlan<N>) -> Result<Run<ProfilePlan<N>>, ConfigError> {
