@@ -5,7 +5,7 @@
 //! paths resolves them up front, so its callbacks never touch resolvers or ambient process
 //! state, and compares the rendered values to recognise an unchanged input across reloads.
 
-use crate::resolve::{ResolveCtx, render_str};
+use crate::resolve::{Resolve, ResolveCtx, render_str};
 use crate::{ConfigStr, ConfigValue, ResolverChain, TemplateError, from_value};
 use serde::de::DeserializeOwned;
 
@@ -49,9 +49,9 @@ impl std::fmt::Debug for ResolvedConfig {
     }
 }
 
-fn render_value(
+fn render_value<R: Resolve>(
     value: &ConfigValue,
-    ctx: &mut ResolveCtx<'_, '_>,
+    ctx: &mut ResolveCtx<'_, R>,
 ) -> Result<ConfigValue, TemplateError> {
     let rendered = match value {
         ConfigValue::Str(text) => {

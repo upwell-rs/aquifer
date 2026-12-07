@@ -139,6 +139,11 @@ pub enum TemplateErrorKind {
     #[error("resolved value is out of range for {target}")]
     OutOfRange { target: &'static str },
 
+    /// A value the read needs is absent from the tree, such as a field that is not an
+    /// `Option` (see [`Codec::absent`](crate::Codec::absent)).
+    #[error("missing value")]
+    Missing,
+
     #[error("expected {expected}, found {found}")]
     TypeMismatch {
         expected: &'static str,

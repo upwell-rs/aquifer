@@ -135,6 +135,7 @@ assert_eq!(database.password.expose().as_str(), "hunter2");
 //! environment rather than in a config file when that matters, and treat `Secret<T>` as
 //! protection against leaking through output, not against reading process memory.
 
+mod codec;
 pub mod condition;
 mod de;
 mod defaults;
@@ -171,6 +172,7 @@ pub mod __private {
     pub use crate::defaults::{Direct, NestedDefaults, Optional, Pointer};
 }
 
+pub use codec::{Codec, ConfigReader, MapReader, NodeKind, SeqReader};
 pub use de::{ValueDeserializer, from_value, from_value_in};
 pub use defaults::{DefaultSpec, EnumTag, FieldDefault};
 #[cfg(feature = "dirs")]
@@ -178,7 +180,7 @@ pub use dirs::{DirKind, Directories, DirectoriesError};
 pub use error::{TemplateError, TemplateErrorKind};
 pub use provider::ProviderError;
 pub use reload::{Changed, Live, ReloadError, Reloader, StagedReload};
-pub use resolve::{EnvResolver, MapResolver, ResolveCtx, Resolver, ResolverChain};
+pub use resolve::{EnvResolver, MapResolver, Resolve, ResolveCtx, Resolver, ResolverChain};
 pub use secret::Secret;
 pub use value::{ConfigStr, ConfigValue, Placeholder, Segment};
 
