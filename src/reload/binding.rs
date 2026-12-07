@@ -9,7 +9,7 @@ use super::live::{Live, Published, publish};
 use crate::managed::{config_with_snapshot, snapshot_matches};
 #[cfg(feature = "write")]
 use crate::schema::{ValueSchema, config_value_schema};
-use crate::{ConfigError, ConfigProperties, ConfigValue, ResolverChain};
+use crate::{Config, ConfigError, ConfigValue, ResolverChain};
 
 /// A deferred publish of one committed record into its [`Live`] cell.
 pub(crate) type Publish = Box<dyn FnOnce() + Send + Sync>;
@@ -72,7 +72,7 @@ impl<T> TypedBinding<T> {
     }
 }
 
-impl<T: ConfigProperties> Binding for TypedBinding<T> {
+impl<T: Config> Binding for TypedBinding<T> {
     fn path(&self) -> &str {
         &self.path
     }
@@ -120,7 +120,7 @@ impl<T: ConfigProperties> Binding for TypedBinding<T> {
     }
 }
 
-impl<T: ConfigProperties> TypedBinding<T> {
+impl<T: Config> TypedBinding<T> {
     /// Stages `record` with the step that publishes it into this binding's cell.
     fn staged(&self, record: Arc<Published<T>>, changed: bool) -> StagedValue {
         let target = self.cell.clone();

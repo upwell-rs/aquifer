@@ -1,15 +1,23 @@
 //! [`Codec`]: reading a Rust value out of the config tree through a [`ConfigReader`].
 //!
 //! A `Codec` reads one value with the reader's accessors, which resolve placeholders, apply
-//! the coercion rules and stamp errors with the node's path. The reader can also hand its
-//! node to serde ([`ConfigReader::serde`]), sharing the same [`ResolveCtx`](crate::ResolveCtx),
-//! so one read keeps one set of budgets whichever way each part of it is decoded.
+//! the coercion rules and stamp errors with the node's path. With the `serde` feature the
+//! reader can also hand its node to serde (`ConfigReader::serde`), sharing the same
+//! [`ResolveCtx`](crate::ResolveCtx), so one read keeps one set of budgets whichever way each
+//! part of it is decoded.
 
+#[cfg(feature = "serde")]
+mod bridge;
 mod cursor;
+mod decode;
 mod impls;
 mod reader;
 
+#[cfg(feature = "serde")]
+pub use bridge::Serde;
 pub use cursor::{MapReader, SeqReader};
+pub(crate) use decode::decode_in_with_dependencies;
+pub use decode::{decode, decode_in};
 pub use reader::{ConfigReader, NodeKind};
 
 use crate::error::{TemplateError, TemplateErrorKind};
@@ -54,6 +62,11 @@ use crate::resolve::Resolve;
 /// assert_eq!(listener, Listener { host: "localhost".to_string(), port: 8080, backlog: None });
 /// # Ok::<(), TemplateError>(())
 /// ```
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` cannot be read out of the config tree",
+    label = "not a `Codec`",
+    note = "derive `Config`, implement `Codec`, use `aquifer::codec_via_serde!` for a serde type of your own, or read a serde type from another crate as `aquifer::Serde<T>`"
+)]
 pub trait Codec: Sized {
     /// Reads the value at the reader's node.
     fn decode<R: Resolve>(reader: ConfigReader<'_, '_, R>) -> Result<Self, TemplateError>;

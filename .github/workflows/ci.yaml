@@ -79,7 +79,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        feature: ["", watch, tokio, dirs, derive, profiles, zeroize, write]
+        feature: ["", serde, watch, tokio, dirs, derive, profiles, zeroize, write]
     runs-on: ubuntu-latest
     steps:
       - *checkout

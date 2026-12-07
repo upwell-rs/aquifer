@@ -2,8 +2,6 @@
 
 use std::sync::Arc;
 
-use serde::de::DeserializeOwned;
-
 use super::binding::{Binding, Publish, StagedValue};
 use super::error::ReloadError;
 use super::reloader::Shared;
@@ -14,7 +12,7 @@ use crate::sources::engine::Failed;
 #[cfg(feature = "write")]
 use crate::sources::write::{Candidate, ReadOverride};
 use crate::{
-    ConfigError, ConfigOverlay, ConfigValue, Enabled, FormatSet, ReloadSummary, WatchHint,
+    Codec, ConfigError, ConfigOverlay, ConfigValue, Enabled, FormatSet, ReloadSummary, WatchHint,
 };
 
 /// A binding whose value a staged reload changes.
@@ -22,7 +20,7 @@ use crate::{
 pub struct Changed {
     /// The binding's property path.
     pub path: String,
-    /// The bound type's [`NAME`](crate::ConfigProperties::NAME).
+    /// The bound type's [`NAME`](crate::Config::NAME).
     pub type_name: &'static str,
 }
 
@@ -132,9 +130,9 @@ impl<S: FormatSet> StagedReload<S> {
             .find_map(|entry| Arc::clone(&entry.staged.value).downcast::<T>().ok())
     }
 
-    /// Deserializes `T` from `path` of the re-read tree, like
+    /// Decodes `T` from `path` of the re-read tree, like
     /// [`ConfigManager::get`](crate::ConfigManager::get).
-    pub fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, ConfigError> {
+    pub fn get<T: Codec>(&self, path: &str) -> Result<T, ConfigError> {
         self.shared.manager.get_in(&self.root, path)
     }
 

@@ -4,15 +4,32 @@
 use std::borrow::Cow;
 use std::sync::{Arc, Mutex};
 
-use serde::Deserialize;
-
 use super::*;
-use crate::{Config, ProviderError, Resolver, Secret};
+use crate::{Codec, Config, ConfigReader, ProviderError, Resolve, Resolver, Secret, TemplateError};
 
-#[derive(Debug, Deserialize, Config)]
+/// Reads every listed field of a struct with [`ConfigReader::get`], so the types here bind
+/// without serde.
+macro_rules! fields_codec {
+    ($ty:ident { $($field:ident),+ }) => {
+        impl Codec for $ty {
+            fn decode<R: Resolve>(
+                mut reader: ConfigReader<'_, '_, R>,
+            ) -> Result<Self, TemplateError> {
+                Ok(Self {
+                    $($field: reader.get(stringify!($field))?,)+
+                })
+            }
+        }
+    };
+}
+
+#[derive(Debug, Config)]
+#[config(codec = manual)]
 struct Database {
     password: Secret<String>,
 }
+
+fields_codec!(Database { password });
 
 /// A resolver whose `DB_PASSWORD` a test can change between passes.
 struct PasswordResolver(Arc<Mutex<String>>);
@@ -85,10 +102,13 @@ fn a_changed_resolver_value_no_longer_matches_the_snapshot() {
     ));
 }
 
-#[derive(Debug, Deserialize, Config)]
+#[derive(Debug, Config)]
+#[config(codec = manual)]
 struct Tuning {
     level: Option<u8>,
 }
+
+fields_codec!(Tuning { level });
 
 #[test]
 fn an_absent_table_binds_a_type_built_from_nothing() {
@@ -136,12 +156,15 @@ fn a_present_table_failing_to_deserialize_is_a_substitution_error() {
     ));
 }
 
-#[derive(Debug, Deserialize, Config)]
+#[derive(Debug, Config)]
+#[config(codec = manual)]
 struct BrokenDefault {
     #[config(default = "${NOPE}")]
     #[allow(dead_code)]
     name: String,
 }
+
+fields_codec!(BrokenDefault { name });
 
 #[test]
 fn an_absent_table_keeps_the_error_of_a_default_that_fails_to_resolve() {

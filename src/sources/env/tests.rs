@@ -318,7 +318,7 @@ fn prefixed_reads_the_process_environment() {
     assert_eq!(tree.get_path("name"), Some(&literal(expected)));
 }
 
-#[cfg(feature = "toml")]
+#[cfg(all(feature = "toml", feature = "serde"))]
 #[test]
 fn an_env_layer_over_a_file_binds_coerced_values() {
     use tempfile::TempDir;
@@ -331,6 +331,8 @@ fn an_env_layer_over_a_file_binds_coerced_values() {
         port: u16,
         debug: bool,
     }
+
+    crate::codec_via_serde!(Server);
 
     let dir = TempDir::new().expect("create a temp dir");
     let file = write(

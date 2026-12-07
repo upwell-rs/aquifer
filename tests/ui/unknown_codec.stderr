@@ -1,0 +1,5 @@
+error: expected `codec = manual`, which leaves the `Codec` impl to you
+ --> tests/ui/unknown_codec.rs:5:18
+  |
+5 | #[config(codec = native)]
+  |                  ^^^^^^

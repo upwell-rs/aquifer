@@ -169,5 +169,5 @@ pub enum TemplateErrorKind {
     Message(String),
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "serde"))]
 mod tests;

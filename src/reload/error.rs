@@ -15,7 +15,7 @@ pub enum ReloadError {
     Bind {
         /// The binding's property path.
         path: String,
-        /// The bound type's [`NAME`](crate::ConfigProperties::NAME).
+        /// The bound type's [`NAME`](crate::Config::NAME).
         type_name: &'static str,
         /// The deserialization failure.
         #[source]

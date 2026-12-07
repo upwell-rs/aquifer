@@ -6,14 +6,13 @@
 //! state, and compares the rendered values to recognise an unchanged input across reloads.
 
 use crate::resolve::{Resolve, ResolveCtx, render_str};
-use crate::{ConfigStr, ConfigValue, ResolverChain, TemplateError, from_value};
-use serde::de::DeserializeOwned;
+use crate::{Codec, ConfigStr, ConfigValue, ResolverChain, TemplateError, decode};
 
 /// A config subtree with every placeholder rendered, as supplied to condition callbacks.
 ///
 /// Rendering keeps templated strings templated and turns literals and full placeholders into
-/// literals, which both coerce from their rendered text, so deserializing a resolved subtree
-/// coerces exactly like deserializing the source subtree. Values compare structurally,
+/// literals, which both coerce from their rendered text, so decoding a resolved subtree
+/// coerces exactly like decoding the source subtree. Values compare structurally,
 /// which is how an unchanged raw input is recognised across reloads.
 #[derive(Clone, PartialEq)]
 pub struct ResolvedConfig(ConfigValue);
@@ -37,9 +36,9 @@ impl ResolvedConfig {
 }
 
 impl ResolvedConfig {
-    /// Deserializes the rendered subtree into `T`, coercing exactly like a config field.
-    pub fn deserialize<T: DeserializeOwned>(&self) -> Result<T, TemplateError> {
-        from_value(&self.0, &ResolverChain::empty())
+    /// Decodes the rendered subtree into `T`, coercing exactly like a config field.
+    pub fn decode<T: Codec>(&self) -> Result<T, TemplateError> {
+        decode(&self.0, &ResolverChain::empty())
     }
 }
 

@@ -5,15 +5,13 @@ use std::marker::PhantomData;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::PathBuf;
 
-use serde::de::DeserializeOwned;
-
-use super::{ValueSchema, trace};
+use super::ValueSchema;
 
 /// A config value type whose shape is known statically.
 ///
 /// Implemented for the std scalars and collections and, by `#[config]`, for every config type,
 /// so a nested `#[config]` field carries its own documented schema. Other field types fall back
-/// to tracing their `Deserialize` impl.
+/// to tracing their `Deserialize` impl (feature `serde`).
 pub trait DescribedValue {
     /// The value's shape.
     fn describe() -> ValueSchema;
@@ -76,8 +74,8 @@ impl<K, V: DescribedValue, S> DescribedValue for HashMap<K, V, S> {
 /// A zero-sized stand-in for a field type, probed by method resolution.
 ///
 /// `(&&&Probe::<T>::NEW).value_schema()` resolves to the most specific applicable level:
-/// [`ViaDescribed`] (`T: DescribedValue`), then [`ViaSerde`] (`T: DeserializeOwned`, traced),
-/// then [`ViaOpaque`] (any `T`). Autoref ranking happens at the macro's concrete field type, so
+/// [`ViaDescribed`] (`T: DescribedValue`), then [`ViaSerde`] (`T: DeserializeOwned`, traced;
+/// feature `serde`), then [`ViaOpaque`] (any `T`). Autoref ranking happens at the macro's concrete field type, so
 /// no specialization is needed and an undescribable field type still compiles.
 pub struct Probe<T>(PhantomData<fn() -> T>);
 
@@ -98,15 +96,18 @@ impl<T: DescribedValue> ViaDescribed for &&Probe<T> {
     }
 }
 
-/// The traced-`Deserialize` probe level.
+/// The traced-`Deserialize` probe level. Without the `serde` feature it has no impls, so a
+/// field that is not [`DescribedValue`] falls back to [`ViaOpaque`]; the trait stays so the
+/// derive's output names the same levels either way.
 pub trait ViaSerde {
     /// The probed type's value shape.
     fn value_schema(&self) -> ValueSchema;
 }
 
-impl<T: DeserializeOwned> ViaSerde for &Probe<T> {
+#[cfg(feature = "serde")]
+impl<T: serde::de::DeserializeOwned> ViaSerde for &Probe<T> {
     fn value_schema(&self) -> ValueSchema {
-        trace::<T>()
+        super::trace::<T>()
     }
 }
 

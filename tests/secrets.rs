@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use aquifer::schema::{ConfigShape, FieldSchema};
-use aquifer::{Config, ConfigManager, ConfigProperties, MapResolver, ResolverChain, Secret, Toml};
+use aquifer::{Config, ConfigManager, MapResolver, ResolverChain, Secret, Toml};
 use serde::Deserialize;
 
 /// The database connection.

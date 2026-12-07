@@ -1,8 +1,8 @@
 //! Layered, typed configuration.
 //!
 //! The **parser** is the format-agnostic core: a normalized [`ConfigValue`] tree, a
-//! placeholder grammar (`${KEY}` / `${KEY:default}`), a [`Resolver`] chain, and a custom
-//! [`from_value`] deserializer that resolves placeholders *while* deserializing. The
+//! placeholder grammar (`${KEY}` / `${KEY:default}`), a [`Resolver`] chain, and [`decode`],
+//! which reads any [`Codec`] out of the tree, resolving placeholders *while* it reads. The
 //! [`ConfigManager`] discovers, merges and reads config files, and the [`Reloader`] re-reads
 //! them and publishes changed values into typed [`Live`] handles. With the `dirs` feature,
 #![cfg_attr(
@@ -26,16 +26,25 @@
 //! [`Render`] format reports [`RenderError`]. With the `write` feature, writing settings back
 //! to a config file reports `WriteError`.
 //!
+//! # Reading values
+//!
+//! Every typed read goes through [`Codec`], which reads one value out of the tree with a
+//! [`ConfigReader`]. The std scalars, strings, paths, collections, tuples, `Option`, `Box` and
+//! [`Secret`] have built-in impls. With the `serde` feature (on by default) a reader can also
+//! hand its node to serde: `Serde<T>` reads any `Deserialize` type, such as one from another
+//! crate, and `codec_via_serde!` implements `Codec` for your own serde types.
+//!
 //! # Config types
 //!
-//! A config type is `Deserialize` and [`ConfigProperties`]. With the `derive` feature,
-//! `#[derive(Config)]` implements it with the type's static [`schema`] and defaults as
-//! constants, and `#[config(path = "..")]` also implements [`ConfigPath`]:
+//! A config type is a [`Codec`] and a [`Config`](trait@Config), which names it and carries its
+//! defaults and schema. With the `derive` feature, `#[derive(Config)]` implements both, reading
+//! the type through its serde `Deserialize` impl, with the type's static [`schema`] and
+//! defaults as constants, and `#[config(path = "..")]` also implements [`ConfigPath`]:
 //!
 #![cfg_attr(
     all(feature = "derive", feature = "toml"),
     doc = r#"```
-use aquifer::{Config, ConfigManager, ConfigProperties, Toml};
+use aquifer::{Config, ConfigManager, Toml};
 
 /// The HTTP server.
 #[derive(serde::Deserialize, Config)]
@@ -93,6 +102,34 @@ assert!(app.cache.is_none());
 ```"#
 )]
 //!
+//! `#[config(codec = manual)]` keeps the schema and defaults but leaves `Codec` to you, for a
+//! type serde cannot read or one you would rather read by hand:
+//!
+#![cfg_attr(
+    all(feature = "derive", feature = "toml"),
+    doc = r#"```
+use aquifer::{Codec, Config, ConfigManager, ConfigReader, Resolve, TemplateError, Toml};
+
+#[derive(Config)]
+#[config(path = "app.pool", codec = manual)]
+struct Pool {
+    #[config(default = "4")]
+    size: u16,
+}
+
+impl Codec for Pool {
+    fn decode<R: Resolve>(mut reader: ConfigReader<'_, '_, R>) -> Result<Self, TemplateError> {
+        Ok(Self { size: reader.get("size")? })
+    }
+}
+
+let manager = ConfigManager::<Toml>::from_str("[app.pool]\n")?;
+
+assert_eq!(manager.get_declared::<Pool>()?.size, 4);
+# Ok::<(), aquifer::ConfigError>(())
+```"#
+)]
+//!
 //! # Secrets
 //!
 //! Wrap a credential in [`Secret<T>`] to keep it out of formatted output. A `Secret<T>` field
@@ -110,9 +147,9 @@ assert!(app.cache.is_none());
 //! `Secret<Zeroizing<T>>` field wipes its value when it is dropped:
 //!
 #![cfg_attr(
-    feature = "zeroize",
+    all(feature = "zeroize", feature = "serde"),
     doc = r#"```
-use aquifer::{ConfigValue, ResolverChain, Secret, from_value};
+use aquifer::{ConfigValue, ResolverChain, Secret, decode};
 use zeroize::Zeroizing;
 
 #[derive(Debug, serde::Deserialize)]
@@ -120,8 +157,10 @@ struct Database {
     password: Secret<Zeroizing<String>>,
 }
 
+aquifer::codec_via_serde!(Database);
+
 let tree = ConfigValue::Table(vec![("password".to_string(), ConfigValue::parsed_str("hunter2")?)]);
-let database: Database = from_value(&tree, &ResolverChain::empty())?;
+let database: Database = decode(&tree, &ResolverChain::empty())?;
 
 assert_eq!(database.password.expose().as_str(), "hunter2");
 # Ok::<(), aquifer::TemplateError>(())
@@ -170,6 +209,7 @@ assert_eq!(std::fs::read_to_string(dir.path().join("config.toml"))?, "[appearanc
 
 mod codec;
 pub mod condition;
+#[cfg(feature = "serde")]
 mod de;
 mod defaults;
 #[cfg(feature = "dirs")]
@@ -207,8 +247,11 @@ pub mod __private {
     pub use crate::defaults::{Direct, NestedDefaults, Optional, Pointer};
 }
 
-pub use codec::{Codec, ConfigReader, MapReader, NodeKind, SeqReader};
-pub use de::{ValueDeserializer, from_value, from_value_in};
+#[cfg(feature = "serde")]
+pub use codec::Serde;
+pub use codec::{Codec, ConfigReader, MapReader, NodeKind, SeqReader, decode, decode_in};
+#[cfg(feature = "serde")]
+pub use de::ValueDeserializer;
 pub use defaults::{DefaultSpec, EnumTag, FieldDefault};
 #[cfg(feature = "dirs")]
 pub use dirs::{DirKind, Directories, DirectoriesError};
@@ -238,9 +281,9 @@ pub use format::{
 #[cfg(feature = "write")]
 pub use format::{Edit, EditSet};
 pub use managed::{
-    ConfigBinding, ConfigDefaults, ConfigError, ConfigErrorKind, ConfigManager,
-    ConfigManagerBuilder, ConfigOverlay, ConfigOverlayError, ConfigPath, ConfigProperties,
-    DirectoriesResolver, IncludeError, SelectionError,
+    Config, ConfigBinding, ConfigDefaults, ConfigError, ConfigErrorKind, ConfigManager,
+    ConfigManagerBuilder, ConfigOverlay, ConfigOverlayError, ConfigPath, DirectoriesResolver,
+    IncludeError, SelectionError,
 };
 // The loading primitives an application names next to `ConfigManager`, and the profile plan
 // built from them. Every other source and plan type stays under `aquifer::sources`.

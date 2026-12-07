@@ -9,20 +9,23 @@ mod config;
 mod location;
 mod root;
 
-/// Derives `ConfigProperties` for a struct or enum that also derives `serde::Deserialize`,
+/// Derives `Config` for a struct or enum that also derives `serde::Deserialize`,
 /// with its full static schema (fields, serde names, types, docs, defaults and declaration
-/// positions) as constants, so tooling can describe the type without running it.
+/// positions) as constants, so tooling can describe the type without running it. It also
+/// implements `Codec`, reading the type through its `Deserialize` impl, unless the type
+/// declares `codec = manual`.
 ///
 /// `#[config(..)]` is the only helper attribute:
 ///
 /// - on the type: `name = ".."` (the display name; defaults to the type's name),
 ///   `path = ".."` (implements `ConfigPath`, so the type works with `get_declared` and the
-///   other `*_declared` APIs), and `crate = path` (where aquifer is, for a crate that
-///   re-exports it; defaults to `::aquifer`);
+///   other `*_declared` APIs), `crate = path` (where aquifer is, for a crate that
+///   re-exports it; defaults to `::aquifer`), and `codec = manual` (no `Codec` impl: you
+///   write it, for a type serde cannot read; the schema and defaults are derived as usual);
 /// - on a named field: `default = ".."`, a template merged under the config, resolved through
 ///   the usual `${..}` placeholders;
 /// - on a named field: `nested`, for a field holding another config section (a
-///   `ConfigProperties` type, bare or in `Arc`, `Box` or `Option`), so the section's own
+///   `Config` type, bare or in `Arc`, `Box` or `Option`), so the section's own
 ///   defaults are filled into its table when the parent is bound;
 /// - on an enum variant: `default`, the variant used when the config names none.
 ///

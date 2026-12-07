@@ -1,14 +1,23 @@
 use std::collections::HashMap;
 
-use serde::Deserialize;
-
 use super::*;
-use crate::{ConfigValue, MapResolver, ResolverChain, from_value};
+use crate::{
+    Codec, ConfigReader, ConfigValue, MapResolver, Resolve, ResolverChain, TemplateError, decode,
+};
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug)]
 struct Database {
     password: Secret<String>,
     port: Secret<u16>,
+}
+
+impl Codec for Database {
+    fn decode<R: Resolve>(mut reader: ConfigReader<'_, '_, R>) -> Result<Self, TemplateError> {
+        Ok(Self {
+            password: reader.get("password")?,
+            port: reader.get("port")?,
+        })
+    }
 }
 
 fn leaf(raw: &str) -> ConfigValue {
@@ -35,7 +44,7 @@ fn resolvers(pairs: &[(&str, &str)]) -> ResolverChain {
 fn a_secret_binds_from_a_file_value() {
     let tree = database_tree(leaf("hunter2"), ConfigValue::Int(5432));
 
-    let database: Database = from_value(&tree, &ResolverChain::empty()).expect("binds");
+    let database: Database = decode(&tree, &ResolverChain::empty()).expect("binds");
 
     assert_eq!(database.password.expose(), "hunter2");
     assert_eq!(*database.port.expose(), 5432);
@@ -46,7 +55,7 @@ fn a_secret_binds_from_a_placeholder_with_the_inner_types_coercion() {
     let tree = database_tree(leaf("${DB_PASSWORD}"), leaf("${DB_PORT}"));
     let resolvers = resolvers(&[("DB_PASSWORD", "hunter2"), ("DB_PORT", "5432")]);
 
-    let database: Database = from_value(&tree, &resolvers).expect("binds");
+    let database: Database = decode(&tree, &resolvers).expect("binds");
 
     assert_eq!(database.password.expose(), "hunter2");
     assert_eq!(*database.port.expose(), 5432);
@@ -57,7 +66,7 @@ fn a_secret_that_fails_to_coerce_names_neither_its_value_nor_its_text() {
     let tree = database_tree(leaf("${DB_PASSWORD}"), leaf("${DB_PORT}"));
     let resolvers = resolvers(&[("DB_PASSWORD", "hunter2"), ("DB_PORT", "not-a-port")]);
 
-    let error = from_value::<Database>(&tree, &resolvers).expect_err("the port is not a number");
+    let error = decode::<Database>(&tree, &resolvers).expect_err("the port is not a number");
 
     assert_eq!(
         error.to_string(),
@@ -69,7 +78,7 @@ fn a_secret_that_fails_to_coerce_names_neither_its_value_nor_its_text() {
 fn debug_is_redacted_wherever_the_secret_is_formatted() {
     let tree = database_tree(leaf("hunter2"), ConfigValue::Int(5432));
 
-    let database: Database = from_value(&tree, &ResolverChain::empty()).expect("binds");
+    let database: Database = decode(&tree, &ResolverChain::empty()).expect("binds");
 
     assert_eq!(format!("{:?}", database.password), "Secret(..)");
     assert_eq!(format!("{:#?}", database.port), "Secret(..)");
@@ -101,16 +110,9 @@ fn a_secret_describes_its_inner_value() {
 
 #[cfg(feature = "zeroize")]
 mod zeroize {
-    use ::zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
+    use ::zeroize::Zeroize;
 
     use super::*;
-
-    #[derive(Debug, Deserialize)]
-    struct Wiped {
-        password: Secret<Zeroizing<String>>,
-    }
-
-    fn assert_zeroize_on_drop<T: ZeroizeOnDrop>() {}
 
     #[test]
     fn zeroize_wipes_the_value_in_place() {
@@ -121,15 +123,33 @@ mod zeroize {
         assert_eq!(secret.expose(), "");
     }
 
-    #[test]
-    fn a_zeroizing_secret_binds_from_a_placeholder_and_wipes_on_drop() {
-        let tree = ConfigValue::Table(vec![("password".to_string(), leaf("${DB_PASSWORD}"))]);
-        let resolvers = resolvers(&[("DB_PASSWORD", "hunter2")]);
+    /// `Zeroizing<T>` is `Deserialize` but has no `Codec` of its own, so it binds through
+    /// serde.
+    #[cfg(feature = "serde")]
+    mod through_serde {
+        use ::zeroize::{ZeroizeOnDrop, Zeroizing};
 
-        let wiped: Wiped = from_value(&tree, &resolvers).expect("binds");
+        use super::super::*;
 
-        assert_eq!(wiped.password.expose().as_str(), "hunter2");
-        assert_eq!(format!("{wiped:?}"), "Wiped { password: Secret(..) }");
-        assert_zeroize_on_drop::<Secret<Zeroizing<String>>>();
+        #[derive(Debug, serde::Deserialize)]
+        struct Wiped {
+            password: Secret<Zeroizing<String>>,
+        }
+
+        crate::codec_via_serde!(Wiped);
+
+        fn assert_zeroize_on_drop<T: ZeroizeOnDrop>() {}
+
+        #[test]
+        fn a_zeroizing_secret_binds_from_a_placeholder_and_wipes_on_drop() {
+            let tree = ConfigValue::Table(vec![("password".to_string(), leaf("${DB_PASSWORD}"))]);
+            let resolvers = resolvers(&[("DB_PASSWORD", "hunter2")]);
+
+            let wiped: Wiped = decode(&tree, &resolvers).expect("binds");
+
+            assert_eq!(wiped.password.expose().as_str(), "hunter2");
+            assert_eq!(format!("{wiped:?}"), "Wiped { password: Secret(..) }");
+            assert_zeroize_on_drop::<Secret<Zeroizing<String>>>();
+        }
     }
 }

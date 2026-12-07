@@ -17,8 +17,6 @@ mod source;
 
 use std::any::TypeId;
 
-use serde::de::DeserializeOwned;
-
 pub use builder::ConfigManagerBuilder;
 pub use declared::ConfigPath;
 pub use dirs::DirectoriesResolver;
@@ -31,21 +29,22 @@ pub use overlay::{ConfigOverlay, ConfigOverlayError};
 pub use selection::SelectionError;
 pub(crate) use snapshot::{ConfigSnapshot, config_with_snapshot, snapshot_matches};
 
-use crate::DefaultSpec;
+use crate::schema::ValueSchema;
+use crate::{Codec, DefaultSpec};
 
 /// Runtime, object-safe access to a config type's [`DefaultSpec`].
 ///
-/// [`ConfigProperties`] exposes its defaults as the associated `const`
-/// [`DEFAULTS`](ConfigProperties::DEFAULTS), which is unreachable through a trait object (a
+/// [`Config`] exposes its defaults as the associated `const`
+/// [`DEFAULTS`](Config::DEFAULTS), which is unreachable through a trait object (a
 /// `const` is not part of the vtable). This companion trait — blanket-implemented for every
-/// `ConfigProperties` — re-exposes that const through a `&self` method, so the spec can be
+/// `Config` — re-exposes that const through a `&self` method, so the spec can be
 /// read from a value or a `dyn ConfigDefaults`.
 pub trait ConfigDefaults {
-    /// This type's field defaults (its [`ConfigProperties::DEFAULTS`]).
+    /// This type's field defaults (its [`Config::DEFAULTS`]).
     fn defaults(&self) -> DefaultSpec;
 }
 
-impl<T: ConfigProperties> ConfigDefaults for T {
+impl<T: Config> ConfigDefaults for T {
     fn defaults(&self) -> DefaultSpec {
         T::DEFAULTS
     }
@@ -53,10 +52,37 @@ impl<T: ConfigProperties> ConfigDefaults for T {
 pub use source::ConfigManager;
 pub(crate) use source::merge_into;
 
-/// A struct readable from a configuration subtree, with compile-time defaults and schema.
+/// A config type: a [`Codec`] with a display name, compile-time defaults and a schema, which
+/// the manager binds at a property path.
 ///
-/// Implemented by hand or by a derive. The type must also be `Deserialize`.
-pub trait ConfigProperties: DeserializeOwned + Send + Sync + 'static + Sized {
+/// `#[derive(Config)]` implements it, and its `Codec`, from the type's fields and its serde
+/// attributes. By hand, implement `Codec` (or, with the `serde` feature, use
+/// `codec_via_serde!` for a serde type) and name the type:
+///
+/// ```
+/// use aquifer::{Codec, Config, ConfigReader, ConfigValue, Resolve, ResolverChain, TemplateError};
+///
+/// /// Where the service listens.
+/// struct Listen {
+///     port: u16,
+/// }
+///
+/// impl Codec for Listen {
+///     fn decode<R: Resolve>(mut reader: ConfigReader<'_, '_, R>) -> Result<Self, TemplateError> {
+///         Ok(Self { port: reader.get("port")? })
+///     }
+/// }
+///
+/// impl Config for Listen {
+///     const NAME: &'static str = "listen";
+/// }
+///
+/// let tree = ConfigValue::Table(vec![("port".to_string(), ConfigValue::Int(8080))]);
+///
+/// assert_eq!(aquifer::decode::<Listen>(&tree, &ResolverChain::empty())?.port, 8080);
+/// # Ok::<(), TemplateError>(())
+/// ```
+pub trait Config: Codec + Send + Sync + 'static {
     /// A display name for the type, used in reports and error messages.
     const NAME: &'static str;
 
@@ -72,8 +98,18 @@ pub trait ConfigProperties: DeserializeOwned + Send + Sync + 'static + Sized {
     /// The type's declared fields, docs, and declaration.
     ///
     /// Defaults to [`ConfigSchema::UNDECLARED`](crate::schema::ConfigSchema::UNDECLARED), in which
-    /// case tooling traces the type's `Deserialize` impl for its shape instead.
+    /// case tooling describes the type by [`undeclared_schema`](Self::undeclared_schema)
+    /// instead.
     const SCHEMA: crate::schema::ConfigSchema = crate::schema::ConfigSchema::UNDECLARED;
+
+    /// The type's value shape when [`SCHEMA`](Self::SCHEMA) is undeclared.
+    ///
+    /// [`ValueSchema::Any`] by default. `#[derive(Config)]` traces the type's `Deserialize`
+    /// impl; by hand, return `aquifer::schema::trace::<Self>()` (feature `serde`) to do the
+    /// same.
+    fn undeclared_schema() -> ValueSchema {
+        ValueSchema::Any
+    }
 }
 
 /// A config type registered at a property path, so the manager seeds its defaults into the
@@ -81,7 +117,7 @@ pub trait ConfigProperties: DeserializeOwned + Send + Sync + 'static + Sized {
 /// describe it.
 #[derive(Clone)]
 pub struct ConfigBinding {
-    /// The bound type's [`NAME`](ConfigProperties::NAME).
+    /// The bound type's [`NAME`](Config::NAME).
     pub type_name: &'static str,
     /// The bound type, to recognise a repeated registration.
     pub type_id: TypeId,
@@ -95,7 +131,7 @@ pub struct ConfigBinding {
 
 impl ConfigBinding {
     /// Builds a binding for type `T` at `path`.
-    pub fn of<T: ConfigProperties>(path: impl Into<String>) -> Self {
+    pub fn of<T: Config>(path: impl Into<String>) -> Self {
         Self {
             type_name: T::NAME,
             type_id: TypeId::of::<T>(),

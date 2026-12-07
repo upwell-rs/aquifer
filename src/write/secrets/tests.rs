@@ -6,7 +6,7 @@ use serde::Deserialize;
 
 use super::*;
 use crate::schema::config_value_schema;
-use crate::{Config, ConfigProperties, Secret};
+use crate::{Config, Secret};
 
 #[derive(Deserialize, Config)]
 struct Credentials {
@@ -56,7 +56,7 @@ struct Tree {
     child: Option<Box<Tree>>,
 }
 
-fn secrets_of<T: ConfigProperties>(path: &str) -> SecretPaths {
+fn secrets_of<T: Config>(path: &str) -> SecretPaths {
     let schema = config_value_schema::<T>();
 
     SecretPaths::of([(path, &schema)])

@@ -93,7 +93,9 @@ impl<'cfg, 'ctx, R: Resolve> MapReader<'cfg, 'ctx, R> {
         Some((key, ConfigReader::at(node, &mut *self.ctx, path)))
     }
 
-    /// The key [`next`](Self::next) returns next, without moving the cursor.
+    /// The key [`next`](Self::next) returns next, without moving the cursor. Only the serde
+    /// bridge needs it, to hand serde a key before its value.
+    #[cfg(feature = "serde")]
     pub(crate) fn peek_key(&self) -> Option<&'cfg str> {
         self.entries.get(self.index).map(|(key, _)| key.as_str())
     }

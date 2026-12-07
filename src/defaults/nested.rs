@@ -3,23 +3,23 @@
 //!
 //! The derive emits `<FieldType as NestedDefaults<_>>::SPEC`. The marker parameter is what
 //! lets `T`, `Box<T>` and the others each have an impl: a blanket impl for every
-//! `ConfigProperties` type would otherwise overlap the `Box<T>` impl, since `Box` is
-//! `#[fundamental]` and a downstream crate may implement `ConfigProperties` for a
+//! `Config` type would otherwise overlap the `Box<T>` impl, since `Box` is
+//! `#[fundamental]` and a downstream crate may implement `Config` for a
 //! `Box<Local>`. Inference picks the one marker whose impl applies.
 
 use std::marker::PhantomData;
 use std::sync::Arc;
 
 use super::DefaultSpec;
-use crate::ConfigProperties;
+use crate::Config;
 
 /// A field type holding a config section, and the section's defaults.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a config section, so `#[config(nested)]` cannot fill its defaults",
-    label = "expected a `ConfigProperties` type, optionally in `Arc`, `Box` or `Option`"
+    label = "expected a `Config` type, optionally in `Arc`, `Box` or `Option`"
 )]
 pub trait NestedDefaults<Via> {
-    /// The section's [`ConfigProperties::DEFAULTS`].
+    /// The section's [`Config::DEFAULTS`].
     const SPEC: &'static DefaultSpec;
 
     /// Whether an absent section stays absent (an `Option` somewhere on the way to it).
@@ -35,7 +35,7 @@ pub struct Pointer<Via>(PhantomData<Via>);
 /// The field type holds the section in an `Option`.
 pub struct Optional<Via>(PhantomData<Via>);
 
-impl<T: ConfigProperties> NestedDefaults<Direct> for T {
+impl<T: Config> NestedDefaults<Direct> for T {
     const SPEC: &'static DefaultSpec = &T::DEFAULTS;
     const OPTIONAL: bool = false;
 }

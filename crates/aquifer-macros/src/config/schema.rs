@@ -15,7 +15,7 @@ use super::serde_attrs::{field_serde_name, serde_flag, serde_rename_all, variant
 use crate::case::RenameRule;
 use crate::root::Root;
 
-/// The `const SCHEMA: ConfigSchema = ..` item for the `ConfigProperties` impl.
+/// The `const SCHEMA: ConfigSchema = ..` item for the `Config` impl.
 pub(super) fn build_schema(item: &DeriveInput, root: &Root) -> syn::Result<TokenStream> {
     let schema = root.path("schema::ConfigSchema");
     let docs = doc_text(&item.attrs);

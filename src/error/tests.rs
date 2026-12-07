@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use serde::Deserialize;
 
-use crate::{ConfigValue, MapResolver, ResolverChain, from_value};
+use crate::{ConfigValue, MapResolver, ResolverChain, decode};
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -34,6 +34,8 @@ struct Flattened {
     inner: Port,
 }
 
+crate::codec_via_serde!(WithMode, Flattened);
+
 /// A one-key tree whose value is `${SECRET}`, and a resolver answering it with `hunter2`.
 fn secret_at(key: &str) -> (ConfigValue, ResolverChain) {
     let template = ConfigValue::parsed_str("${SECRET}").expect("valid template");
@@ -47,7 +49,7 @@ fn secret_at(key: &str) -> (ConfigValue, ResolverChain) {
 fn an_unknown_variant_is_reported_without_its_text() {
     let (tree, resolvers) = secret_at("mode");
 
-    let error = from_value::<WithMode>(&tree, &resolvers).expect_err("not a variant");
+    let error = decode::<WithMode>(&tree, &resolvers).expect_err("not a variant");
 
     assert_eq!(
         error.to_string(),
@@ -59,7 +61,7 @@ fn an_unknown_variant_is_reported_without_its_text() {
 fn an_invalid_type_is_reported_by_kind_without_the_value() {
     let (tree, resolvers) = secret_at("port");
 
-    let error = from_value::<Flattened>(&tree, &resolvers).expect_err("not a number");
+    let error = decode::<Flattened>(&tree, &resolvers).expect_err("not a number");
 
     assert_eq!(error.to_string(), "invalid type: a string, expected u16");
 }

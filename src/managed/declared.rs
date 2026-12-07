@@ -1,6 +1,6 @@
 //! Config types that declare their own property path, and the path-free APIs that read it.
 
-use super::{ConfigBinding, ConfigError, ConfigManager, ConfigProperties};
+use super::{Config, ConfigBinding, ConfigError, ConfigManager};
 use crate::{FormatSet, Live, Reloader};
 
 /// A config type with a declared default property path.
@@ -12,7 +12,7 @@ use crate::{FormatSet, Live, Reloader};
     label = "`{Self}` has no default path",
     note = "add `#[config(path = \"..\")]` to its `#[derive(Config)]`, or pass a path to the path-taking API"
 )]
-pub trait ConfigPath: ConfigProperties {
+pub trait ConfigPath: Config {
     /// The property path the type is read from by default, such as `app.server`.
     const PATH: &'static str;
 }

@@ -1,15 +1,16 @@
 //! `#[config(nested)]`: a parent's spec fills its nested sections' defaults, through `Arc`,
 //! `Box` and `Option`. The derive comes from `aquifer-macros` (a dev-dependency) so the core
-//! cases run in every feature combination; the `ConfigManager` cases need a format.
+//! cases run in every feature combination with `serde`, which the derived `Codec` reads
+//! through; the `ConfigManager` cases need a format.
+
+#![cfg(feature = "serde")]
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use aquifer::{
-    ConfigProperties, ConfigValue, DefaultSpec, FieldDefault, MapResolver, ResolverChain,
-    from_value,
-};
+use aquifer::Config as _;
+use aquifer::{ConfigValue, DefaultSpec, FieldDefault, MapResolver, ResolverChain, decode};
 use aquifer_macros::Config;
 use serde::{Deserialize, Deserializer};
 
@@ -91,10 +92,10 @@ fn data_dir() -> ResolverChain {
     ResolverChain(vec![Box::new(MapResolver(map))])
 }
 
-fn bind<T: ConfigProperties>(mut tree: ConfigValue) -> T {
+fn bind<T: aquifer::Config>(mut tree: ConfigValue) -> T {
     T::DEFAULTS.fill_missing(&mut tree).expect("fill defaults");
 
-    from_value(&tree, &data_dir()).expect("bind the filled tree")
+    decode(&tree, &data_dir()).expect("bind the filled tree")
 }
 
 fn nested_keys(spec: DefaultSpec) -> Vec<&'static str> {

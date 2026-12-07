@@ -3,15 +3,13 @@
 use std::borrow::Cow;
 use std::marker::PhantomData;
 
-use serde::de::DeserializeOwned;
-
 use super::origin::Origin;
 use super::source::Source;
 #[cfg(feature = "write")]
 use super::write::WriteTarget;
 use crate::format::{Enabled, FormatSet};
 use crate::managed::{ConfigError, ConfigErrorKind};
-use crate::{ConfigValue, ResolverChain, WatchHint, from_value_in};
+use crate::{Codec, ConfigValue, ResolverChain, WatchHint, decode_in};
 
 /// Whether a plan runs for the initial load or for a reload.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,18 +118,14 @@ impl<'run, S: FormatSet> Round<'run, S> {
         })
     }
 
-    /// Deserializes `path` of `tree`, resolving placeholders against `tree` and the resolver
+    /// Decodes `path` of `tree`, resolving placeholders against `tree` and the resolver
     /// chain. `Ok(None)` when the path is absent.
-    pub fn get<T: DeserializeOwned>(
-        &self,
-        tree: &ConfigValue,
-        path: &str,
-    ) -> Result<Option<T>, ConfigError> {
+    pub fn get<T: Codec>(&self, tree: &ConfigValue, path: &str) -> Result<Option<T>, ConfigError> {
         let Some(value) = tree.get_path(path) else {
             return Ok(None);
         };
 
-        from_value_in(tree, value, self.resolvers)
+        decode_in(tree, value, self.resolvers)
             .map(Some)
             .map_err(|source| {
                 ConfigErrorKind::Substitution {

@@ -243,5 +243,6 @@ fn replaced_template<'a>(
     }
 }
 
-#[cfg(test)]
+// The fixtures derive `Config`, whose `Codec` and serde attributes need `serde`.
+#[cfg(all(test, feature = "serde"))]
 mod tests;
