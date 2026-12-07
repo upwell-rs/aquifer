@@ -92,6 +92,30 @@ impl Limits {
             .map_err(|kind| RenderError::new(format, dotted(&path), kind))
     }
 
+    /// Checks that format `format` can write `value` as the node at the key path `at`, naming
+    /// an offending node by its path from the document root.
+    #[cfg(all(
+        feature = "write",
+        any(
+            feature = "toml",
+            feature = "yaml",
+            feature = "json",
+            feature = "json5",
+            feature = "sonic-rs"
+        )
+    ))]
+    pub(in crate::format) fn check_at<'a>(
+        &self,
+        format: FormatId,
+        at: &[&'a str],
+        value: &'a ConfigValue,
+    ) -> Result<(), RenderError> {
+        let mut path: Vec<Step<'a>> = at.iter().map(|segment| Step::Key(segment)).collect();
+
+        self.check_node(value, &mut path)
+            .map_err(|kind| RenderError::new(format, dotted(&path), kind))
+    }
+
     /// Checks `value` and its children, leaving `path` at the offending node on an error.
     fn check_node<'a>(
         &self,

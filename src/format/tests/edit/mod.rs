@@ -6,6 +6,14 @@ mod dispatch;
     feature = "yaml",
     feature = "json",
     feature = "json5",
+    feature = "sonic-rs"
+))]
+mod preserve;
+#[cfg(any(
+    feature = "toml",
+    feature = "yaml",
+    feature = "json",
+    feature = "json5",
     feature = "ron",
     feature = "sonic-rs"
 ))]

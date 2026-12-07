@@ -1,10 +1,12 @@
 //! JSON5, behind the `json5` feature.
 
+#[cfg(feature = "write")]
+use super::edit::Dialect;
 use super::render::limits::{Ints, Limits};
 use super::render::node::render_with;
 use super::tree::Raw;
 #[cfg(feature = "write")]
-use super::{Edit, Rewrite};
+use super::{Edit, JsonDocument};
 use super::{Format, FormatId, Render, RenderError, SyntaxError};
 use crate::error::{TemplateError, TemplateErrorKind};
 use crate::value::ConfigValue;
@@ -48,12 +50,21 @@ impl Render for Json5 {
     }
 }
 
-/// Rewrites the whole document with its [`Render`] impl.
+/// The syntax the editor reads and writes: JSON5.
+#[cfg(feature = "write")]
+static DIALECT: Dialect = Dialect {
+    format: Json5::ID,
+    limits: &LIMITS,
+    json5: true,
+};
+
+/// Edits the document in place with `jsonc-parser`, as JSON5, keeping its comments, key order
+/// and layout.
 #[cfg(feature = "write")]
 impl Edit for Json5 {
-    type Document = Rewrite<Self>;
+    type Document = JsonDocument;
 
     fn open(text: &str) -> Result<Self::Document, TemplateError> {
-        Rewrite::open(text)
+        JsonDocument::open(text, &DIALECT)
     }
 }

@@ -1,11 +1,17 @@
 //! YAML, behind the `yaml` feature.
 
+#[cfg(feature = "write")]
+mod edit;
+
 use serde_yaml_ng::Value as YamlValue;
 
+#[cfg(feature = "write")]
+pub use self::edit::YamlDocument;
+
+#[cfg(feature = "write")]
+use super::Edit;
 use super::render::limits::{Ints, Limits};
 use super::render::node::render_with;
-#[cfg(feature = "write")]
-use super::{Edit, Rewrite};
 use super::{Format, FormatId, Render, RenderError, SyntaxError};
 use crate::error::{TemplateError, TemplateErrorKind};
 use crate::value::{ConfigStr, ConfigValue};
@@ -112,12 +118,13 @@ impl Render for Yaml {
     }
 }
 
-/// Rewrites the whole document with its [`Render`] impl.
+/// Edits the document in place with `yaml-edit`, keeping its comments, key order, layout and
+/// mapping styles.
 #[cfg(feature = "write")]
 impl Edit for Yaml {
-    type Document = Rewrite<Self>;
+    type Document = YamlDocument;
 
     fn open(text: &str) -> Result<Self::Document, TemplateError> {
-        Rewrite::open(text)
+        YamlDocument::open(text)
     }
 }

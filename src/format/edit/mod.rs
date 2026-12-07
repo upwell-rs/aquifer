@@ -4,6 +4,8 @@
 
 mod document;
 mod edits;
+#[cfg(any(feature = "json", feature = "json5", feature = "sonic-rs"))]
+mod jsonc;
 mod rewrite;
 mod set;
 pub(crate) mod surgery;
@@ -11,6 +13,10 @@ pub(crate) mod surgery;
 pub use document::{Document, Edit};
 pub(crate) use edits::EditFn;
 pub use edits::Edits;
+#[cfg(any(feature = "json", feature = "json5", feature = "sonic-rs"))]
+pub(super) use jsonc::Dialect;
+#[cfg(any(feature = "json", feature = "json5", feature = "sonic-rs"))]
+pub use jsonc::JsonDocument;
 pub use rewrite::Rewrite;
 pub use set::EditSet;
 

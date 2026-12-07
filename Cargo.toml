@@ -17,6 +17,7 @@ aquifer-macros = { version = "=0.0.0", path = "crates/aquifer-macros" }
 arc-swap = "1.9.1"
 etcetera = "0.11"
 json5 = "1.3"
+jsonc-parser = { version = "0.34", features = ["cst"] }
 libc = "0.2"
 notify = "6"
 proc-macro2 = "1.0.107"
@@ -31,9 +32,11 @@ tempfile = "3"
 thiserror = "2"
 tokio = "1"
 toml = "1.1"
+toml_edit = "0.25"
 tracing = "0.1"
 trybuild = "1"
 windows-sys = "0.61"
+yaml-edit = { version = "0.3", default-features = false }
 zeroize = "1.8"
 
 [workspace.lints.rust]
@@ -82,8 +85,9 @@ dirs = ["dep:etcetera", "dep:libc", "dep:windows-sys"]
 # `#[derive(Config)]`: a config type's static schema and defaults as constants.
 derive = ["dep:aquifer-macros"]
 # Writing changed settings back to a config file: `File::writable`, `Files::writable`,
-# `Reloader::edit_file` and the per-format editors (aquifer#65).
-write = []
+# `Reloader::edit_file` and the per-format editors (aquifer#65), which keep a file's comments and
+# layout: `toml_edit` for TOML, `jsonc-parser` for the JSON family and `yaml-edit` for YAML.
+write = ["dep:toml_edit", "dep:jsonc-parser", "dep:yaml-edit"]
 # `Zeroize` for `Secret<T>`, and `Secret<Zeroizing<T>>` that wipes its value on drop, via `zeroize`.
 zeroize = ["dep:zeroize"]
 
@@ -99,6 +103,9 @@ serde_json = { workspace = true, optional = true }
 json5 = { workspace = true, optional = true }
 ron = { workspace = true, optional = true }
 sonic-rs = { workspace = true, optional = true }
+toml_edit = { workspace = true, optional = true }
+jsonc-parser = { workspace = true, optional = true }
+yaml-edit = { workspace = true, optional = true }
 etcetera = { workspace = true, optional = true }
 notify = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true, features = ["rt", "signal", "sync", "time"] }

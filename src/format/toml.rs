@@ -1,13 +1,17 @@
 //! TOML, behind the `toml` feature.
 
+#[cfg(feature = "write")]
+mod edit;
 mod reason;
 
 use toml::Value as TomlValue;
 
+#[cfg(feature = "write")]
+pub use self::edit::TomlDocument;
+#[cfg(feature = "write")]
+use super::Edit;
 use super::render::limits::{Ints, Limits};
 use super::render::node::render_with;
-#[cfg(feature = "write")]
-use super::{Edit, Rewrite};
 use super::{Format, FormatId, Location, Render, RenderError, SyntaxError};
 use crate::error::{TemplateError, TemplateErrorKind};
 use crate::value::{ConfigStr, ConfigValue};
@@ -95,12 +99,13 @@ impl Render for Toml {
     }
 }
 
-/// Rewrites the whole document with its [`Render`] impl.
+/// Edits the document in place with `toml_edit`, keeping its comments, key order, layout and
+/// table styles.
 #[cfg(feature = "write")]
 impl Edit for Toml {
-    type Document = Rewrite<Self>;
+    type Document = TomlDocument;
 
     fn open(text: &str) -> Result<Self::Document, TemplateError> {
-        Rewrite::open(text)
+        TomlDocument::open(text)
     }
 }

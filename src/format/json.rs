@@ -1,10 +1,12 @@
 //! JSON, behind the `json` feature.
 
+#[cfg(feature = "write")]
+use super::edit::Dialect;
 use super::render::limits::{Ints, Limits};
 use super::render::node::render_with;
 use super::tree::Raw;
 #[cfg(feature = "write")]
-use super::{Edit, Rewrite};
+use super::{Edit, JsonDocument};
 use super::{Format, FormatId, Render, RenderError, SyntaxError};
 use crate::error::{TemplateError, TemplateErrorKind};
 use crate::value::ConfigValue;
@@ -42,12 +44,21 @@ impl Render for Json {
     }
 }
 
-/// Rewrites the whole document with its [`Render`] impl.
+/// The syntax the editor reads and writes: strict JSON.
+#[cfg(feature = "write")]
+static DIALECT: Dialect = Dialect {
+    format: Json::ID,
+    limits: &LIMITS,
+    json5: false,
+};
+
+/// Edits the document in place with `jsonc-parser`, as strict JSON, keeping its comments, key order
+/// and layout.
 #[cfg(feature = "write")]
 impl Edit for Json {
-    type Document = Rewrite<Self>;
+    type Document = JsonDocument;
 
     fn open(text: &str) -> Result<Self::Document, TemplateError> {
-        Rewrite::open(text)
+        JsonDocument::open(text, &DIALECT)
     }
 }
