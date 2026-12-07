@@ -1,19 +1,18 @@
-//! The reloader's write targets: which writable file an edit defaults to, how reloads move
-//! it, and the read override an edit is staged through.
+//! Which writable file an edit defaults to, how reloads move it, and the read override an edit
+//! is staged through.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use tempfile::TempDir;
 
-use super::Reloader;
 use crate::format::{Format, FormatSet};
 use crate::managed::ConfigError;
 use crate::reload::StagedReload;
 use crate::sources::tests::{Lines, Pairs, table, write};
 use crate::sources::write::ReadOverride;
 use crate::sources::{Chain, File, Files, Flow, Plan, Requests, Round, WriteTarget};
-use crate::{ConfigManager, ConfigOverlay};
+use crate::{ConfigManager, ConfigOverlay, Reloader};
 
 /// The set every test here reads with: `.lines`, then `.pairs`.
 type Both = (Lines, Pairs);

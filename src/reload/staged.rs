@@ -60,13 +60,6 @@ impl<S: FormatSet> StagedReload<S> {
     /// Like [`prepare`](Self::prepare), with `staged` in place of the disk for the source whose
     /// write target is its file: an edit staged before it is written.
     #[cfg(feature = "write")]
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the edit transaction stages through it (aquifer#65)"
-        )
-    )]
     pub(crate) fn prepare_overriding(
         shared: Arc<Shared<S>>,
         overlay: &ConfigOverlay,

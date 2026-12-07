@@ -7,6 +7,8 @@ use arc_swap::ArcSwap;
 
 use super::live::{Live, Published, publish};
 use crate::managed::{config_with_snapshot, snapshot_matches};
+#[cfg(feature = "write")]
+use crate::schema::{ValueSchema, config_value_schema};
 use crate::{ConfigError, ConfigProperties, ConfigValue, ResolverChain};
 
 /// A deferred publish of one committed record into its [`Live`] cell.
@@ -36,6 +38,10 @@ pub(crate) trait Binding: Send + Sync {
 
     /// Whether any [`Live`] handle for this binding is still alive.
     fn is_alive(&self) -> bool;
+
+    /// The bound type's declared shape, whose secret fields an edit must not write.
+    #[cfg(feature = "write")]
+    fn describe(&self) -> ValueSchema;
 
     /// Stages this binding against `root`, diffing against `committed` (its erased
     /// `Published<T>` in the base state): the committed value when the raw subtree and
@@ -77,6 +83,11 @@ impl<T: ConfigProperties> Binding for TypedBinding<T> {
 
     fn is_alive(&self) -> bool {
         self.cell.strong_count() > 0
+    }
+
+    #[cfg(feature = "write")]
+    fn describe(&self) -> ValueSchema {
+        config_value_schema::<T>()
     }
 
     fn stage(

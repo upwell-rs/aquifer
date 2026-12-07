@@ -18,7 +18,8 @@ GitHub issues aquifer#1–#15.
   `Reloader`, belong here, while DI, hooks and discovery stay in upwell.
 - **Heavy dependencies go to companion crates**, light concepts are additive features.
   Formats and profiles are features of `aquifer`, not companion crates: `format::toml` behind
-  `toml`, `format::yaml` behind `yaml`, and profiles behind `profiles` (aquifer#2, #4).
+  `toml`, `format::yaml` behind `yaml`, profiles behind `profiles` (aquifer#2, #4), and writing
+  settings back behind `write` (aquifer#65).
 - **Features only add API.** Enabling a feature never changes an existing signature or
   behaviour.
 - The core stays synchronous and runtime-agnostic: runtime integrations such as tokio are

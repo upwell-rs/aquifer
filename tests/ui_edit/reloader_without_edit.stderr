@@ -1,0 +1,13 @@
+error[E0599]: the method `edit_file` exists for struct `Reloader<Cons<NoEdit, Nil>>`, but its trait bounds were not satisfied
+  --> tests/ui_edit/reloader_without_edit.rs:19:22
+   |
+19 |     let _ = reloader.edit_file(|file| file.set("mode", "dark"));
+   |                      ^^^^^^^^^ method cannot be called on `Reloader<Cons<NoEdit, Nil>>` due to unsatisfied trait bounds
+   |
+  ::: src/format/set.rs
+   |
+   | pub struct Cons<H, Tl>(PhantomData<fn() -> (H, Tl)>);
+   | ---------------------- doesn't satisfy `Cons<NoEdit, Nil>: EditSet`
+   |
+   = note: the following trait bounds were not satisfied:
+           `Cons<NoEdit, Nil>: EditSet`

@@ -10,6 +10,8 @@
 //! [`ReloadError::Stale`] and publishes nothing.
 
 mod binding;
+#[cfg(feature = "write")]
+pub(crate) mod edit;
 mod error;
 mod live;
 mod reloader;
