@@ -174,11 +174,3 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
       - run: cargo package --workspace --locked
-
-  version:
-    # master only holds stable versions; pre-releases live on release branches (release-plz.toml).
-    name: Version
-    runs-on: ubuntu-latest
-    steps:
-      - *checkout
-      - uses: retrokiller543/release-flow/check@v1

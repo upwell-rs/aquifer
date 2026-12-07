@@ -67,9 +67,12 @@ Releases run through [release-flow](https://github.com/retrokiller543/release-fl
   the release branch with `version: 0.1.0` and `pre: pre`. `pre` is empty by default, for a
   stable release, so type it for a pre-release. Never edit the version by hand: the release PR
   sets it, and merging it publishes.
-- **Pre-releases** (`X.Y.Z-pre.N`, `X.Y.Z-rc.N`) publish from the release branch. The stable
-  `X.Y.Z` is set on the release branch with an empty `pre`, then the release branch is
-  squash-merged into `master`, which publishes it.
+- **Pre-releases** (`X.Y.Z-pre.N`, `X.Y.Z-rc.N`) publish from the release branch. For the
+  stable `X.Y.Z`, squash-merge the release branch into `master` at its last pre-release:
+  release-flow's `publish` then writes the changelog since that pre-release, sets the stable
+  version, folds the pre-releases' sections in, commits `chore: release vX.Y.Z` to `master` and
+  publishes it. Running *Release* on the release branch with an empty `pre` first, to set the
+  stable version there, works too.
 - **Only releases start a Release run.** Changing `Cargo.toml` on a feature branch, or merging it
   into a release branch (a new dependency, say), runs no Release job. Keep the release PR's
   `chore: release <version>` title: on a release branch, that title in the squash commit is what

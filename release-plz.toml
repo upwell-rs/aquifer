@@ -1,6 +1,7 @@
 # Releases run through retrokiller543/release-flow (.github/workflows/release.yaml): a release PR
 # by hand on any branch, publishing when a push changes the version. Pre-releases publish from a
-# release branch (release/stable-api), stable versions from master only.
+# release branch (release/stable-api). A stable version publishes when the release branch is
+# merged into master, which sets it there from the last pre-release.
 #
 # aquifer, aquifer-macros and aquifer-value are released in lockstep: they share
 # `[workspace.package] version`, and `[workspace.dependencies]` pins the companion crates to it
