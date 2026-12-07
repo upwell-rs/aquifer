@@ -4,6 +4,7 @@
 //! and deserializes typed values from property paths. The same type may be read at several
 //! paths: `app.db.reader` and `app.db.writer` can both hold a `DbConfig`.
 
+mod base;
 mod builder;
 mod declared;
 mod dirs;
@@ -17,6 +18,8 @@ mod source;
 
 use std::any::TypeId;
 
+pub(crate) use base::BaseLayer;
+pub use base::Defaults;
 pub use builder::ConfigManagerBuilder;
 pub use declared::ConfigPath;
 pub use dirs::DirectoriesResolver;

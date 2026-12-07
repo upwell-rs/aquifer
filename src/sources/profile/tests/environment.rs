@@ -127,7 +127,7 @@ fn a_missing_environment_file_is_watched() {
     let dir = TempDir::new().expect("create a temp dir");
     let plan = plan(dir.path(), Select::default()).environment([Selector::Given(names(&["dev"]))]);
 
-    let failed = run::<Lines, _>(plan, Phase::Load, &ResolverChain::empty())
+    let failed = run::<Lines, _>(plan, Phase::Load, &ResolverChain::empty(), None)
         .err()
         .expect("the environment has no file");
 

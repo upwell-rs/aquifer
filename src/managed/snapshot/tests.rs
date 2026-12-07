@@ -58,7 +58,7 @@ fn committed(password: &Arc<Mutex<String>>) -> (ResolverChain, ConfigSnapshot) {
     let resolvers = ResolverChain(vec![Box::new(PasswordResolver(Arc::clone(password)))]);
 
     let (_, snapshot) =
-        config_with_snapshot::<Database>(&resolvers, &base(), "db").expect("db binds");
+        config_with_snapshot::<Database>(&resolvers, None, &base(), "db").expect("db binds");
 
     (resolvers, snapshot)
 }
@@ -117,7 +117,7 @@ fields_codec!(Tuning { level });
 #[test]
 fn an_absent_table_binds_a_type_built_from_nothing() {
     let (value, snapshot) =
-        config_with_snapshot::<Tuning>(&ResolverChain::empty(), &base(), "tuning")
+        config_with_snapshot::<Tuning>(&ResolverChain::empty(), None, &base(), "tuning")
             .expect("all-Option type binds");
 
     assert_eq!(value.level, None);
@@ -135,7 +135,7 @@ fn an_absent_table_of_a_type_with_a_required_field_is_missing_path() {
     let password = Arc::new(Mutex::new("hunter2".to_string()));
     let (resolvers, _) = committed(&password);
 
-    let bound = config_with_snapshot::<Database>(&resolvers, &base(), "absent");
+    let bound = config_with_snapshot::<Database>(&resolvers, None, &base(), "absent");
 
     assert!(
         matches!(bound.err().map(ConfigError::into_kind), Some(ConfigErrorKind::MissingPath { path }) if path == "absent")
@@ -152,7 +152,7 @@ fn a_present_table_failing_to_deserialize_is_a_substitution_error() {
         )]),
     )]);
 
-    let bound = config_with_snapshot::<Tuning>(&ResolverChain::empty(), &tree, "tuning");
+    let bound = config_with_snapshot::<Tuning>(&ResolverChain::empty(), None, &tree, "tuning");
 
     assert!(matches!(
         bound.err().map(ConfigError::into_kind),
@@ -173,7 +173,8 @@ fields_codec!(BrokenDefault { name });
 
 #[test]
 fn an_absent_table_keeps_the_error_of_a_default_that_fails_to_resolve() {
-    let bound = config_with_snapshot::<BrokenDefault>(&ResolverChain::empty(), &base(), "absent");
+    let bound =
+        config_with_snapshot::<BrokenDefault>(&ResolverChain::empty(), None, &base(), "absent");
 
     assert!(
         matches!(bound.err().map(ConfigError::into_kind), Some(ConfigErrorKind::Substitution { path, .. }) if path == "absent")

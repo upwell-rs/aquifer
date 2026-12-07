@@ -120,7 +120,7 @@ fn round_index_and_phase_reach_the_plan() {
         })
     };
 
-    run::<Nil, _>(plan, Phase::Reload, &ResolverChain::empty()).expect("the run succeeds");
+    run::<Nil, _>(plan, Phase::Reload, &ResolverChain::empty(), None).expect("the run succeeds");
 
     assert_eq!(
         *seen.lock().expect("lock"),
@@ -182,7 +182,7 @@ fn resolve_reads_the_chain() {
         })
     };
 
-    run::<Nil, _>(plan, Phase::Load, &resolvers).expect("the run succeeds");
+    run::<Nil, _>(plan, Phase::Load, &resolvers, None).expect("the run succeeds");
 
     assert_eq!(*seen.lock().expect("lock"), [Some("dev".to_string()), None]);
 }
@@ -197,7 +197,7 @@ fn resolve_failure_is_a_provider_error() {
         Ok(Flow::Done)
     });
 
-    let error = run::<Nil, _>(plan, Phase::Load, &resolvers)
+    let error = run::<Nil, _>(plan, Phase::Load, &resolvers, None)
         .map_err(ConfigError::from)
         .err()
         .expect("a failing resolver fails the run");

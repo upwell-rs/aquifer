@@ -267,6 +267,7 @@ fn stage_bindings<S>(
         let staged = binding
             .stage(
                 shared.manager.resolvers(),
+                shared.manager.base_tree(),
                 root,
                 generation,
                 &bound.committed,

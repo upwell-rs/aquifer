@@ -54,6 +54,16 @@ struct Server {
 #[derive(Deserialize, Config)]
 struct Port(#[allow(dead_code)] u16);
 
+#[derive(Deserialize, Config)]
+#[allow(dead_code)]
+struct Aliased {
+    #[serde(alias = "a", alias = "b")]
+    value: u8,
+    #[serde(rename = "other", alias = "c")]
+    renamed: u8,
+    plain: u8,
+}
+
 mod facade {
     pub use aquifer as config;
 }
@@ -123,6 +133,25 @@ fn a_field_of_a_derived_type_is_described_by_its_declared_schema() {
 
     assert!(
         matches!(value, ValueSchema::Config { schema, .. } if schema.docs == "The HTTP listener.")
+    );
+}
+
+#[test]
+fn schema_records_aliases() {
+    let fields = struct_fields(Aliased::SCHEMA.shape);
+
+    let aliases: Vec<(&str, &[&str])> = fields
+        .iter()
+        .map(|field| (field.name, field.aliases))
+        .collect();
+
+    assert_eq!(
+        aliases,
+        [
+            ("value", &["a", "b"][..]),
+            ("other", &["c"][..]),
+            ("plain", &[][..])
+        ]
     );
 }
 

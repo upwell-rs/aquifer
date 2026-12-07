@@ -119,6 +119,32 @@ pub(super) fn serde_string_arg(attrs: &[Attribute], key: &str) -> syn::Result<Op
     Ok(found)
 }
 
+/// Every `#[serde(alias = "..")]` value on a field, in order, across every serde attribute:
+/// serde accepts each as the field's key beside its name.
+pub(super) fn serde_aliases(attrs: &[Attribute]) -> syn::Result<Vec<String>> {
+    let mut aliases = Vec::new();
+
+    for attr in attrs {
+        if !attr.path().is_ident("serde") {
+            continue;
+        }
+
+        attr.parse_nested_meta(|meta| {
+            if !meta.path.is_ident("alias") {
+                return skip_meta_value(&meta);
+            }
+
+            let alias: LitStr = meta.value()?.parse()?;
+
+            aliases.push(alias.value());
+
+            Ok(())
+        })?;
+    }
+
+    Ok(aliases)
+}
+
 /// Consumes an unrelated serde argument's payload — an `= value` or a balanced `(..)` group,
 /// or nothing for a bare flag — so `parse_nested_meta` can advance to the next argument.
 fn skip_meta_value(meta: &ParseNestedMeta) -> syn::Result<()> {

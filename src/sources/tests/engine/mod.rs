@@ -137,7 +137,7 @@ pub(super) fn load<P: Plan<Nil>>(plan: P) -> Result<Run<P>, ConfigError> {
 
 /// [`load`], keeping a failed run's hints.
 pub(super) fn attempt<P: Plan<Nil>>(plan: P) -> Result<Run<P>, Failed> {
-    run::<Nil, P>(plan, Phase::Load, &ResolverChain::empty())
+    run::<Nil, P>(plan, Phase::Load, &ResolverChain::empty(), None)
 }
 
 pub(super) fn origins<P>(run: &Run<P>) -> Vec<String> {

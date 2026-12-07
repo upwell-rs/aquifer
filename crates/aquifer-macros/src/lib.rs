@@ -40,7 +40,7 @@ mod root;
 /// `Option`: its defaults would never end, so the compiler reports a cycle. A nested field is
 /// never required in the schema. The `aquifer` crate docs show an example.
 ///
-/// serde's `rename`, `rename_all`, `rename_all_fields`, `skip`, `skip_deserializing`,
+/// serde's `rename`, `rename_all`, `rename_all_fields`, `alias`, `skip`, `skip_deserializing`,
 /// `default`, `flatten`, `transparent`, `tag`, `content` and `untagged` are read, so the
 /// schema and the defaults use the names serde deserializes. Generic types and unions are
 /// rejected.

@@ -118,6 +118,16 @@ pub enum ConfigErrorKind {
         source: crate::TemplateError,
     },
 
+    /// The base [`Defaults`](crate::Defaults) set `key` (dotted, relative to `path`) under the
+    /// path a type is bound at, and the type, `type_name`, has no field or serde alias of that
+    /// name: the first typed read of that binding fails. Only keys are named, never a value.
+    #[error("the base defaults set '{key}' under '{path}', which is not a field of {type_name}")]
+    UnknownDefault {
+        path: String,
+        key: String,
+        type_name: &'static str,
+    },
+
     /// A resolver failed while answering a load-time key, such as a profile selector.
     /// The key names the lookup, never a resolved value.
     #[error("resolver failed for '{key}': {source}")]

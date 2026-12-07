@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use tracing::info;
 
 use super::discovery;
-use super::{ConfigError, ConfigManager};
+use super::{BaseLayer, ConfigError, ConfigManager, Defaults};
 use crate::format::{Enabled, FormatSet};
 use crate::sources::{BoxedPlan, Chain, Env, Files, Nothing, Phase, Plan, Single, Source};
 use crate::{Resolver, ResolverChain};
@@ -62,6 +62,7 @@ assert!(manager.contains("server.port"));
 pub struct ConfigManagerBuilder<P, S = Enabled> {
     plan: P,
     resolvers: ResolverChain,
+    defaults: Option<Defaults>,
     formats: PhantomData<fn() -> S>,
 }
 
@@ -72,6 +73,7 @@ impl ConfigManager {
         ConfigManagerBuilder {
             plan: Nothing,
             resolvers: ResolverChain::env_default(),
+            defaults: None,
             formats: PhantomData,
         }
     }
@@ -89,6 +91,7 @@ impl<P, S: FormatSet> ConfigManagerBuilder<P, S> {
         ConfigManagerBuilder {
             plan: Chain::new(self.plan, plan),
             resolvers: self.resolvers,
+            defaults: self.defaults,
             formats: PhantomData,
         }
     }
@@ -125,7 +128,23 @@ impl<P, S: FormatSet> ConfigManagerBuilder<P, S> {
         ConfigManagerBuilder {
             plan: self.plan,
             resolvers: self.resolvers,
+            defaults: self.defaults,
             formats: PhantomData,
+        }
+    }
+
+    /// Sets the base [`Defaults`], replacing any set before: the first layer of the load and of
+    /// every reload, below every plan and source whatever the call order, and above the field
+    /// defaults of the bound types. Plans see it while they run, it is listed first in
+    /// [`sources`](ConfigManager::sources), and it is never written back.
+    ///
+    /// The keys it sets under a bound type's path must be fields of that type (or their serde
+    /// aliases): the first typed read of that binding fails with
+    /// [`UnknownDefault`](crate::ConfigErrorKind::UnknownDefault) otherwise.
+    pub fn defaults(self, defaults: impl Into<Defaults>) -> Self {
+        Self {
+            defaults: Some(defaults.into()),
+            ..self
         }
     }
 
@@ -147,7 +166,9 @@ impl<P: Plan<S>, S: FormatSet> ConfigManagerBuilder<P, S> {
     /// Runs the plans for the initial load with the set `S` and keeps their final state, which
     /// every reload runs again with the same `S`.
     pub fn load(self) -> Result<ConfigManager<S>, ConfigError> {
-        let (discovered, plan) = discovery::read::<S, _>(self.plan, Phase::Load, &self.resolvers)?;
+        let base = self.defaults.as_ref().map(BaseLayer::new);
+        let (discovered, plan) =
+            discovery::read::<S, _>(self.plan, Phase::Load, &self.resolvers, base.as_ref())?;
 
         info!(target: "aquifer", sources = discovered.sources.len(), "config loaded");
 
@@ -155,6 +176,7 @@ impl<P: Plan<S>, S: FormatSet> ConfigManagerBuilder<P, S> {
             discovered,
             BoxedPlan::new(plan),
             self.resolvers,
+            base,
         ))
     }
 }
@@ -163,6 +185,7 @@ impl<P, S> fmt::Debug for ConfigManagerBuilder<P, S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ConfigManagerBuilder")
             .field("formats", &type_name::<S>())
+            .field("defaults", &self.defaults)
             .finish_non_exhaustive()
     }
 }

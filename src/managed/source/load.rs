@@ -5,7 +5,7 @@ use super::tree::seed_defaults_into;
 use crate::ResolverChain;
 use crate::format::FormatSet;
 use crate::managed::discovery::{self, Discovered};
-use crate::managed::{ConfigError, ConfigOverlay};
+use crate::managed::{BaseLayer, ConfigError, ConfigOverlay};
 use crate::sources::engine::Failed;
 #[cfg(feature = "write")]
 use crate::sources::write::ReadOverride;
@@ -19,6 +19,7 @@ impl<S: FormatSet> ConfigManager<S> {
             Discovered::empty(),
             BoxedPlan::new(Nothing),
             ResolverChain::env_default(),
+            None,
         )
     }
 
@@ -37,11 +38,12 @@ impl<S: FormatSet> ConfigManager<S> {
             .load()
     }
 
-    /// A manager over what a load read, keeping `plan` for reloads.
+    /// A manager over what a load read, keeping `plan` and `base` for reloads.
     pub(in crate::managed) fn loaded(
         discovered: Discovered,
         plan: BoxedPlan<S>,
         resolvers: ResolverChain,
+        base: Option<BaseLayer>,
     ) -> Self {
         Self {
             root: discovered.root,
@@ -52,19 +54,24 @@ impl<S: FormatSet> ConfigManager<S> {
             #[cfg(feature = "write")]
             writable: discovered.writable,
             bindings: Vec::new(),
+            base,
         }
     }
 
-    /// Reads the configuration again the way it was loaded and rebuilds a fresh merged tree
-    /// (defaults seeded), **without** adopting it. The stored plan runs again with the same
+    /// Reads the configuration again the way it was loaded, over the same base, and rebuilds a
+    /// fresh merged tree (defaults seeded), **without** adopting it. The stored plan runs again with the same
     /// set `S`, so a file created since is read and an optional file deleted since is skipped,
     /// exactly as a fresh load would, while state the plan froze at load (such as a profile
     /// selection) stays. A non-empty `overlay` merges above every source, before defaults fill
     /// the remaining gaps. Returns the new tree, for diffing, its origins and its hints; a
     /// failed run keeps the hints it reached, which a reloader watches.
     pub(crate) fn reread(&self, overlay: &ConfigOverlay) -> Result<Discovered, Failed> {
-        let (discovered, _) =
-            discovery::read::<S, _>(self.plan.clone(), Phase::Reload, &self.resolvers)?;
+        let (discovered, _) = discovery::read::<S, _>(
+            self.plan.clone(),
+            Phase::Reload,
+            &self.resolvers,
+            self.base.as_ref(),
+        )?;
 
         Ok(self.completed(discovered, overlay))
     }
@@ -81,6 +88,7 @@ impl<S: FormatSet> ConfigManager<S> {
             self.plan.clone(),
             Phase::Reload,
             &self.resolvers,
+            self.base.as_ref(),
             staged,
         )?;
 

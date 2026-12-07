@@ -33,7 +33,7 @@ fn dashed() -> FilePattern {
 }
 
 fn load<N: Narrowing>(files: Files<N>) -> Result<Run<Files<N>>, ConfigError> {
-    run::<Both, _>(files, Phase::Load, &ResolverChain::empty()).map_err(ConfigError::from)
+    run::<Both, _>(files, Phase::Load, &ResolverChain::empty(), None).map_err(ConfigError::from)
 }
 
 fn merged<N: Narrowing>(files: Files<N>) -> (ConfigValue, Vec<PathBuf>) {
@@ -176,6 +176,7 @@ fn formats_reach_past_the_runs_set() {
         Files::new(dir.path(), "application").formats::<Lines>(),
         Phase::Load,
         &ResolverChain::empty(),
+        None,
     )
     .expect("the run succeeds");
 

@@ -45,11 +45,13 @@ pub(crate) trait Binding: Send + Sync {
 
     /// Stages this binding against `root`, diffing against `committed` (its erased
     /// `Published<T>` in the base state): the committed value when the raw subtree and
-    /// consumed placeholders are unchanged, otherwise a freshly deserialized value that
-    /// publishes at `generation`. `None` when every handle has been dropped.
+    /// consumed placeholders are unchanged, otherwise a freshly deserialized value, checked
+    /// against the base `defaults`, that publishes at `generation`. `None` when every handle
+    /// has been dropped.
     fn stage(
         &self,
         resolvers: &ResolverChain,
+        defaults: Option<&ConfigValue>,
         root: &ConfigValue,
         generation: u64,
         committed: &Arc<dyn Any + Send + Sync>,
@@ -93,6 +95,7 @@ impl<T: Config> Binding for TypedBinding<T> {
     fn stage(
         &self,
         resolvers: &ResolverChain,
+        defaults: Option<&ConfigValue>,
         root: &ConfigValue,
         generation: u64,
         committed: &Arc<dyn Any + Send + Sync>,
@@ -109,7 +112,7 @@ impl<T: Config> Binding for TypedBinding<T> {
             return Ok(Some(self.staged(current, false)));
         }
 
-        let (value, snapshot) = config_with_snapshot::<T>(resolvers, root, &self.path)?;
+        let (value, snapshot) = config_with_snapshot::<T>(resolvers, defaults, root, &self.path)?;
         let next = Arc::new(Published {
             generation,
             value: Arc::new(value),

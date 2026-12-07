@@ -35,7 +35,7 @@ fn file_targets<S: FormatSet, N: Narrowing>(files: &Files<N>) -> Vec<Option<Writ
 
 /// Runs `plan` with `staged` in place of the disk.
 fn load_overriding<P: Plan<Nil>>(plan: P, staged: ReadOverride) -> Result<Run<P>, ConfigError> {
-    run_overriding::<Nil, P>(plan, Phase::Load, &ResolverChain::empty(), staged)
+    run_overriding::<Nil, P>(plan, Phase::Load, &ResolverChain::empty(), None, staged)
         .map_err(ConfigError::from)
 }
 

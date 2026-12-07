@@ -4,6 +4,7 @@
 
 use tracing::trace;
 
+use super::base::check_base;
 use super::source::ensure_path_mut;
 use super::{Config, ConfigError, ConfigErrorKind};
 use crate::codec::decode_in_with_dependencies;
@@ -24,11 +25,19 @@ pub(crate) struct ConfigSnapshot {
 /// Deserializes a binding and captures a fingerprint of each placeholder value observed by
 /// that exact pass. A second resolution pass could observe different values from a mutable
 /// resolver, so the value and its dependency fingerprint stay together.
+///
+/// `defaults` is the manager's base tree, whose keys under `path` are checked against `T`
+/// before anything is filled or read; `base` is the merged tree read from.
 pub(crate) fn config_with_snapshot<T: Config>(
     resolvers: &ResolverChain,
+    defaults: Option<&ConfigValue>,
     base: &ConfigValue,
     path: &str,
 ) -> Result<(T, ConfigSnapshot), ConfigError> {
+    if let Some(defaults) = defaults {
+        check_base::<T>(defaults, path)?;
+    }
+
     let (subtree, root) = filled_root::<T>(base, path)?;
 
     let (value, resolved) =
@@ -94,7 +103,8 @@ fn filled_root<T: Config>(
 
 /// Returns whether a candidate tree still matches the exact deserialization pass
 /// that produced a committed binding. With an unchanged raw subtree, only the
-/// placeholders actually consumed by serde are re-resolved.
+/// placeholders actually consumed by serde are re-resolved. The base defaults are not checked
+/// again: they are the manager's for good, and the committed pass checked them.
 pub(crate) fn snapshot_matches<T: Config>(
     resolvers: &ResolverChain,
     base: &ConfigValue,

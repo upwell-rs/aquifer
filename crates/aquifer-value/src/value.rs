@@ -2,8 +2,10 @@ use crate::error::ParseError;
 use crate::parse;
 
 mod ser;
+mod static_value;
 
 pub use ser::{ToValueError, to_value};
+pub use static_value::StaticValue;
 
 /// A format-agnostic configuration value tree.
 ///
