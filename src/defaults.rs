@@ -5,7 +5,8 @@
 //! Those defaults are not evaluated in Rust — that would lose templating. Instead they are
 //! parsed into config-string leaves and merged *under* the file values, so a missing field
 //! falls back to its default and resolves through the normal `${...}` pipeline, producing
-//! the real typed value.
+//! the real typed value. A `#[config(nested)]` field carries its section's own spec, filled
+//! recursively into the section's table.
 //!
 //! Every default is a string literal known at compile time, so a [`DefaultSpec`] is built
 //! entirely from `&'static` data and can live in a `const` — the `#[config]` macro emits one
@@ -14,8 +15,71 @@
 use crate::error::TemplateError;
 use crate::value::{ConfigStr, ConfigValue};
 
-/// A `(field, raw default template)` pair.
-pub type FieldDefault = (&'static str, &'static str);
+mod nested;
+mod variants;
+
+pub use nested::{Direct, NestedDefaults, Optional, Pointer};
+
+/// One field's default: a template, or a nested config section filled from its own spec.
+///
+/// `key` is the name serde deserializes the field from. A spec written by hand reaches a
+/// nested section's defaults through its [`DEFAULTS`](crate::ConfigProperties::DEFAULTS):
+///
+/// ```
+/// use aquifer::{ConfigValue, DefaultSpec, FieldDefault};
+///
+/// const DATABASE: DefaultSpec = DefaultSpec::Fields(&[FieldDefault::Template {
+///     key: "pool",
+///     template: "4",
+/// }]);
+/// const APP: DefaultSpec = DefaultSpec::Fields(&[FieldDefault::Nested {
+///     key: "database",
+///     spec: &DATABASE,
+///     optional: false,
+/// }]);
+///
+/// let mut tree = ConfigValue::Table(Vec::new());
+///
+/// APP.fill_missing(&mut tree)?;
+///
+/// assert!(tree.get_path("database.pool").is_some());
+/// # Ok::<(), aquifer::TemplateError>(())
+/// ```
+#[derive(Debug, Clone, Copy)]
+pub enum FieldDefault {
+    /// `#[config(default = "..")]`: a raw template, used when the field is absent.
+    Template {
+        /// The field's serde name.
+        key: &'static str,
+
+        /// The raw default template, resolved like a file value.
+        template: &'static str,
+    },
+
+    /// `#[config(nested)]`: a config section whose own defaults fill its table.
+    ///
+    /// A present table is filled from `spec`. An absent one is created and filled, unless
+    /// `optional` is set, in which case it stays absent so an `Option` field stays `None`.
+    Nested {
+        /// The field's serde name.
+        key: &'static str,
+
+        /// The section's defaults.
+        spec: &'static DefaultSpec,
+
+        /// Whether an absent section stays absent rather than being created.
+        optional: bool,
+    },
+}
+
+impl FieldDefault {
+    /// The serde name of the field this default fills.
+    pub const fn key(&self) -> &'static str {
+        match self {
+            FieldDefault::Template { key, .. } | FieldDefault::Nested { key, .. } => key,
+        }
+    }
+}
 
 /// A `(serde variant tag, that variant's field defaults)` pair.
 pub type VariantDefault = (&'static str, &'static [FieldDefault]);
@@ -95,16 +159,24 @@ impl DefaultSpec {
     /// missing field is filled. For [`Variants`](DefaultSpec::Variants) only the fields of
     /// the variant present in the config are filled; when no variant is present the
     /// `#[default]` variant (if any) is synthesized in the enum's tagged shape.
+    ///
+    /// A [`Nested`](FieldDefault::Nested) field is filled recursively from its section's spec.
     pub fn fill_missing(&self, subtree: &mut ConfigValue) -> Result<(), TemplateError> {
+        self.fill(subtree, false)
+    }
+
+    /// [`fill_missing`](Self::fill_missing), typing scalar defaults when `coerce` is set
+    /// (see [`fill_fields`]).
+    fn fill(&self, subtree: &mut ConfigValue, coerce: bool) -> Result<(), TemplateError> {
         match self {
             DefaultSpec::None => Ok(()),
-            DefaultSpec::Fields(fields) => fill_fields(subtree, fields, false),
+            DefaultSpec::Fields(fields) => fill_fields(subtree, fields, coerce),
 
             DefaultSpec::Variants {
                 tagging,
                 default,
                 fields,
-            } => fill_variants(subtree, tagging, default, fields),
+            } => variants::fill_variants(subtree, tagging, default, fields, coerce),
         }
     }
 }
@@ -127,19 +199,35 @@ fn fill_fields(
     fill_entries(entries, fields, coerce)
 }
 
-/// Adds any field absent from `entries`, parsed from its default template.
+/// Adds any field absent from `entries`, parsed from its default template, and fills every
+/// nested section.
 fn fill_entries(
     entries: &mut Vec<(String, ConfigValue)>,
     fields: &[FieldDefault],
     coerce: bool,
 ) -> Result<(), TemplateError> {
-    for (field, raw) in fields {
-        let present = entries.iter().any(|(key, _)| key == field);
+    for field in fields {
+        let position = entries.iter().position(|(key, _)| key == field.key());
 
-        if !present {
-            let value = default_value(raw, coerce)?;
+        match (field, position) {
+            (FieldDefault::Template { .. }, Some(_)) => {}
 
-            entries.push(((*field).to_string(), value));
+            (FieldDefault::Template { key, template }, None) => {
+                entries.push(((*key).to_string(), default_value(template, coerce)?));
+            }
+
+            (FieldDefault::Nested { spec, .. }, Some(index)) => {
+                spec.fill(&mut entries[index].1, coerce)?;
+            }
+
+            (FieldDefault::Nested { optional: true, .. }, None) => {}
+
+            (FieldDefault::Nested { key, spec, .. }, None) => {
+                let mut section = ConfigValue::Table(Vec::new());
+
+                spec.fill(&mut section, coerce)?;
+                entries.push(((*key).to_string(), section));
+            }
         }
     }
 
@@ -173,177 +261,5 @@ fn default_value(raw: &str, coerce: bool) -> Result<ConfigValue, TemplateError> 
     Ok(ConfigValue::Str(parsed))
 }
 
-/// Applies enum defaults in the enum's tagged shape.
-fn fill_variants(
-    subtree: &mut ConfigValue,
-    tagging: &EnumTag,
-    default: &Option<(&'static str, bool)>,
-    fields: &[VariantDefault],
-) -> Result<(), TemplateError> {
-    match tagging {
-        EnumTag::External => fill_external(subtree, default, fields),
-        EnumTag::Internal { tag } => fill_internal(subtree, tag, default, fields),
-        EnumTag::Adjacent { tag, content } => fill_adjacent(subtree, tag, content, default, fields),
-        // Untagged enums carry no discriminant, so a default variant cannot be chosen.
-        EnumTag::Untagged => Ok(()),
-    }
-}
-
-/// The variant's field defaults, by serde tag.
-fn variant_fields<'a>(fields: &'a [VariantDefault], tag: &str) -> Option<&'a [FieldDefault]> {
-    fields
-        .iter()
-        .find(|(name, _)| *name == tag)
-        .map(|(_, defaults)| *defaults)
-}
-
-/// Externally tagged (`{ Variant: {..} }` / `"Variant"`): a selected variant is a
-/// single-entry tag table whose inner fields are filled; when none is selected (an empty
-/// table) the default variant is synthesized as a bare tag string (unit) or a
-/// `{ tag: { ..defaults } }` table.
-fn fill_external(
-    subtree: &mut ConfigValue,
-    default: &Option<(&'static str, bool)>,
-    fields: &[VariantDefault],
-) -> Result<(), TemplateError> {
-    let no_variant_selected = matches!(subtree, ConfigValue::Table(entries) if entries.is_empty());
-
-    if !no_variant_selected {
-        if let ConfigValue::Table(entries) = subtree {
-            for (tag, inner) in entries.iter_mut() {
-                if let Some(variant_fields) = variant_fields(fields, tag) {
-                    // Externally tagged: the variant payload deserializes directly with its
-                    // known field types, so string defaults coerce — no need to pre-type them.
-                    fill_fields(inner, variant_fields, false)?;
-                }
-            }
-        }
-
-        return Ok(());
-    }
-
-    let (tag, is_unit) = match default {
-        Some(default) => default,
-        None => return Ok(()),
-    };
-
-    if *is_unit {
-        *subtree = ConfigValue::parsed_str(tag)?;
-
-        return Ok(());
-    }
-
-    let mut inner = ConfigValue::Table(Vec::new());
-
-    if let Some(variant_fields) = variant_fields(fields, tag) {
-        fill_fields(&mut inner, variant_fields, false)?;
-    }
-
-    *subtree = ConfigValue::Table(vec![((*tag).to_string(), inner)]);
-
-    Ok(())
-}
-
-/// Internally tagged (`{ tag: "variant", ..fields }`): the variant is read from the inline
-/// `tag` field and its fields are filled at the same level; when the tag field is absent the
-/// default variant is synthesized by inserting the tag field (plus its field defaults).
-fn fill_internal(
-    subtree: &mut ConfigValue,
-    tag_key: &str,
-    default: &Option<(&'static str, bool)>,
-    fields: &[VariantDefault],
-) -> Result<(), TemplateError> {
-    let ConfigValue::Table(entries) = subtree else {
-        return Ok(());
-    };
-
-    if let Some(variant) = tag_value(entries, tag_key) {
-        if let Some(variant_fields) = variant_fields(fields, &variant) {
-            fill_entries(entries, variant_fields, true)?;
-        }
-
-        return Ok(());
-    }
-
-    let (tag, is_unit) = match default {
-        Some(default) => default,
-        None => return Ok(()),
-    };
-
-    entries.push((tag_key.to_string(), ConfigValue::parsed_str(tag)?));
-
-    if !*is_unit && let Some(variant_fields) = variant_fields(fields, tag) {
-        fill_entries(entries, variant_fields, true)?;
-    }
-
-    Ok(())
-}
-
-/// Adjacently tagged (`{ tag: "variant", content: {..} }`): the variant is read from the
-/// `tag` field and its fields filled under `content`; when the tag field is absent the
-/// default variant is synthesized as `{ tag: "variant" }` (unit) or with a filled `content`.
-fn fill_adjacent(
-    subtree: &mut ConfigValue,
-    tag_key: &str,
-    content_key: &str,
-    default: &Option<(&'static str, bool)>,
-    fields: &[VariantDefault],
-) -> Result<(), TemplateError> {
-    let ConfigValue::Table(entries) = subtree else {
-        return Ok(());
-    };
-
-    if let Some(variant) = tag_value(entries, tag_key) {
-        if let Some(variant_fields) = variant_fields(fields, &variant) {
-            fill_content(entries, content_key, variant_fields)?;
-        }
-
-        return Ok(());
-    }
-
-    let (tag, is_unit) = match default {
-        Some(default) => default,
-        None => return Ok(()),
-    };
-
-    entries.push((tag_key.to_string(), ConfigValue::parsed_str(tag)?));
-
-    if !*is_unit {
-        let variant_fields = variant_fields(fields, tag).unwrap_or(&[]);
-
-        fill_content(entries, content_key, variant_fields)?;
-    }
-
-    Ok(())
-}
-
-/// Fills `fields` into the `content` sub-table of `entries`, creating it if absent. Coerces
-/// scalar defaults, since adjacently-tagged content is also buffered by serde.
-fn fill_content(
-    entries: &mut Vec<(String, ConfigValue)>,
-    content_key: &str,
-    fields: &[FieldDefault],
-) -> Result<(), TemplateError> {
-    let content = match entries.iter_mut().find(|(key, _)| key == content_key) {
-        Some((_, value)) => value,
-
-        None => {
-            entries.push((content_key.to_string(), ConfigValue::Table(Vec::new())));
-
-            &mut entries.last_mut().expect("just pushed").1
-        }
-    };
-
-    fill_fields(content, fields, true)
-}
-
-/// The literal value of the `tag_key` field in `entries`, if it is a plain string — the
-/// selected variant's tag. `None` when absent or not a literal string.
-fn tag_value(entries: &[(String, ConfigValue)], tag_key: &str) -> Option<String> {
-    let value = entries.iter().find(|(key, _)| key == tag_key)?;
-
-    match &value.1 {
-        ConfigValue::Str(s) => s.as_literal().map(str::to_string),
-        _ => None,
-    }
-}
+#[cfg(test)]
+mod tests;
