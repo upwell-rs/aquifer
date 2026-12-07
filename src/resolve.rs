@@ -45,6 +45,19 @@ pub trait Resolver: Send + Sync {
     fn resolve(&self, key: &str) -> Result<Option<Cow<'_, str>>, ProviderError>;
 }
 
+/// A set of resolvers consulted as one, which [`ResolveCtx`] reads placeholder keys through.
+///
+/// [`Resolver`] is one source; `Resolve` is the whole set, and every
+/// [`Codec`](crate::Codec) receives it as a type parameter, so a read is dispatched statically
+/// through the set's type. [`ResolverChain`] implements it. The answers mean what they mean for
+/// a [`Resolver`]: a value, `Ok(None)` for no value (the placeholder's default applies), or a
+/// [`ProviderError`] that fails the read.
+pub trait Resolve {
+    /// Returns the raw value for `key`, `Ok(None)` if no resolver in the set has one, or the
+    /// [`ProviderError`] of a resolver that owns the key but cannot answer.
+    fn resolve(&self, key: &str) -> Result<Option<Cow<'_, str>>, ProviderError>;
+}
+
 /// Resolves keys from process environment variables.
 pub struct EnvResolver;
 
@@ -92,23 +105,32 @@ impl ResolverChain {
     }
 }
 
+impl Resolve for ResolverChain {
+    fn resolve(&self, key: &str) -> Result<Option<Cow<'_, str>>, ProviderError> {
+        ResolverChain::resolve(self, key)
+    }
+}
+
 /// Per-deserialization resolution context: the root tree (for property-path
 /// references), resolver chain, aggregate work counters, and an in-flight key stack.
 ///
 /// Holds only borrows plus a small stack, so constructing one per deserialization
-/// (including per hot-reload) is cheap and side-effect-free.
-pub struct ResolveCtx<'cfg, 'r> {
+/// (including per hot-reload) is cheap and side-effect-free. Every
+/// [`ConfigReader`](crate::ConfigReader) of one read, and the serde bridge under it, shares one
+/// context, so the budgets, cycle detection and the record of resolved placeholders span the
+/// whole read. `R` is the resolver set.
+pub struct ResolveCtx<'cfg, R> {
     root: &'cfg ConfigValue,
-    resolvers: &'r ResolverChain,
+    resolvers: &'cfg R,
     in_flight: Vec<String>,
     resolution_steps: usize,
     rendered_bytes: usize,
     resolved_dependencies: Vec<ResolvedDependency>,
 }
 
-impl<'cfg, 'r> ResolveCtx<'cfg, 'r> {
-    /// Creates a context over a root tree and resolver chain.
-    pub fn new(root: &'cfg ConfigValue, resolvers: &'r ResolverChain) -> Self {
+impl<'cfg, R: Resolve> ResolveCtx<'cfg, R> {
+    /// Creates a context over a root tree and resolver set.
+    pub fn new(root: &'cfg ConfigValue, resolvers: &'cfg R) -> Self {
         Self {
             root,
             resolvers,
@@ -229,7 +251,7 @@ impl<'cfg, 'r> ResolveCtx<'cfg, 'r> {
     }
 
     /// Consults the resolver chain, naming the placeholder key (never a value) on failure.
-    fn resolve_chain(&self, key: &str) -> Result<Option<Cow<'r, str>>, TemplateError> {
+    fn resolve_chain(&self, key: &str) -> Result<Option<Cow<'cfg, str>>, TemplateError> {
         self.resolvers.resolve(key).map_err(|source| {
             TemplateErrorKind::Provider {
                 key: key.to_string(),
@@ -278,9 +300,9 @@ impl<'cfg, 'r> ResolveCtx<'cfg, 'r> {
 /// Renders a [`ConfigStr`] to a fully substituted string, resolving every
 /// placeholder. This is the only path by which a templated/partial leaf produces a
 /// value, and the depth-first point at which transitive references resolve.
-pub(crate) fn render_str(
+pub(crate) fn render_str<R: Resolve>(
     s: &ConfigStr,
-    ctx: &mut ResolveCtx<'_, '_>,
+    ctx: &mut ResolveCtx<'_, R>,
 ) -> Result<String, TemplateError> {
     let mut out = String::new();
 
@@ -306,9 +328,9 @@ pub(crate) fn render_str(
 /// Renders a referenced tree node to a string. Scalars format via `Display`; a
 /// string leaf renders recursively (hence the cycle guard); arrays, tables, and null
 /// cannot be spliced into a string and error as `NotStringRenderable`.
-fn render_node_as_string(
+fn render_node_as_string<R: Resolve>(
     node: &ConfigValue,
-    ctx: &mut ResolveCtx<'_, '_>,
+    ctx: &mut ResolveCtx<'_, R>,
     key: &str,
 ) -> Result<String, TemplateError> {
     match node {
