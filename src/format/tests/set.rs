@@ -1,7 +1,8 @@
-//! The shape of a set: its length and the extensions it searches, in order.
+//! The shape of a set: its length, the extensions it searches, in order, and the id of the
+//! format each lookup picks.
 
-use super::{Alpha, Beta, Delta, Epsilon, Gamma, Zeta};
-use crate::format::{Cons, Enabled, FormatSet, Nil};
+use super::{Alpha, Beta, Delta, Epsilon, Gamma, Zeta, claimant, first};
+use crate::format::{Cons, Enabled, Format, FormatId, FormatSet, Nil};
 
 #[test]
 fn enabled_searches_the_enabled_formats_toml_first() {
@@ -109,4 +110,54 @@ fn a_set_nests_inside_a_cons_list() {
         <Cons<Gamma, (Delta, Epsilon)>>::extensions(),
         ["c", "d", "e"]
     );
+}
+
+#[test]
+fn id_by_extension_names_the_format_that_parses_the_extension() {
+    let cases: [(&str, Option<FormatId>, Option<String>); 4] = [
+        ("a", Some(Alpha::ID), claimant::<(Alpha, Beta)>("a")),
+        ("b", Some(Beta::ID), claimant::<(Alpha, Beta)>("b")),
+        (
+            "shared",
+            Some(Alpha::ID),
+            claimant::<(Alpha, Beta)>("shared"),
+        ),
+        ("x", None, claimant::<(Alpha, Beta)>("x")),
+    ];
+
+    for (extension, expected, parsed_by) in cases {
+        assert_eq!(<(Alpha, Beta)>::id_by_extension(extension), expected);
+        assert_eq!(
+            parsed_by,
+            expected.map(|id| id.as_str().to_string()),
+            "{extension}"
+        );
+    }
+
+    assert_eq!(<(Beta, Alpha)>::id_by_extension("shared"), Some(Beta::ID));
+}
+
+#[test]
+fn id_by_extension_recurses_through_every_shape_of_set() {
+    assert_eq!(Nil::id_by_extension("a"), None);
+    assert_eq!(Alpha::id_by_extension("shared"), Some(Alpha::ID));
+    assert_eq!(Alpha::id_by_extension("c"), None);
+    assert_eq!(
+        <Cons<Gamma, (Delta, Epsilon)>>::id_by_extension("e"),
+        Some(Epsilon::ID)
+    );
+    assert_eq!(
+        <(Zeta, Epsilon, Delta, Gamma, Beta, Alpha)>::id_by_extension("a"),
+        Some(Alpha::ID)
+    );
+}
+
+#[test]
+fn first_id_names_the_format_that_parses_first() {
+    assert_eq!(Nil::first_id(), None);
+    assert_eq!(first::<Nil>(), None);
+    assert_eq!(Alpha::first_id(), Some(Alpha::ID));
+    assert_eq!(<Cons<Gamma, (Delta, Epsilon)>>::first_id(), Some(Gamma::ID));
+    assert_eq!(<(Zeta, Alpha)>::first_id(), Some(Zeta::ID));
+    assert_eq!(first::<(Zeta, Alpha)>().as_deref(), Some("zeta"));
 }

@@ -63,6 +63,8 @@ impl<S: FormatSet> Reloader<S> {
             root: Arc::new(manager.root().clone()),
             sources: manager.sources().into(),
             watch: manager.watch_hints().into(),
+            #[cfg(feature = "write")]
+            writable: manager.write_candidates().into(),
             generation: 0,
             bindings: Vec::new(),
         };
@@ -176,3 +178,5 @@ impl<S: FormatSet> ReloadTarget for Reloader<S> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(feature = "write")]
+mod write;

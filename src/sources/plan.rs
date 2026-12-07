@@ -7,6 +7,8 @@ use serde::de::DeserializeOwned;
 
 use super::origin::Origin;
 use super::source::Source;
+#[cfg(feature = "write")]
+use super::write::WriteTarget;
 use crate::format::{Enabled, FormatSet};
 use crate::managed::{ConfigError, ConfigErrorKind};
 use crate::{ConfigValue, ResolverChain, WatchHint, from_value_in};
@@ -147,6 +149,9 @@ pub struct Read {
     pub(super) origin: Origin,
     pub(super) value: Option<ConfigValue>,
     pub(super) probe: Option<Probe>,
+    /// The source's write target, recorded as a candidate each time the read is layered.
+    #[cfg(feature = "write")]
+    pub(super) target: Option<WriteTarget>,
 }
 
 impl Read {

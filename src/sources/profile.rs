@@ -289,7 +289,8 @@ impl<N: Narrowing> ProfilePlan<N> {
         })
     }
 
-    /// The root's files, renamed by the chosen environment.
+    /// The root's files, renamed by the chosen environment, which keeps the root's write mark
+    /// since it replaces the root.
     fn root(&self) -> Result<Cow<'_, Files<N>>, ConfigError> {
         let Some(environment) = &self.chosen.environment else {
             return Ok(Cow::Borrowed(&self.root));
@@ -299,7 +300,7 @@ impl<N: Narrowing> ProfilePlan<N> {
 
         self.root
             .profile(&renamed, &environment.name)
-            .map(Cow::Owned)
+            .map(|selected| Cow::Owned(selected.marked_as(&self.root)))
             .map_err(|_| {
                 environment.error(SelectionError::InvalidName {
                     position: environment.position,

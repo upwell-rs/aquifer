@@ -205,6 +205,8 @@ pub use managed::{
 };
 // The loading primitives an application names next to `ConfigManager`, and the profile plan
 // built from them. Every other source and plan type stays under `aquifer::sources`.
+#[cfg(feature = "write")]
+pub use sources::WriteTarget;
 pub use sources::{FilePattern, Files};
 #[cfg(feature = "profiles")]
 pub use sources::{ProfilePlan, Select, Selector};

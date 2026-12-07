@@ -81,6 +81,9 @@ tokio = ["dep:tokio"]
 dirs = ["dep:etcetera", "dep:libc", "dep:windows-sys"]
 # `#[derive(Config)]`: a config type's static schema and defaults as constants.
 derive = ["dep:aquifer-macros"]
+# Writing changed settings back to a config file: `File::writable`, `Files::writable`,
+# `Reloader::edit_file` and the per-format editors (aquifer#65).
+write = []
 # `Zeroize` for `Secret<T>`, and `Secret<Zeroizing<T>>` that wipes its value on drop, via `zeroize`.
 zeroize = ["dep:zeroize"]
 

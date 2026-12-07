@@ -48,14 +48,22 @@ pub(super) struct Graph {
 struct Node {
     /// The directory and base name every candidate shares.
     stem: PathBuf,
-    /// Each candidate as searched, with its probe when the file exists.
-    reads: Vec<(Origin, Option<Probe>)>,
+    /// Each candidate as searched, with its probe and whether the file exists.
+    reads: Vec<Searched>,
     /// The nodes this one includes, in declaration order.
     includes: Vec<usize>,
     /// Levels below the root or a profile.
     depth: usize,
     /// The first file that included this node, and the name it used.
     included_by: Option<(Origin, String)>,
+}
+
+/// One candidate of a node as read.
+#[derive(Clone, Debug)]
+struct Searched {
+    origin: Origin,
+    probe: Option<Probe>,
+    present: bool,
 }
 
 /// An include name as a file listed it.
@@ -96,7 +104,7 @@ impl Graph {
 
     /// Whether the root has no file.
     pub(super) fn root_is_absent(&self) -> bool {
-        self.nodes[ROOT].probes().next().is_none()
+        self.nodes[ROOT].is_absent()
     }
 
     /// Takes in what the last round probed, returning the node of each read.
@@ -104,9 +112,11 @@ impl Graph {
         let ids = mem::take(&mut self.pending);
 
         for (read, &id) in round.previous().iter().zip(&ids) {
-            let probe = read.probe().filter(|_| read.value().is_some());
-
-            self.nodes[id].reads.push((read.origin().clone(), probe));
+            self.nodes[id].reads.push(Searched {
+                origin: read.origin().clone(),
+                probe: read.probe(),
+                present: read.value().is_some(),
+            });
         }
 
         ids
@@ -238,7 +248,7 @@ impl Graph {
     /// Fails when an included node has no file; a profile's own files are optional.
     fn check_missing(&self) -> Result<(), ConfigError> {
         let missing = self.nodes.iter().find_map(|node| match &node.included_by {
-            Some(by) if node.probes().next().is_none() => Some((node, by)),
+            Some(by) if node.is_absent() => Some((node, by)),
             _ => None,
         });
 
@@ -249,7 +259,7 @@ impl Graph {
         let searched = node
             .reads
             .iter()
-            .filter_map(|(origin, _)| origin.path()?.extension()?.to_str())
+            .filter_map(|searched| searched.origin.path()?.extension()?.to_str())
             .map(str::to_string)
             .collect();
 
@@ -308,19 +318,26 @@ impl Graph {
 }
 
 impl Node {
+    /// Every candidate's probe, present or absent: layering an absent one merges nothing, but
+    /// records a writable file where it would have merged.
     fn probes(&self) -> impl Iterator<Item = Probe> + '_ {
-        self.reads.iter().filter_map(|(_, probe)| *probe)
+        self.reads.iter().filter_map(|searched| searched.probe)
+    }
+
+    /// Whether no candidate exists.
+    fn is_absent(&self) -> bool {
+        !self.reads.iter().any(|searched| searched.present)
     }
 
     /// The first candidate that exists, else the first searched, else the stem.
     fn origin(&self) -> Origin {
         self.reads
             .iter()
-            .find(|(_, probe)| probe.is_some())
+            .find(|searched| searched.present)
             .or_else(|| self.reads.first())
             .map_or_else(
                 || Origin::File(self.stem.clone()),
-                |(origin, _)| origin.clone(),
+                |searched| searched.origin.clone(),
             )
     }
 }

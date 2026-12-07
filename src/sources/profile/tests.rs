@@ -2,6 +2,8 @@ mod base_key;
 mod environment;
 mod includes;
 mod reload;
+#[cfg(feature = "write")]
+mod write;
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};

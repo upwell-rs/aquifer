@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use super::origin::Presence;
 use super::pattern::{FilePattern, InvalidName};
 use super::plan::{Flow, Plan, Requests, Round};
-use super::source::{File, Pick};
+use super::source::{File, Pick, Writable};
 use crate::format::{Format, FormatSet};
 use crate::managed::{ConfigError, ConfigErrorKind};
 
@@ -25,6 +25,7 @@ use crate::managed::{ConfigError, ConfigErrorKind};
 pub struct Files<N = Inherit> {
     kind: Kind,
     pick: Pick,
+    writable: Writable,
     narrowing: PhantomData<fn() -> N>,
 }
 
@@ -111,6 +112,7 @@ impl Files {
         Self {
             kind,
             pick: Pick::Extension,
+            writable: Writable::default(),
             narrowing: PhantomData,
         }
     }
@@ -122,6 +124,7 @@ impl<N: Narrowing> Files<N> {
         Files {
             kind: self.kind,
             pick: Pick::Extension,
+            writable: self.writable,
             narrowing: PhantomData,
         }
     }
@@ -132,7 +135,32 @@ impl<N: Narrowing> Files<N> {
         Files {
             kind: self.kind,
             pick: Pick::First,
+            writable: self.writable,
             narrowing: PhantomData,
+        }
+    }
+
+    /// These files, as ones the application may write settings back to: every file a search
+    /// tries is [`File::writable`], present or not. With no file present yet, the first one
+    /// in search order, `<base>.<first extension of the set>`, is the default write target.
+    ///
+    /// Under a `ProfilePlan` (feature `profiles`), a writable root makes only the root
+    /// writable, or the root an environment selects, never a profile's files or an include.
+    #[cfg(feature = "write")]
+    #[must_use]
+    pub fn writable(self) -> Self {
+        Self {
+            writable: Writable(true),
+            ..self
+        }
+    }
+
+    /// These files with the write mark of `other`.
+    #[cfg(feature = "profiles")]
+    pub(crate) fn marked_as(self, other: &Self) -> Self {
+        Self {
+            writable: other.writable,
+            ..self
         }
     }
 
@@ -151,7 +179,8 @@ impl<N: Narrowing> Files<N> {
     }
 
     /// The optional files of profile `name` beside this base, searched with this base's set.
-    /// An exact base narrows them to one file with its own extension, parsed as it is.
+    /// An exact base narrows them to one file with its own extension, parsed as it is. They are
+    /// never writable, whatever this base is.
     #[cfg(feature = "profiles")]
     pub(crate) fn profile(&self, pattern: &FilePattern, name: &str) -> Result<Self, InvalidName> {
         let (dir, base) = self.base();
@@ -213,18 +242,21 @@ impl<N: Narrowing> Files<N> {
 
     /// The file at `path`, parsed the way this search picks.
     fn file<S: FormatSet>(&self, path: PathBuf) -> Result<File<N::Set<S>>, ConfigError> {
-        match self.pick {
-            Pick::Extension => File::by_extension(path),
-            Pick::First => Ok(File::first(path)),
-        }
+        let file = match self.pick {
+            Pick::Extension => File::by_extension(path)?,
+            Pick::First => File::first(path),
+        };
+
+        Ok(file.marked(self.writable))
     }
 
-    /// `kind` with this search's set and pick.
+    /// `kind` with this search's set and pick, unmarked.
     #[cfg(feature = "profiles")]
     fn with(&self, kind: Kind) -> Self {
         Self {
             kind,
             pick: self.pick,
+            writable: Writable::default(),
             narrowing: PhantomData,
         }
     }
@@ -235,6 +267,7 @@ impl<N> Clone for Files<N> {
         Self {
             kind: self.kind.clone(),
             pick: self.pick,
+            writable: self.writable,
             narrowing: PhantomData,
         }
     }
@@ -242,11 +275,16 @@ impl<N> Clone for Files<N> {
 
 impl<N> fmt::Debug for Files<N> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Files")
+        let mut debug = f.debug_struct("Files");
+
+        debug
             .field("kind", &self.kind)
             .field("pick", &self.pick)
-            .field("formats", &std::any::type_name::<N>())
-            .finish()
+            .field("formats", &std::any::type_name::<N>());
+        #[cfg(feature = "write")]
+        debug.field("writable", &self.writable.0);
+
+        debug.finish()
     }
 }
 

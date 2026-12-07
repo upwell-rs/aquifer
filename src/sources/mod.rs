@@ -22,6 +22,8 @@ mod plan;
 #[cfg(feature = "profiles")]
 mod profile;
 mod source;
+#[cfg(feature = "write")]
+pub(crate) mod write;
 
 pub use compose::{BoxedPlan, Chain, Plans, Sources};
 pub use env::{Env, EnvError};
@@ -32,6 +34,8 @@ pub use plan::{Flow, Nothing, Phase, Plan, Probe, Read, Requests, Round, Single}
 #[cfg(feature = "profiles")]
 pub use profile::{ProfilePlan, Select, Selector};
 pub use source::{File, Memory, Source};
+#[cfg(feature = "write")]
+pub use write::WriteTarget;
 
 #[cfg(test)]
 pub(crate) mod tests;
