@@ -219,4 +219,4 @@ pub use trigger::{
     ReloadTarget, Trigger, TriggerError, WatchHint, Watcher,
 };
 #[cfg(feature = "write")]
-pub use write::{WriteError, WriteErrorKind};
+pub use write::{FileEdit, WriteError, WriteErrorKind};

@@ -1,6 +1,12 @@
 use crate::error::TemplateError;
 use crate::parse;
 
+#[cfg(feature = "write")]
+mod ser;
+
+#[cfg(feature = "write")]
+pub(crate) use ser::to_value;
+
 /// A format-agnostic configuration value tree.
 ///
 /// Every source format (TOML, YAML, ...) normalizes into this type, so placeholder

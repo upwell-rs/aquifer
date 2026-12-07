@@ -61,13 +61,9 @@ pub use self::toml::Toml;
 #[cfg(feature = "yaml")]
 pub use self::yaml::Yaml;
 #[cfg(feature = "write")]
-#[allow(
-    unused_imports,
-    reason = "the next PR's FileEdit records through it (aquifer#65)"
-)]
-pub(crate) use edit::surgery;
-#[cfg(feature = "write")]
 pub use edit::{Document, Edit, EditSet, Edits, Rewrite};
+#[cfg(feature = "write")]
+pub(crate) use edit::{EditFn, surgery};
 pub use id::FormatId;
 pub use render::{RenderError, RenderErrorKind, RenderSet};
 pub use set::{Cons, Enabled, FormatSet, Nil};

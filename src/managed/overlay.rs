@@ -52,15 +52,7 @@ pub struct ConfigOverlay {
 impl ConfigOverlay {
     /// Assigns the scalar `literal` at the dotted property `path`.
     pub fn set(&mut self, path: &str, literal: &str) -> Result<(), ConfigOverlayError> {
-        let valid = !path.is_empty()
-            && path.split('.').all(|segment| {
-                !segment.is_empty()
-                    && segment
-                        .bytes()
-                        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
-            });
-
-        if !valid {
+        if !is_property_path(path) {
             return Err(ConfigOverlayError::InvalidPath {
                 path: path.to_string(),
             });
@@ -106,6 +98,17 @@ impl fmt::Debug for ConfigOverlay {
             .field("paths", &self.paths)
             .finish_non_exhaustive()
     }
+}
+
+/// Whether `path` is a dotted property path: non-empty segments of `[A-Za-z0-9_-]`.
+pub(crate) fn is_property_path(path: &str) -> bool {
+    !path.is_empty()
+        && path.split('.').all(|segment| {
+            !segment.is_empty()
+                && segment
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+        })
 }
 
 /// Parses one scalar literal assigned at `path`. Floats must be numeric text, so words such
