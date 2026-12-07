@@ -47,14 +47,8 @@ impl SyntaxError {
 
     /// A syntax error of `format` at one-based `line` and `column`, with no location when the
     /// parser reports none (a 0).
-    #[cfg(any(
-        feature = "yaml",
-        feature = "json",
-        feature = "json5",
-        feature = "ron",
-        feature = "sonic-rs"
-    ))]
-    pub(in crate::format) fn at(format: FormatId, line: usize, column: usize) -> Self {
+    #[doc(hidden)]
+    pub fn at(format: FormatId, line: usize, column: usize) -> Self {
         let error = Self::new(format);
 
         match Location::new(line, column) {
@@ -97,8 +91,8 @@ impl Location {
 
     /// The location of the byte `offset` into `text`. An offset past the end, or inside a
     /// character, counts from the last character boundary before it.
-    #[cfg(feature = "toml")]
-    pub(in crate::format) fn of_offset(text: &str, offset: usize) -> Self {
+    #[doc(hidden)]
+    pub fn of_offset(text: &str, offset: usize) -> Self {
         let mut end = offset.min(text.len());
 
         while !text.is_char_boundary(end) {

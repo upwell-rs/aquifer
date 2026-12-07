@@ -1,3 +1,5 @@
+mod parse;
+
 use serde::de::{Expected, Unexpected};
 use thiserror::Error;
 

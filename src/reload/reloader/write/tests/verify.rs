@@ -6,7 +6,7 @@ use crate::format::{Document, Edit, Format, FormatId};
 use crate::sources::File;
 use crate::sources::tests::{Lines, write};
 use crate::write::{WriteError, WriteErrorKind};
-use crate::{ConfigManager, ConfigValue, Reloader, TemplateError};
+use crate::{ConfigManager, ConfigValue, ParseError, Reloader, TemplateError};
 
 /// Reads like [`Lines`], but its editor drops every edit and returns the text it opened.
 struct Forgetful;
@@ -15,7 +15,7 @@ impl Format for Forgetful {
     const ID: FormatId = FormatId::new("forgetful");
     const EXTENSIONS: &'static [&'static str] = &["lines"];
 
-    fn parse(text: &str) -> Result<ConfigValue, TemplateError> {
+    fn parse(text: &str) -> Result<ConfigValue, ParseError> {
         Lines::parse(text)
     }
 }

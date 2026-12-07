@@ -1,9 +1,9 @@
 //! The free functions that read a [`Codec`] out of a tree in one call.
 
 use super::{Codec, ConfigReader};
+use crate::ConfigValue;
 use crate::error::TemplateError;
 use crate::resolve::{ResolveCtx, ResolvedDependency, ResolverChain};
-use crate::value::ConfigValue;
 
 /// Decodes `T` from a [`ConfigValue`] tree, resolving placeholders through the resolver
 /// chain.

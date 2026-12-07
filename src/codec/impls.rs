@@ -2,14 +2,15 @@
 //! impl reads through `ValueDeserializer`, with the same coercions and errors; the agreement
 //! table in `codec/tests` holds them to that.
 //!
-//! Under `serde-blanket` every impl of a type serde can read is compiled out, since the
-//! blanket impl covers it; only [`ConfigValue`](crate::ConfigValue), which has no
-//! `Deserialize` impl, keeps its own (`raw`).
+//! Under `serde-blanket` every impl here is compiled out: the blanket impl covers each type
+//! serde can read, and [`ConfigValue`](crate::ConfigValue) (`raw`), which has no `Deserialize`
+//! impl, cannot keep one beside it, since it is defined in `aquifer-value`.
 
 #[cfg(all(feature = "serde", not(feature = "serde-blanket")))]
 mod bridged;
 #[cfg(not(feature = "serde-blanket"))]
 mod collection;
+#[cfg(not(feature = "serde-blanket"))]
 mod raw;
 #[cfg(not(feature = "serde-blanket"))]
 mod scalar;

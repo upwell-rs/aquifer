@@ -23,3 +23,9 @@ name = "aquifer-macros"
 version_group = "aquifer"
 git_tag_enable = false
 git_release_enable = false
+
+[[package]]
+name = "aquifer-value"
+version_group = "aquifer"
+git_tag_enable = false
+git_release_enable = false

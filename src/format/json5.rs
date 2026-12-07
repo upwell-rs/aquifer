@@ -1,38 +1,17 @@
 //! JSON5, behind the `json5` feature.
 
+pub use aquifer_value::format::json5::Json5;
+
 #[cfg(feature = "write")]
 use super::edit::Dialect;
 use super::render::limits::{Ints, Limits};
 use super::render::node::render_with;
-use super::tree::Raw;
 #[cfg(feature = "write")]
 use super::{Edit, JsonDocument};
-use super::{Format, FormatId, Render, RenderError, SyntaxError};
-use crate::error::{TemplateError, TemplateErrorKind};
-use crate::value::ConfigValue;
-
-/// JSON5 (`.json5`): JSON with comments, trailing commas, unquoted keys and single-quoted
-/// strings.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Json5;
-
-impl Format for Json5 {
-    const ID: FormatId = FormatId::new("json5");
-    const EXTENSIONS: &'static [&'static str] = &["json5"];
-
-    fn parse(text: &str) -> Result<ConfigValue, TemplateError> {
-        let raw: Raw = json5::from_str(text).map_err(|error| {
-            let syntax = match error.position() {
-                Some(at) => SyntaxError::at(Self::ID, at.line + 1, at.column + 1),
-                None => SyntaxError::new(Self::ID),
-            };
-
-            TemplateErrorKind::Syntax(syntax)
-        })?;
-
-        raw.into_value()
-    }
-}
+use super::{Format, Render, RenderError};
+use crate::ConfigValue;
+#[cfg(feature = "write")]
+use crate::error::TemplateError;
 
 /// JSON5 reads integers as `i64` or `u64`, and writes null, `Infinity` and `NaN`. The `json5`
 /// writer prints a float with no fraction as an integer, so such a float cannot round-trip.

@@ -46,7 +46,7 @@ fn enabled_searches_the_enabled_formats_toml_first() {
 ))]
 #[test]
 fn enabled_with_one_format_feature_is_that_format() {
-    fn is_toml(_: std::marker::PhantomData<crate::Toml>) {}
+    fn is_toml(_: std::marker::PhantomData<crate::format::Toml>) {}
 
     is_toml(std::marker::PhantomData::<Enabled>);
 }

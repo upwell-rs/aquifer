@@ -5,8 +5,8 @@
 //! each cursor has an inherent `next` instead, used as `while let Some(child) = seq.next()`.
 
 use super::reader::ConfigReader;
+use crate::ConfigValue;
 use crate::resolve::{Resolve, ResolveCtx};
-use crate::value::ConfigValue;
 
 /// A cursor over the elements of an array node, from [`ConfigReader::seq`].
 pub struct SeqReader<'cfg, 'ctx, R> {

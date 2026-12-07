@@ -1,9 +1,9 @@
-//! The raw subtree itself, which has no serde impl and so keeps this one under `serde-blanket`.
+//! The raw subtree itself. Not under `serde-blanket`, whose blanket impl it would conflict with.
 
+use crate::ConfigValue;
 use crate::codec::{Codec, ConfigReader};
 use crate::error::TemplateError;
 use crate::resolve::Resolve;
-use crate::value::ConfigValue;
 
 /// The raw subtree, cloned as it stands: nothing in it is resolved.
 impl Codec for ConfigValue {

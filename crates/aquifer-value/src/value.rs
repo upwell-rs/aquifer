@@ -1,11 +1,9 @@
-use crate::error::TemplateError;
+use crate::error::ParseError;
 use crate::parse;
 
-#[cfg(feature = "write")]
 mod ser;
 
-#[cfg(feature = "write")]
-pub(crate) use ser::to_value;
+pub use ser::{ToValueError, to_value};
 
 /// A format-agnostic configuration value tree.
 ///
@@ -45,12 +43,13 @@ impl ConfigValue {
     /// rendering. Used to inject default values into the tree so a templated default such
     /// as `${tcp.ip}:${tcp.port}` resolves through the same pipeline as a file value.
     /// Errors only on a structurally invalid template (an unterminated `${`).
-    pub fn parsed_str(raw: &str) -> Result<ConfigValue, TemplateError> {
+    pub fn parsed_str(raw: &str) -> Result<ConfigValue, ParseError> {
         Ok(ConfigValue::Str(ConfigStr::parse(raw)?))
     }
 
     /// A short type label used in mismatch error messages.
-    pub(crate) fn type_label(&self) -> &'static str {
+    #[doc(hidden)]
+    pub fn type_label(&self) -> &'static str {
         match self {
             ConfigValue::Null => "null",
             ConfigValue::Bool(_) => "bool",
@@ -69,14 +68,15 @@ impl ConfigValue {
 /// "full placeholder" vs "literal" vs "templated" without re-scanning the segments.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConfigStr {
-    pub(crate) segments: Vec<Segment>,
-    pub(crate) kind: StrKind,
+    segments: Vec<Segment>,
+    kind: StrKind,
 }
 
 impl ConfigStr {
     /// A string whose placeholders were already rendered to `text`. A templated source keeps
     /// its kind, so it still only satisfies string targets exactly as before rendering.
-    pub(crate) fn rendered(text: String, source: StrKind) -> Self {
+    #[doc(hidden)]
+    pub fn rendered(text: String, source: StrKind) -> Self {
         let kind = match source {
             StrKind::Templated => StrKind::Templated,
             StrKind::Literal | StrKind::FullPlaceholder => StrKind::Literal,
@@ -93,7 +93,7 @@ impl ConfigStr {
     /// build their leaves with it.
     ///
     /// ```
-    /// use aquifer::ConfigStr;
+    /// use aquifer_value::ConfigStr;
     ///
     /// assert!(!ConfigStr::literal("${HOME}").is_full_placeholder());
     /// ```
@@ -106,7 +106,7 @@ impl ConfigStr {
 
     /// Parses one raw source string into classified segments. Errors only on a
     /// structurally invalid template (an unterminated `${`).
-    pub fn parse(raw: &str) -> Result<Self, TemplateError> {
+    pub fn parse(raw: &str) -> Result<Self, ParseError> {
         let (segments, kind) = parse::parse_template(raw)?;
 
         Ok(Self { segments, kind })
@@ -127,7 +127,8 @@ impl ConfigStr {
     }
 
     /// The single placeholder of a full-placeholder leaf.
-    pub(crate) fn as_full(&self) -> Option<&Placeholder> {
+    #[doc(hidden)]
+    pub fn as_full(&self) -> Option<&Placeholder> {
         match (self.kind, self.segments.first()) {
             (StrKind::FullPlaceholder, Some(Segment::Placeholder(p))) => Some(p),
             _ => None,
@@ -136,12 +137,25 @@ impl ConfigStr {
 
     /// The plain literal text when this leaf has no placeholders, used to read an enum's
     /// tag value (e.g. `kind = "unix"`) without resolving anything.
-    pub(crate) fn as_literal(&self) -> Option<&str> {
+    #[doc(hidden)]
+    pub fn as_literal(&self) -> Option<&str> {
         match (self.kind, self.segments.as_slice()) {
             (StrKind::Literal, [Segment::Literal(text)]) => Some(text),
             (StrKind::Literal, []) => Some(""),
             _ => None,
         }
+    }
+
+    /// The literal and placeholder segments, in order.
+    #[doc(hidden)]
+    pub fn segments(&self) -> &[Segment] {
+        &self.segments
+    }
+
+    /// The string's classification, computed when it was built.
+    #[doc(hidden)]
+    pub fn kind(&self) -> StrKind {
+        self.kind
     }
 }
 
@@ -163,8 +177,9 @@ pub struct Placeholder {
 }
 
 /// Pre-computed classification of a [`ConfigStr`].
+#[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum StrKind {
+pub enum StrKind {
     /// No placeholders: `segments` is exactly one `Literal`.
     Literal,
     /// Exactly one segment, a placeholder, with no surrounding text. Eligible for
@@ -177,7 +192,8 @@ pub(crate) enum StrKind {
 
 /// Walks a dotted property path (`a.b.c`) through nested tables, returning the node
 /// at that path. Returns `None` if any segment is missing or traverses a non-table.
-pub(crate) fn lookup_path<'a>(root: &'a ConfigValue, path: &str) -> Option<&'a ConfigValue> {
+#[doc(hidden)]
+pub fn lookup_path<'a>(root: &'a ConfigValue, path: &str) -> Option<&'a ConfigValue> {
     let mut current = root;
 
     for segment in path.split('.') {

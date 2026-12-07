@@ -2,8 +2,8 @@ use std::fmt;
 
 use thiserror::Error;
 
+use crate::ConfigValue;
 use crate::error::TemplateError;
-use crate::value::ConfigValue;
 
 use super::source::merge_into;
 
@@ -148,7 +148,7 @@ fn scalar(path: &str, literal: &str) -> Result<ConfigValue, ConfigOverlayError> 
 
     ConfigValue::parsed_str(text).map_err(|source| ConfigOverlayError::InvalidValue {
         path: path.to_string(),
-        source,
+        source: source.into(),
     })
 }
 

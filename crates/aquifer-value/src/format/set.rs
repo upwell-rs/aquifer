@@ -5,7 +5,7 @@
 use std::marker::PhantomData;
 
 use super::{Format, FormatId};
-use crate::{ConfigValue, TemplateError};
+use crate::{ConfigValue, ParseError};
 
 /// An ordered, statically known list of formats. An earlier format wins an extension that a
 /// later one also claims.
@@ -22,18 +22,15 @@ pub trait FormatSet: 'static {
 
     /// Parses `text` with the first format that claims `extension`, or `None` when none
     /// does.
-    fn parse_by_extension(
-        extension: &str,
-        text: &str,
-    ) -> Option<Result<ConfigValue, TemplateError>>;
+    fn parse_by_extension(extension: &str, text: &str) -> Option<Result<ConfigValue, ParseError>>;
 
     /// Parses `text` with the set's first format, or `None` when the set is empty.
-    fn parse_first(text: &str) -> Option<Result<ConfigValue, TemplateError>>;
+    fn parse_first(text: &str) -> Option<Result<ConfigValue, ParseError>>;
 
     /// Parses `text` with the first format of the set whose [`ID`](Format::ID) is `id`, or
     /// `None` when no format of the set has it: how a file is read again by the format a
     /// write target names.
-    fn parse_by_id(id: FormatId, text: &str) -> Option<Result<ConfigValue, TemplateError>>;
+    fn parse_by_id(id: FormatId, text: &str) -> Option<Result<ConfigValue, ParseError>>;
 
     /// The id of the first format that claims `extension`, the one
     /// [`parse_by_extension`](Self::parse_by_extension) parses with, or `None` when none does.
@@ -75,15 +72,15 @@ impl FormatSet for Nil {
     fn parse_by_extension(
         _extension: &str,
         _text: &str,
-    ) -> Option<Result<ConfigValue, TemplateError>> {
+    ) -> Option<Result<ConfigValue, ParseError>> {
         None
     }
 
-    fn parse_first(_text: &str) -> Option<Result<ConfigValue, TemplateError>> {
+    fn parse_first(_text: &str) -> Option<Result<ConfigValue, ParseError>> {
         None
     }
 
-    fn parse_by_id(_id: FormatId, _text: &str) -> Option<Result<ConfigValue, TemplateError>> {
+    fn parse_by_id(_id: FormatId, _text: &str) -> Option<Result<ConfigValue, ParseError>> {
         None
     }
 
@@ -105,10 +102,7 @@ impl<H: Format, Tl: FormatSet> FormatSet for Cons<H, Tl> {
         H::EXTENSIONS.contains(&extension) || Tl::claims(extension)
     }
 
-    fn parse_by_extension(
-        extension: &str,
-        text: &str,
-    ) -> Option<Result<ConfigValue, TemplateError>> {
+    fn parse_by_extension(extension: &str, text: &str) -> Option<Result<ConfigValue, ParseError>> {
         if H::EXTENSIONS.contains(&extension) {
             return Some(H::parse(text));
         }
@@ -116,11 +110,11 @@ impl<H: Format, Tl: FormatSet> FormatSet for Cons<H, Tl> {
         Tl::parse_by_extension(extension, text)
     }
 
-    fn parse_first(text: &str) -> Option<Result<ConfigValue, TemplateError>> {
+    fn parse_first(text: &str) -> Option<Result<ConfigValue, ParseError>> {
         Some(H::parse(text))
     }
 
-    fn parse_by_id(id: FormatId, text: &str) -> Option<Result<ConfigValue, TemplateError>> {
+    fn parse_by_id(id: FormatId, text: &str) -> Option<Result<ConfigValue, ParseError>> {
         if H::ID == id {
             return Some(H::parse(text));
         }
@@ -159,18 +153,15 @@ impl<F: Format> FormatSet for F {
         <Cons<F, Nil>>::claims(extension)
     }
 
-    fn parse_by_extension(
-        extension: &str,
-        text: &str,
-    ) -> Option<Result<ConfigValue, TemplateError>> {
+    fn parse_by_extension(extension: &str, text: &str) -> Option<Result<ConfigValue, ParseError>> {
         <Cons<F, Nil>>::parse_by_extension(extension, text)
     }
 
-    fn parse_first(text: &str) -> Option<Result<ConfigValue, TemplateError>> {
+    fn parse_first(text: &str) -> Option<Result<ConfigValue, ParseError>> {
         <Cons<F, Nil>>::parse_first(text)
     }
 
-    fn parse_by_id(id: FormatId, text: &str) -> Option<Result<ConfigValue, TemplateError>> {
+    fn parse_by_id(id: FormatId, text: &str) -> Option<Result<ConfigValue, ParseError>> {
         <Cons<F, Nil>>::parse_by_id(id, text)
     }
 
@@ -198,15 +189,15 @@ macro_rules! tuple_set {
                 <$list>::claims(extension)
             }
 
-            fn parse_by_extension(extension: &str, text: &str) -> Option<Result<ConfigValue, TemplateError>> {
+            fn parse_by_extension(extension: &str, text: &str) -> Option<Result<ConfigValue, ParseError>> {
                 <$list>::parse_by_extension(extension, text)
             }
 
-            fn parse_first(text: &str) -> Option<Result<ConfigValue, TemplateError>> {
+            fn parse_first(text: &str) -> Option<Result<ConfigValue, ParseError>> {
                 <$list>::parse_first(text)
             }
 
-            fn parse_by_id(id: FormatId, text: &str) -> Option<Result<ConfigValue, TemplateError>> {
+            fn parse_by_id(id: FormatId, text: &str) -> Option<Result<ConfigValue, ParseError>> {
                 <$list>::parse_by_id(id, text)
             }
 
@@ -269,8 +260,8 @@ enabled_chain!([] Nil;
     Set6 = ("toml", super::toml::Toml)
 );
 
-/// The default format set of [`ConfigManager`](crate::ConfigManager) and
-/// [`Reloader`](crate::Reloader): every active format feature, in this order: `Toml`, `Yaml`,
+/// The default format set of aquifer's `ConfigManager` and `Reloader`: every active format
+/// feature, in this order: `Toml`, `Yaml`,
 /// `SonicJson`, `Json`, `Json5`, `Ron`.
 ///
 /// `SonicJson` precedes `Json`, so with both `sonic-rs` and `json` on, `.json` files parse

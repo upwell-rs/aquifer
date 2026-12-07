@@ -13,7 +13,7 @@ use super::origin::{Origin, Presence};
 use super::write::WriteTarget;
 use crate::format::{Enabled, Format, FormatSet, Nil};
 use crate::managed::{ConfigError, ConfigErrorKind};
-use crate::{ConfigValue, TemplateError, WatchHint};
+use crate::{ConfigValue, ParseError, WatchHint};
 
 /// The label of an in-memory document.
 const IN_MEMORY: &str = "<in-memory>";
@@ -344,14 +344,14 @@ fn extension(path: &Path) -> Option<&str> {
 /// What a set parsed for the source at `origin`: a parse failure is [`ConfigErrorKind::Parse`],
 /// and no format to parse with is [`ConfigErrorKind::UnsupportedFormat`].
 fn parsed_at(
-    parsed: Option<Result<ConfigValue, TemplateError>>,
+    parsed: Option<Result<ConfigValue, ParseError>>,
     origin: &Origin,
 ) -> Result<ConfigValue, ConfigError> {
     match parsed {
         Some(Ok(value)) => Ok(value),
         Some(Err(source)) => Err(ConfigErrorKind::Parse {
             origin: origin.clone(),
-            source,
+            source: source.into(),
         }
         .into()),
         None => Err(ConfigErrorKind::UnsupportedFormat {

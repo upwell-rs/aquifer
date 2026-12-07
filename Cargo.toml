@@ -14,6 +14,7 @@ categories = ["config"]
 
 [workspace.dependencies]
 aquifer-macros = { version = "=0.0.0", path = "crates/aquifer-macros" }
+aquifer-value = { version = "=0.0.0", path = "crates/aquifer-value" }
 arc-swap = "1.9.1"
 etcetera = "0.11"
 json5 = "1.3"
@@ -63,16 +64,16 @@ workspace = true
 
 [features]
 default = ["toml", "dirs", "derive", "serde"]
-toml = ["dep:toml"]
-yaml = ["dep:serde_yaml_ng"]
+toml = ["dep:toml", "aquifer-value/toml"]
+yaml = ["dep:serde_yaml_ng", "aquifer-value/yaml"]
 # `format::json` and `Json` (`.json`), via `serde_json`.
-json = ["dep:serde_json"]
+json = ["dep:serde_json", "aquifer-value/json"]
 # `format::json5` and `Json5` (`.json5`), via `json5`.
-json5 = ["dep:json5"]
+json5 = ["dep:json5", "aquifer-value/json5"]
 # `format::ron` and `Ron` (`.ron`), via `ron`.
-ron = ["dep:ron"]
+ron = ["dep:ron", "aquifer-value/ron"]
 # `format::sonic` and `SonicJson` (`.json`, ahead of `Json`), via `sonic-rs`.
-sonic-rs = ["dep:sonic-rs"]
+sonic-rs = ["dep:sonic-rs", "aquifer-value/sonic-rs"]
 # `ProfilePlan`, `Select` and `Selector`: a root file chosen by an environment, then the
 # profiles selected beside it.
 profiles = []
@@ -90,10 +91,10 @@ serde = []
 # that reads it through serde.
 derive = ["dep:aquifer-macros", "serde"]
 # Every `Deserialize` type is a `Codec`, read through serde, in place of the built-in impls of
-# the std types, `Option`, `Box`, the collections, tuples, `Secret<T>` and `Zeroizing<T>`; the
-# derive then emits no `Codec`. Off by default: the one feature that changes existing API
-# rather than adding to it (see the README), so the gates run every other feature together and
-# this one in a job of its own.
+# the std types, `Option`, `Box`, the collections, tuples, `Secret<T>` and `Zeroizing<T>`, and
+# `ConfigValue` is no `Codec`; the derive then emits no `Codec`. Off by default: the one
+# feature that changes existing API rather than adding to it (see the README), so the gates run
+# every other feature together and this one in a job of its own.
 serde-blanket = ["serde", "aquifer-macros?/serde-blanket"]
 # Writing changed settings back to a config file: `File::writable`, `Files::writable`,
 # `Reloader::edit_file` and the per-format editors (aquifer#65), which keep a file's comments and
@@ -109,6 +110,7 @@ features = ["toml", "yaml", "json", "json5", "ron", "sonic-rs", "profiles", "wat
 
 [dependencies]
 aquifer-macros = { workspace = true, optional = true }
+aquifer-value = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }

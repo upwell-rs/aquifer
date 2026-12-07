@@ -1,9 +1,11 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 
+use aquifer_value::lookup_path;
+
 use crate::error::{TemplateError, TemplateErrorKind};
 use crate::provider::ProviderError;
-use crate::value::{ConfigStr, ConfigValue, Placeholder, Segment, lookup_path};
+use crate::{ConfigStr, ConfigValue, Placeholder, Segment};
 
 mod dependency;
 
@@ -306,7 +308,7 @@ pub(crate) fn render_str<R: Resolve>(
 ) -> Result<String, TemplateError> {
     let mut out = String::new();
 
-    for segment in &s.segments {
+    for segment in s.segments() {
         match segment {
             Segment::Literal(text) => {
                 ctx.consume_bytes(text.len())?;

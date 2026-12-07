@@ -54,7 +54,7 @@ fn render_value<R: Resolve>(
 ) -> Result<ConfigValue, TemplateError> {
     let rendered = match value {
         ConfigValue::Str(text) => {
-            ConfigValue::Str(ConfigStr::rendered(render_str(text, ctx)?, text.kind))
+            ConfigValue::Str(ConfigStr::rendered(render_str(text, ctx)?, text.kind()))
         }
 
         ConfigValue::Array(items) => ConfigValue::Array(

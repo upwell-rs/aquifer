@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::*;
 use crate::format::{EditSet, Format, FormatId, Nil, Render, RenderError, Rewrite};
 use crate::schema::config_value_schema;
-use crate::{Config, Secret, TemplateError};
+use crate::{Config, ParseError, Secret, TemplateError};
 
 /// A format that reads any text as an empty table and writes any tree.
 struct Plain;
@@ -16,7 +16,7 @@ impl Format for Plain {
     const ID: FormatId = FormatId::new("plain");
     const EXTENSIONS: &'static [&'static str] = &["plain"];
 
-    fn parse(_text: &str) -> Result<ConfigValue, TemplateError> {
+    fn parse(_text: &str) -> Result<ConfigValue, ParseError> {
         Ok(ConfigValue::Table(Vec::new()))
     }
 }

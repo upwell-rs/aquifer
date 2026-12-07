@@ -21,6 +21,7 @@ name = "aquifer"
 version = "0.0.0"
 dependencies = [
  "aquifer-macros",
+ "aquifer-value",
  "arc-swap",
  "etcetera",
  "json5",
@@ -51,6 +52,20 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "aquifer-value"
+version = "0.0.0"
+dependencies = [
+ "json5",
+ "ron",
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
+ "sonic-rs",
+ "thiserror",
+ "toml",
 ]
 
 [[package]]

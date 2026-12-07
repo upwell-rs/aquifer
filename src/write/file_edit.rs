@@ -1,6 +1,7 @@
 //! The edit closure's view of one config file: a recorder that checks each edit against the
 //! file's own tree as it is made.
 
+use aquifer_value::{StrKind, to_value};
 use serde::Serialize;
 
 use super::{SecretPaths, WriteError, WriteErrorKind};
@@ -8,7 +9,6 @@ use crate::ConfigValue;
 use crate::format::{EditFn, Edits, surgery};
 use crate::managed::is_property_path;
 use crate::sources::WriteTarget;
-use crate::value::{StrKind, to_value};
 
 /// The edits to one config file, checked as they are recorded against the file's own tree.
 ///
@@ -210,7 +210,7 @@ fn replaced_template<'a>(
     replacement: Option<&ConfigValue>,
 ) -> Option<Vec<&'a str>> {
     match current {
-        ConfigValue::Str(text) if text.kind != StrKind::Literal => {
+        ConfigValue::Str(text) if text.kind() != StrKind::Literal => {
             (replacement != Some(current)).then(Vec::new)
         }
         ConfigValue::Table(entries) => entries.iter().find_map(|(key, item)| {
