@@ -3,7 +3,6 @@
 use std::sync::Arc;
 
 use arc_swap::ArcSwap;
-use serde::de::DeserializeOwned;
 
 use super::binding::TypedBinding;
 #[cfg(feature = "write")]
@@ -15,7 +14,7 @@ use super::state::{Bound, State};
 use crate::managed::config_with_snapshot;
 use crate::sources::Origin;
 use crate::{
-    ConfigError, ConfigManager, ConfigOverlay, ConfigProperties, Enabled, FormatSet, ReloadCause,
+    Codec, Config, ConfigError, ConfigManager, ConfigOverlay, Enabled, FormatSet, ReloadCause,
     ReloadSummary, ReloadTarget, WatchHint,
 };
 
@@ -85,12 +84,12 @@ impl<S: FormatSet> Reloader<S> {
         }
     }
 
-    /// Deserializes `T` from `path` of the committed tree (filling its defaults) and returns
+    /// Decodes `T` from `path` of the committed tree (filling its defaults) and returns
     /// a handle that every later commit updates when the value changes.
     ///
     /// Fails like [`ConfigManager::get_config`]. A binding added while a reload is staged
     /// makes that reload's commit fail with [`ReloadError::Stale`].
-    pub fn bind<T: ConfigProperties>(&self, path: &str) -> Result<Live<T>, ConfigError> {
+    pub fn bind<T: Config>(&self, path: &str) -> Result<Live<T>, ConfigError> {
         loop {
             let current = self.shared.state.load_full();
             let (value, snapshot) =
@@ -140,8 +139,8 @@ impl<S: FormatSet> Reloader<S> {
         self.shared.state.load().generation
     }
 
-    /// Deserializes `T` from `path` of the committed tree, like [`ConfigManager::get`].
-    pub fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, ConfigError> {
+    /// Decodes `T` from `path` of the committed tree, like [`ConfigManager::get`].
+    pub fn get<T: Codec>(&self, path: &str) -> Result<T, ConfigError> {
         let state = self.shared.state.load();
 
         self.shared.manager.get_in(&state.root, path)

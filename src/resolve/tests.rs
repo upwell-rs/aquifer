@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::{
     ConfigStr, ConfigValue, MapResolver, ProviderError, Resolver, ResolverChain, TemplateError,
-    TemplateErrorKind, from_value,
+    TemplateErrorKind, decode,
 };
 
 const SECRET: &str = "hunter2-fake-secret";
@@ -52,7 +52,7 @@ fn template(raw: &str) -> ConfigValue {
 fn render(raw: &str, chain: &ResolverChain) -> Result<String, TemplateError> {
     let value = template(raw);
 
-    from_value(&value, chain)
+    decode(&value, chain)
 }
 
 fn provider_error<'a>(error: &'a (dyn Error + 'static)) -> Option<&'a ProviderError> {
@@ -172,7 +172,7 @@ fn error_messages_never_contain_a_resolved_value() {
         ProviderError::auth().with_source(std::io::Error::other("denied"))
     }))]);
 
-    let unparsable: Result<u16, TemplateError> = from_value(&template("${TOKEN}"), &chain);
+    let unparsable: Result<u16, TemplateError> = decode(&template("${TOKEN}"), &chain);
     let denied = render("${TOKEN}", &failing);
 
     let parse_error = unparsable.expect_err("a secret is not a u16");

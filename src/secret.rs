@@ -19,12 +19,14 @@ mod zeroize;
 /// for in review.
 ///
 /// ```
-/// use aquifer::{ConfigValue, MapResolver, ResolverChain, Secret, from_value};
+/// use aquifer::{ConfigValue, MapResolver, ResolverChain, Secret, decode};
 ///
 /// #[derive(Debug, serde::Deserialize)]
 /// struct Database {
 ///     password: Secret<String>,
 /// }
+///
+/// aquifer::codec_via_serde!(Database);
 ///
 /// let tree = ConfigValue::Table(vec![(
 ///     "password".to_string(),
@@ -33,7 +35,7 @@ mod zeroize;
 /// let values = [("DB_PASSWORD".to_string(), "hunter2".to_string())].into();
 /// let resolvers = ResolverChain(vec![Box::new(MapResolver(values))]);
 ///
-/// let database: Database = from_value(&tree, &resolvers)?;
+/// let database: Database = decode(&tree, &resolvers)?;
 ///
 /// assert_eq!(database.password.expose(), "hunter2");
 /// assert_eq!(format!("{database:?}"), "Database { password: Secret(..) }");

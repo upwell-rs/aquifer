@@ -1,14 +1,16 @@
 //! Descriptions of config shapes for tooling: the fields, types, docs, defaults, and
 //! declarations a config type deserializes from.
 //!
-//! A `#[config]` type declares its shape statically as [`ConfigProperties::SCHEMA`], with each
+//! A `#[config]` type declares its shape statically as [`Config::SCHEMA`], with each
 //! field's value described through [`DescribedValue`] (nested `#[config]` types and the std
-//! scalars/collections), falling back to tracing the field's serde `Deserialize` impl. A type
-//! that implements [`ConfigProperties`] by hand is traced as a whole, so every binding — whether
-//! registered by `#[config(path = ..)]` or bound at runtime — exposes its fields.
+//! scalars/collections), falling back to tracing the field's serde `Deserialize` impl
+//! (feature `serde`). A type that implements [`Config`] by hand and declares no schema is
+//! described by its [`undeclared_schema`](crate::Config::undeclared_schema), which can return
+//! the type's traced shape, so every binding — whether registered by `#[config(path = ..)]` or
+//! bound at runtime — can expose its fields.
 //!
-//! [`ConfigProperties`]: crate::ConfigProperties
-//! [`ConfigProperties::SCHEMA`]: crate::ConfigProperties::SCHEMA
+//! [`Config`]: trait@crate::Config
+//! [`Config::SCHEMA`]: crate::Config::SCHEMA
 
 use std::fmt;
 
@@ -16,10 +18,12 @@ use crate::EnumTag;
 
 mod describe;
 mod location;
+#[cfg(feature = "serde")]
 mod trace;
 
 pub use describe::DescribedValue;
 pub use location::{ItemLocation, SourceLocation};
+#[cfg(feature = "serde")]
 pub use trace::trace;
 
 #[doc(hidden)]
@@ -39,7 +43,7 @@ pub struct ConfigSchema {
 }
 
 impl ConfigSchema {
-    /// The schema of a type that declares no shape (a hand-written `ConfigProperties`).
+    /// The schema of a type that declares no shape (a hand-written `Config`).
     pub const UNDECLARED: Self = Self {
         docs: "",
         source: None,
@@ -55,7 +59,8 @@ impl ConfigSchema {
 /// The declared layout of a config type.
 #[derive(Clone, Copy, Debug)]
 pub enum ConfigShape {
-    /// No static shape; tooling traces the type's `Deserialize` impl instead.
+    /// No static shape; tooling uses the type's
+    /// [`undeclared_schema`](crate::Config::undeclared_schema) instead.
     Undeclared,
     /// A struct and its named fields, in declaration order.
     Struct(&'static [FieldSchema]),
@@ -210,9 +215,9 @@ pub struct TracedField {
     pub value: ValueSchema,
 }
 
-/// The value shape of config type `T`: its declared schema, or its traced `Deserialize` shape
-/// when it declares none.
-pub fn config_value_schema<T: crate::ConfigProperties>() -> ValueSchema {
+/// The value shape of config type `T`: its declared schema, or its
+/// [`undeclared_schema`](crate::Config::undeclared_schema) when it declares none.
+pub fn config_value_schema<T: crate::Config>() -> ValueSchema {
     if T::SCHEMA.is_declared() {
         return ValueSchema::Config {
             rust_type: std::any::type_name::<T>(),
@@ -220,8 +225,8 @@ pub fn config_value_schema<T: crate::ConfigProperties>() -> ValueSchema {
         };
     }
 
-    trace::<T>()
+    T::undeclared_schema()
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "serde"))]
 mod tests;

@@ -1,5 +1,5 @@
 use super::*;
-use crate::{ConfigManager, MapResolver};
+use crate::{ConfigManager, ConfigReader, MapResolver};
 
 const CONFIG: &str = r#"
 [features]
@@ -18,15 +18,12 @@ fn manager(beta: &str) -> ConfigManager {
         .with_resolvers(ResolverChain(vec![Box::new(MapResolver(values))]))
 }
 
-/// Renders `path` and deserializes it into `T`; `None` when the path is absent.
-fn read<T: DeserializeOwned>(
-    manager: &ConfigManager,
-    path: &str,
-) -> Option<Result<T, TemplateError>> {
+/// Renders `path` and decodes it into `T`; `None` when the path is absent.
+fn read<T: Codec>(manager: &ConfigManager, path: &str) -> Option<Result<T, TemplateError>> {
     manager
         .resolve_raw(path)
         .expect("raw path renders")
-        .map(|resolved| resolved.deserialize::<T>())
+        .map(|resolved| resolved.decode::<T>())
 }
 
 #[test]
@@ -39,12 +36,22 @@ fn full_placeholders_coerce_like_config_fields() {
 }
 
 #[test]
-fn whole_tables_deserialize_and_absent_paths_are_none() {
-    #[derive(serde::Deserialize, Debug, PartialEq)]
+fn whole_tables_decode_and_absent_paths_are_none() {
+    #[derive(Debug, PartialEq)]
     struct Features {
         beta: bool,
         label: String,
         limit: u8,
+    }
+
+    impl Codec for Features {
+        fn decode<R: Resolve>(mut reader: ConfigReader<'_, '_, R>) -> Result<Self, TemplateError> {
+            Ok(Self {
+                beta: reader.get("beta")?,
+                label: reader.get("label")?,
+                limit: reader.get("limit")?,
+            })
+        }
     }
 
     let manager = manager("false");
@@ -53,7 +60,7 @@ fn whole_tables_deserialize_and_absent_paths_are_none() {
     let missing = read::<bool>(&manager, "features.missing");
 
     assert_eq!(
-        features.map(|features| features.expect("features deserialize")),
+        features.map(|features| features.expect("features decode")),
         Some(Features {
             beta: false,
             label: "beta-false".to_string(),
@@ -64,7 +71,7 @@ fn whole_tables_deserialize_and_absent_paths_are_none() {
 }
 
 #[test]
-fn a_value_of_the_wrong_type_fails_to_deserialize() {
+fn a_value_of_the_wrong_type_fails_to_decode() {
     let manager = manager("not-a-bool");
 
     let beta = read::<bool>(&manager, "features.beta");

@@ -1,17 +1,36 @@
-//! End-to-end tests for the type-safe placeholder-substitution deserializer. All
-//! tests use a `MapResolver` (standing in for the environment) so they are
-//! deterministic and env-free.
+//! End-to-end tests for the type-safe placeholder-substitution deserializer, the serde half
+//! of a read (feature `serde`). All tests use a `MapResolver` (standing in for the
+//! environment) so they are deterministic and env-free.
 
+#![cfg(feature = "serde")]
 // Several target structs deserialize on an error path and never read their fields.
 #![allow(dead_code)]
 
 use std::collections::HashMap;
 
 use aquifer::{
-    ConfigStr, ConfigValue, MapResolver, ResolverChain, TemplateError, TemplateErrorKind,
-    from_value,
+    ConfigStr, ConfigValue, MapResolver, ResolverChain, Serde, TemplateError, TemplateErrorKind,
+    decode, decode_in,
 };
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
+
+/// Reads `T` out of `tree` through its serde `Deserialize` impl.
+fn from_value<T: DeserializeOwned>(
+    tree: &ConfigValue,
+    chain: &ResolverChain,
+) -> Result<T, TemplateError> {
+    decode::<Serde<T>>(tree, chain).map(|Serde(value)| value)
+}
+
+/// Like [`from_value`], decoding `value` with placeholders resolved against `root`.
+fn from_value_in<T: DeserializeOwned>(
+    root: &ConfigValue,
+    value: &ConfigValue,
+    chain: &ResolverChain,
+) -> Result<T, TemplateError> {
+    decode_in::<Serde<T>>(root, value, chain).map(|Serde(value)| value)
+}
 
 /// A string leaf parsed through the real placeholder grammar.
 fn s(raw: &str) -> ConfigValue {
@@ -357,7 +376,7 @@ fn absolute_path_resolves_against_full_root_from_subtree() {
     let chain = resolvers(&[]);
 
     let subtree = root.get_path("app.server").unwrap();
-    let cfg: Server = aquifer::from_value_in(&root, subtree, &chain).unwrap();
+    let cfg: Server = from_value_in(&root, subtree, &chain).unwrap();
 
     assert_eq!(cfg.addr, "127.0.0.1:9000");
 }

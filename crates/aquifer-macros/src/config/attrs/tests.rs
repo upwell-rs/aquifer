@@ -58,11 +58,37 @@ fn unknown_and_duplicate_container_keys_are_rejected() {
 
     assert_eq!(
         error_of(ContainerArgs::parse(&unknown.attrs)),
-        "unknown `#[config]` key `default` on a type; expected `name`, `path` or `crate`"
+        "unknown `#[config]` key `default` on a type; expected `name`, `path`, `crate` or `codec`"
     );
     assert_eq!(
         error_of(ContainerArgs::parse(&duplicate.attrs)),
         "duplicate `#[config]` key"
+    );
+}
+
+#[test]
+fn codec_manual_is_the_only_codec_value() {
+    let manual: DeriveInput = parse_quote!(
+        #[config(codec = manual)]
+        struct Http;
+    );
+    let other: DeriveInput = parse_quote!(
+        #[config(codec = native)]
+        struct Http;
+    );
+
+    let args = ContainerArgs::parse(&manual.attrs).expect("parse codec = manual");
+
+    assert!(args.manual_codec.is_some());
+    assert!(
+        ContainerArgs::parse(&Vec::new())
+            .expect("parse no keys")
+            .manual_codec
+            .is_none()
+    );
+    assert_eq!(
+        error_of(ContainerArgs::parse(&other.attrs)),
+        "expected `codec = manual`, which leaves the `Codec` impl to you"
     );
 }
 

@@ -1,7 +1,7 @@
 #![cfg(all(feature = "derive", feature = "toml"))]
 
 use aquifer::schema::{ConfigShape, FieldSchema, ValueSchema, VariantPayload, VariantSchema};
-use aquifer::{Config, ConfigManager, ConfigPath, ConfigProperties, EnumTag, Toml};
+use aquifer::{Config, ConfigManager, ConfigPath, EnumTag, Toml};
 use serde::Deserialize;
 
 /// The HTTP listener.

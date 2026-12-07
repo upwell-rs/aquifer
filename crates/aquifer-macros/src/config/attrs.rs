@@ -6,12 +6,14 @@
 use syn::meta::ParseNestedMeta;
 use syn::{Attribute, Ident, LitStr, Path};
 
-/// The container's `#[config(name = "..", path = "..", crate = path)]` keys.
+/// The container's `#[config(name = "..", path = "..", crate = path, codec = manual)]` keys.
 #[derive(Default)]
 pub(super) struct ContainerArgs {
     pub(super) name: Option<LitStr>,
     pub(super) path: Option<LitStr>,
     pub(super) krate: Option<Path>,
+    /// `codec = manual`: the author implements `Codec`, so the derive does not.
+    pub(super) manual_codec: Option<Ident>,
 }
 
 impl ContainerArgs {
@@ -25,13 +27,35 @@ impl ContainerArgs {
                 set_once(&meta, &mut args.path, meta.value()?.parse()?)
             } else if meta.path.is_ident("crate") {
                 set_once(&meta, &mut args.krate, meta.value()?.parse()?)
+            } else if meta.path.is_ident("codec") {
+                let manual = parse_codec(&meta)?;
+
+                set_once(&meta, &mut args.manual_codec, manual)
             } else {
-                Err(unknown_key(&meta, "type", "`name`, `path` or `crate`"))
+                Err(unknown_key(
+                    &meta,
+                    "type",
+                    "`name`, `path`, `crate` or `codec`",
+                ))
             }
         })?;
 
         Ok(args)
     }
+}
+
+/// The value of `codec = ..`, which only `manual` is.
+fn parse_codec(meta: &ParseNestedMeta) -> syn::Result<Ident> {
+    let ident: Ident = meta.value()?.parse()?;
+
+    if ident != "manual" {
+        return Err(syn::Error::new_spanned(
+            &ident,
+            "expected `codec = manual`, which leaves the `Codec` impl to you",
+        ));
+    }
+
+    Ok(ident)
 }
 
 /// A field's `#[config(default = "..")]` template or `#[config(nested)]` marker.

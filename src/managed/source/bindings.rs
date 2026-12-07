@@ -2,13 +2,13 @@
 
 use super::ConfigManager;
 use super::tree::seed_defaults_into;
-use crate::managed::{ConfigBinding, ConfigProperties};
+use crate::managed::{Config, ConfigBinding};
 
 impl<S> ConfigManager<S> {
     /// Binds config type `T` to `path` (the explicit, multi-path counterpart to
     /// `#[config(path = "..")]`), then re-seeds defaults. The same type may be bound at
     /// several paths.
-    pub fn with_config<T: ConfigProperties>(mut self, path: impl Into<String>) -> Self {
+    pub fn with_config<T: Config>(mut self, path: impl Into<String>) -> Self {
         self.push_binding(ConfigBinding::of::<T>(path));
         self.seed_defaults();
 

@@ -170,22 +170,53 @@ struct HandWritten {
     port: u16,
 }
 
-impl crate::ConfigProperties for HandWritten {
+crate::codec_via_serde!(HandWritten);
+
+impl crate::Config for HandWritten {
     const NAME: &'static str = "HandWritten";
 }
 
-#[test]
-fn a_derived_type_is_described_by_its_declared_schema() {
-    let schema = config_value_schema::<Derived>();
+/// A hand-written config type that keeps its traced shape.
+#[derive(Deserialize)]
+struct Traced {
+    port: u16,
+}
 
-    assert!(matches!(schema, ValueSchema::Config { schema, .. } if schema.is_declared()));
+crate::codec_via_serde!(Traced);
+
+impl crate::Config for Traced {
+    const NAME: &'static str = "Traced";
+
+    fn undeclared_schema() -> ValueSchema {
+        trace::<Self>()
+    }
+}
+
+/// Whether `schema` is a struct whose only field is `port`.
+fn is_port_struct(schema: &ValueSchema) -> bool {
+    matches!(schema, ValueSchema::Struct { fields, .. } if fields.len() == 1 && fields[0].name == "port")
 }
 
 #[test]
-fn a_hand_written_type_without_a_schema_is_traced_through_serde() {
+fn a_derived_type_is_described_by_its_declared_schema_and_traces_when_undeclared() {
+    let schema = config_value_schema::<Derived>();
+
+    assert!(matches!(schema, ValueSchema::Config { schema, .. } if schema.is_declared()));
+    assert!(is_port_struct(
+        &<Derived as crate::Config>::undeclared_schema()
+    ));
+}
+
+#[test]
+fn a_hand_written_type_without_a_schema_is_any_by_default() {
     let schema = config_value_schema::<HandWritten>();
 
-    assert!(
-        matches!(schema, ValueSchema::Struct { ref fields, .. } if fields.len() == 1 && fields[0].name == "port")
-    );
+    assert!(matches!(schema, ValueSchema::Any));
+}
+
+#[test]
+fn a_hand_written_type_can_keep_its_traced_shape() {
+    let schema = config_value_schema::<Traced>();
+
+    assert!(is_port_struct(&schema));
 }

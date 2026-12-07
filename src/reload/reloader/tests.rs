@@ -6,7 +6,6 @@ use std::borrow::Cow;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use serde::Deserialize;
 use tempfile::TempDir;
 
 use super::Reloader;
@@ -16,7 +15,8 @@ use crate::reload::ReloadError;
 use crate::sources::tests::{Lines, write};
 use crate::sources::{File, Flow, Origin, Plan, Requests, Round};
 use crate::{
-    Config, ConfigManager, ProviderError, ReloadTarget, Resolver, ResolverChain, WatchHint,
+    Codec, Config, ConfigManager, ConfigReader, ProviderError, ReloadTarget, Resolve, Resolver,
+    ResolverChain, TemplateError, WatchHint,
 };
 
 /// The name of an optional file for [`Including`] to read, switched between reloads without
@@ -68,9 +68,19 @@ impl<S: FormatSet> Plan<S> for Including {
     }
 }
 
-#[derive(Debug, Deserialize, Config)]
+/// Read natively, so these tests need no serde.
+#[derive(Debug, Config)]
+#[config(codec = manual)]
 struct Port {
     port: u16,
+}
+
+impl Codec for Port {
+    fn decode<R: Resolve>(mut reader: ConfigReader<'_, '_, R>) -> Result<Self, TemplateError> {
+        Ok(Self {
+            port: reader.get("port")?,
+        })
+    }
 }
 
 /// A directory with `application.lines` and a reloader over [`Including`] it.

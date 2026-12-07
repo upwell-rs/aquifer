@@ -5,7 +5,11 @@ use std::collections::HashMap;
 use crate::resolve::ResolvedDependency;
 use crate::{ConfigReader, ConfigValue, MapResolver, ResolveCtx, ResolverChain, TemplateError};
 
+#[cfg(feature = "serde")]
 mod agreement;
+#[cfg(feature = "serde")]
+mod bridge;
+#[cfg(feature = "serde")]
 mod budgets;
 mod reader;
 
@@ -35,6 +39,7 @@ fn int(n: i128) -> ConfigValue {
     ConfigValue::Int(n)
 }
 
+#[cfg(feature = "serde")]
 fn float(f: f64) -> ConfigValue {
     ConfigValue::Float(f)
 }

@@ -5,7 +5,8 @@
 use tracing::trace;
 
 use super::source::ensure_path_mut;
-use super::{ConfigError, ConfigErrorKind, ConfigProperties};
+use super::{Config, ConfigError, ConfigErrorKind};
+use crate::codec::decode_in_with_dependencies;
 use crate::resolve::{ResolveCtx, ResolvedDependency};
 use crate::{ConfigValue, ResolverChain};
 
@@ -23,15 +24,15 @@ pub(crate) struct ConfigSnapshot {
 /// Deserializes a binding and captures a fingerprint of each placeholder value observed by
 /// that exact pass. A second resolution pass could observe different values from a mutable
 /// resolver, so the value and its dependency fingerprint stay together.
-pub(crate) fn config_with_snapshot<T: ConfigProperties>(
+pub(crate) fn config_with_snapshot<T: Config>(
     resolvers: &ResolverChain,
     base: &ConfigValue,
     path: &str,
 ) -> Result<(T, ConfigSnapshot), ConfigError> {
     let (subtree, root) = filled_root::<T>(base, path)?;
 
-    let (value, resolved) = crate::de::from_value_in_with_dependencies(&root, &subtree, resolvers)
-        .map_err(|source| {
+    let (value, resolved) =
+        decode_in_with_dependencies(&root, &subtree, resolvers).map_err(|source| {
             if T::DEFAULTS.is_none() && base.get_path(path).is_none() {
                 ConfigErrorKind::MissingPath {
                     path: path.to_string(),
@@ -66,7 +67,7 @@ pub(crate) fn config_with_snapshot<T: ConfigProperties>(
 /// relying on the manager having seeded it. Cross-*type* references additionally
 /// require those types to be registered with
 /// [`with_config`](ConfigManager::with_config).
-fn filled_root<T: ConfigProperties>(
+fn filled_root<T: Config>(
     base: &ConfigValue,
     path: &str,
 ) -> Result<(ConfigValue, ConfigValue), ConfigError> {
@@ -94,7 +95,7 @@ fn filled_root<T: ConfigProperties>(
 /// Returns whether a candidate tree still matches the exact deserialization pass
 /// that produced a committed binding. With an unchanged raw subtree, only the
 /// placeholders actually consumed by serde are re-resolved.
-pub(crate) fn snapshot_matches<T: ConfigProperties>(
+pub(crate) fn snapshot_matches<T: Config>(
     resolvers: &ResolverChain,
     base: &ConfigValue,
     path: &str,

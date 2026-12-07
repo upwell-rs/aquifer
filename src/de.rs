@@ -1,59 +1,20 @@
+//! The serde half of the bridge (feature `serde`): a `Deserializer` over one node, and
+//! [`ConfigReader::serde`], the way into it.
+
 use serde::de::{self, DeserializeOwned, Visitor};
 
 use crate::codec::ConfigReader;
 use crate::error::TemplateError;
-use crate::resolve::{Resolve, ResolveCtx, ResolvedDependency, ResolverChain, render_str};
+use crate::resolve::{Resolve, render_str};
 use crate::value::ConfigValue;
 
 mod access;
 
 use access::{EnumWalk, MapWalk, SeqWalk};
 
-/// Deserializes `T` from a [`ConfigValue`] tree, resolving placeholders through the
-/// resolver chain.
-///
-/// Pure and re-runnable: it performs no I/O beyond what the resolvers do and never
-/// mutates the tree, so a hot-reload is simply "build a fresh tree and call this
-/// again".
-pub fn from_value<T: DeserializeOwned>(
-    root: &ConfigValue,
-    resolvers: &ResolverChain,
-) -> Result<T, TemplateError> {
-    from_value_in(root, root, resolvers)
-}
-
-/// Like [`from_value`], but deserializes `value` (typically a subtree) while
-/// resolving placeholders against `root` (the full tree).
-///
-/// Property-path placeholders such as `${app.server.port}` are absolute paths from
-/// the root, so deserializing the `app.server` subtree must still resolve them
-/// against the whole config — not the subtree, where that path does not exist.
-pub fn from_value_in<T: DeserializeOwned>(
-    root: &ConfigValue,
-    value: &ConfigValue,
-    resolvers: &ResolverChain,
-) -> Result<T, TemplateError> {
-    from_value_in_with_dependencies(root, value, resolvers).map(|(value, _)| value)
-}
-
-/// Deserializes a value and returns the placeholder results observed by that exact
-/// pass. Reload uses this to keep its committed dependency fingerprint synchronized
-/// with the `T` it publishes, even for stateful resolvers.
-pub(crate) fn from_value_in_with_dependencies<T: DeserializeOwned>(
-    root: &ConfigValue,
-    value: &ConfigValue,
-    resolvers: &ResolverChain,
-) -> Result<(T, Vec<ResolvedDependency>), TemplateError> {
-    let mut ctx = ResolveCtx::new(root, resolvers);
-
-    let value = ConfigReader::new(value, &mut ctx).serde::<T>()?;
-
-    Ok((value, ctx.into_resolved_dependencies()))
-}
-
 /// A serde `Deserializer` over a single `ConfigValue` node, built on a [`ConfigReader`] and
-/// sharing its [`ResolveCtx`], so a value read partly natively and partly through serde keeps
-/// one set of budgets. [`ConfigReader::serde`] is the way in.
+/// sharing its [`ResolveCtx`](crate::ResolveCtx), so a value read partly natively and partly
+/// through serde keeps one set of budgets. [`ConfigReader::serde`] is the way in.
 ///
 /// Scalar coercion is chosen by *which* `deserialize_*` method the target type calls:
 /// a full `${...}` placeholder defers its type to that method, while a templated leaf
@@ -70,8 +31,9 @@ impl<'cfg, 'ctx, R: Resolve> ValueDeserializer<'cfg, 'ctx, R> {
 }
 
 impl<'cfg, 'ctx, R: Resolve> ConfigReader<'cfg, 'ctx, R> {
-    /// Reads the node through `T`'s serde `Deserialize` impl, sharing this read's
-    /// [`ResolveCtx`]: its budgets, cycle detection and record of resolved placeholders.
+    /// Reads the node through `T`'s serde `Deserialize` impl (feature `serde`), sharing this
+    /// read's [`ResolveCtx`](crate::ResolveCtx): its budgets, cycle detection and record of
+    /// resolved placeholders.
     pub fn serde<T: DeserializeOwned>(self) -> Result<T, TemplateError> {
         T::deserialize(ValueDeserializer::new(self))
     }

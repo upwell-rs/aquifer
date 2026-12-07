@@ -2,7 +2,7 @@
 
 Layered, format-agnostic configuration for Rust: a normalized `ConfigValue` tree, a
 placeholder grammar (`${KEY}` / `${KEY:default}`) resolved through a `Resolver` chain while
-deserializing, and staged, all-or-nothing reload.
+a value is read, and staged, all-or-nothing reload.
 
 > **Status: pre-release.** This crate was split out of
 > [`upwell-config`](https://github.com/upwell-rs/upwell/tree/master/crates/config) with its
@@ -44,8 +44,8 @@ println!("port {}", server.get().port);
 | `crates/*` | Companion crates for heavy dependencies, as they are split out (aquifer#11). Formats and profiles are features of `aquifer` instead. |
 
 The root crate holds two layers. The **parser** is the format-agnostic core: a normalized
-`ConfigValue` tree, the placeholder grammar, a `Resolver` chain and a `from_value`
-deserializer that resolves placeholders *while* deserializing. On top of it, `ConfigManager`
+`ConfigValue` tree, the placeholder grammar, a `Resolver` chain and `decode`, which reads any
+`Codec` out of the tree and resolves placeholders *while* it reads. On top of it, `ConfigManager`
 runs a plan from `aquifer::sources` that reads and merges sources (files found by base name,
 exact files, in-memory documents, prefixed environment variables, or a `Source` of your
 own), and `Reloader` runs that plan
@@ -106,6 +106,37 @@ A cycle is an error, and a file two profiles include merges again in the later p
 their serde names, types, docs, defaults and declaration positions, so editor tooling can
 offer completions and validation without running the application. `#[config(path = "..")]`
 also declares where the type lives, for `get_declared` and the other `*_declared` APIs.
+
+## Reading values
+
+Every typed read (`get`, `get_config`, `bind`, `decode`, ...) takes a `Codec`, which reads
+one value out of the tree through a `ConfigReader`. The std scalars, `String`, `PathBuf`,
+collections, tuples, `Option`, `Box` and `Secret<T>` have built-in impls, and
+`#[derive(Config)]` implements `Codec` by reading the type through its serde `Deserialize`
+impl. With the `serde` feature (on by default), a serde type from another crate reads as
+`Serde<T>`, and `codec_via_serde!` implements `Codec` for serde types of your own:
+
+```rust,ignore
+use aquifer::{Codec, ConfigReader, Resolve, Serde, TemplateError};
+
+let url = manager.get::<Serde<url::Url>>("server.url")?.0;
+
+#[derive(serde::Deserialize)]
+struct Retry { attempts: u32 }
+aquifer::codec_via_serde!(Retry);
+
+/// Read by hand, with no serde at all.
+struct Listen { port: u16 }
+
+impl Codec for Listen {
+    fn decode<R: Resolve>(mut reader: ConfigReader<'_, '_, R>) -> Result<Self, TemplateError> {
+        Ok(Self { port: reader.get("port")? })
+    }
+}
+```
+
+`#[config(codec = manual)]` keeps a derived schema and defaults but leaves `Codec` to you,
+for a type serde cannot read.
 
 ## Secrets
 
@@ -194,7 +225,8 @@ if !report.shadowed.is_empty() {
 | `watch` | no | `watch::NotifyWatcher` and `Reloader::watch()`: reload when a config file changes (`notify`), with no async runtime. |
 | `tokio` | no | `aquifer::tokio`: `ReloadDriver` on a tokio runtime and a `SIGHUP` trigger (`tokio`). |
 | `dirs` | yes | Application directories with native or XDG layouts (`etcetera`). |
-| `derive` | yes | `#[derive(Config)]` with static schema and defaults (`aquifer-macros`). |
+| `serde` | yes | The serde bridge: `ConfigReader::serde`, `Serde<T>`, `codec_via_serde!`, the `Codec` impls of `Duration` and the `std::net` addresses, and `schema::trace`. Formats parse through serde either way. |
+| `derive` | yes | `#[derive(Config)]` with static schema and defaults, and a `Codec` through serde (`aquifer-macros`; implies `serde`). |
 | `zeroize` | no | `Zeroize` for `Secret<T>`, and `Secret<Zeroizing<T>>` that wipes its value on drop (`zeroize`). |
 | `write` | no | Writing settings back to a config file (aquifer#65): `File::writable` and `Files::writable` mark the files an application may write, and `Reloader::edit_file`, `edit_file_at`, `stage_edit` and `write_section` edit one of them in place, validate the edit like a reload, replace the file atomically and publish it. Every built-in format writes back. |
 

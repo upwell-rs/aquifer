@@ -7,8 +7,8 @@ use crate::schema::{ConfigSchema, ConfigShape, FieldSchema, ValueSchema, Variant
 /// The secret paths of a configuration, from the declared shapes of the types bound in it.
 ///
 /// Only fields that `#[derive(Config)]` marked [`secret`](FieldSchema::secret) are known: a
-/// hand-written `ConfigProperties` is traced through serde, where a `Secret<T>` reads exactly
-/// like `T`.
+/// hand-written `Config` is described by its `undeclared_schema`, and a shape traced through
+/// serde reads a `Secret<T>` exactly like `T`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct SecretPaths {
     paths: Vec<Vec<Key>>,
@@ -186,5 +186,6 @@ impl Walk {
     }
 }
 
-#[cfg(test)]
+// The fixtures derive `Config`, whose `Codec` and serde attributes need `serde`.
+#[cfg(all(test, feature = "serde"))]
 mod tests;

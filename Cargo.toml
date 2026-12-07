@@ -62,7 +62,7 @@ include = ["/src/**", "/Cargo.toml", "/README.md", "/CHANGELOG.md", "/LICENSE-MI
 workspace = true
 
 [features]
-default = ["toml", "dirs", "derive"]
+default = ["toml", "dirs", "derive", "serde"]
 toml = ["dep:toml"]
 yaml = ["dep:serde_yaml_ng"]
 # `format::json` and `Json` (`.json`), via `serde_json`.
@@ -82,8 +82,13 @@ watch = ["dep:notify"]
 tokio = ["dep:tokio"]
 # Application directories (`dirs::Directories`) with native or XDG layouts, via `etcetera`.
 dirs = ["dep:etcetera", "dep:libc", "dep:windows-sys"]
-# `#[derive(Config)]`: a config type's static schema and defaults as constants.
-derive = ["dep:aquifer-macros"]
+# The serde bridge: `ConfigReader::serde`, `Serde<T>`, `codec_via_serde!`, the `Codec` impls of
+# `Duration` and the `net` addresses, and `schema::trace`, which reads a shape off a
+# `Deserialize` impl. Formats parse through serde whether it is on or not.
+serde = []
+# `#[derive(Config)]`: a config type's static schema and defaults as constants, and a `Codec`
+# that reads it through serde.
+derive = ["dep:aquifer-macros", "serde"]
 # Writing changed settings back to a config file: `File::writable`, `Files::writable`,
 # `Reloader::edit_file` and the per-format editors (aquifer#65), which keep a file's comments and
 # layout: `toml_edit` for TOML, `jsonc-parser` for the JSON family and `yaml-edit` for YAML.

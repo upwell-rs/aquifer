@@ -24,7 +24,7 @@ test:
 features:
     #!/usr/bin/env bash
     set -euo pipefail
-    for feature in "" watch tokio dirs derive profiles zeroize write; do
+    for feature in "" serde watch tokio dirs derive profiles zeroize write; do
         echo "--- features: ${feature:-none}"
         cargo clippy --workspace --no-default-features ${feature:+--features "$feature"} --all-targets --locked -- -D warnings
         cargo nextest run --workspace --no-default-features ${feature:+--features "$feature"} --locked

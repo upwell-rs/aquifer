@@ -23,7 +23,7 @@ pub use nested::{Direct, NestedDefaults, Optional, Pointer};
 /// One field's default: a template, or a nested config section filled from its own spec.
 ///
 /// `key` is the name serde deserializes the field from. A spec written by hand reaches a
-/// nested section's defaults through its [`DEFAULTS`](crate::ConfigProperties::DEFAULTS):
+/// nested section's defaults through its [`DEFAULTS`](crate::Config::DEFAULTS):
 ///
 /// ```
 /// use aquifer::{ConfigValue, DefaultSpec, FieldDefault};
@@ -112,7 +112,7 @@ pub enum EnumTag {
 /// consumed by the merge step.
 ///
 /// Built from `&'static` data so it is `Copy` and `const`-constructible: the macro emits it as
-/// an associated const ([`ConfigProperties::DEFAULTS`](crate::ConfigProperties::DEFAULTS)).
+/// an associated const ([`Config::DEFAULTS`](crate::Config::DEFAULTS)).
 /// Struct defaults fill every missing field; enum defaults fill only the fields of the variant
 /// actually present in the config, since variants are mutually exclusive and a phantom variant
 /// branch would confuse the deserializer. An enum may also name a **default variant**
