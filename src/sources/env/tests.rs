@@ -19,8 +19,9 @@ fn layer(env: &Env) -> ConfigValue {
 fn env_error(env: &Env) -> EnvError {
     let error = env.read().expect_err("the layer is invalid");
 
-    let ConfigError::Source { origin, source } = error else {
-        panic!("an environment layer fails as a source, got {error:?}");
+    let kind = error.into_kind();
+    let ConfigErrorKind::Source { origin, source } = kind else {
+        panic!("an environment layer fails as a source, got {kind:?}");
     };
 
     assert_eq!(origin, *env.origin(), "the error names the layer");

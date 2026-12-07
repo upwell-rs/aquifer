@@ -12,7 +12,7 @@ use super::live::{Published, publish};
 use super::{Changed, Live, ReloadError, Reloader};
 use crate::managed::ConfigSnapshot;
 use crate::{
-    Config, ConfigError, ConfigManager, Files, ProviderError, Resolver, ResolverChain, Toml,
+    Config, ConfigErrorKind, ConfigManager, Files, ProviderError, Resolver, ResolverChain, Toml,
 };
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Config)]
@@ -94,7 +94,9 @@ fn bind_fails_for_a_missing_path_without_defaults() {
 
     let bound = fixture.reloader.bind::<Server>("missing");
 
-    assert!(matches!(bound, Err(ConfigError::MissingPath { path }) if path == "missing"));
+    assert!(
+        matches!(bound, Err(ref error) if matches!(error.kind(), ConfigErrorKind::MissingPath { path } if path == "missing"))
+    );
 }
 
 #[test]

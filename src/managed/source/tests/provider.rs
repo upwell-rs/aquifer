@@ -8,7 +8,7 @@ use std::fs;
 use super::super::ConfigManager;
 use crate::Toml;
 use crate::format::{Location, SyntaxError};
-use crate::managed::ConfigError;
+use crate::managed::{ConfigError, ConfigErrorKind};
 use crate::{Files, MapResolver, ProviderError, Resolver, ResolverChain};
 use tempfile::Builder;
 
@@ -81,7 +81,7 @@ fn a_failing_resolver_fails_get_with_a_substitution_error_naming_the_variant() {
 
         let error = result.expect_err("the provider error fails the read");
         assert!(
-            matches!(error, ConfigError::Substitution { .. }),
+            matches!(error.kind(), ConfigErrorKind::Substitution { .. }),
             "{error:?}"
         );
         let found = find_source::<ProviderError>(&error).expect("ProviderError in the chain");
@@ -99,7 +99,10 @@ fn a_toml_syntax_error_reaches_the_caller_without_quoting_the_file() {
     let result = manager_with(&format!("[app]\npassword = {planted}\n"), resolvers);
 
     let error = result.err().expect("the file does not parse");
-    assert!(matches!(error, ConfigError::Parse { .. }), "{error:?}");
+    assert!(
+        matches!(error.kind(), ConfigErrorKind::Parse { .. }),
+        "{error:?}"
+    );
 
     let syntax = find_source::<SyntaxError>(&error).expect("a SyntaxError in the chain");
     assert_eq!(

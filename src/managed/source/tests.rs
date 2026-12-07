@@ -3,7 +3,7 @@
 
 use super::ConfigManager;
 use crate::format::Nil;
-use crate::managed::ConfigError;
+use crate::managed::ConfigErrorKind;
 use crate::sources::Origin;
 use crate::sources::tests::{Lines, table};
 
@@ -17,7 +17,7 @@ fn from_str_with_an_empty_format_set_is_an_unsupported_format() {
     let result = ConfigManager::<Nil>::from_str("port = 1");
 
     assert!(
-        matches!(result, Err(ConfigError::UnsupportedFormat { path }) if path.as_os_str() == "<in-memory>")
+        matches!(result, Err(ref error) if matches!(error.kind(), ConfigErrorKind::UnsupportedFormat { path } if path.as_os_str() == "<in-memory>"))
     );
 }
 

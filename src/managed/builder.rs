@@ -104,7 +104,7 @@ impl<P, S: FormatSet> ConfigManagerBuilder<P, S> {
     /// Reads exactly the file `path` after the plans before it: [`plan`](Self::plan) with
     /// [`Files::exact`]. The file is required, and the format of `S` that claims its extension
     /// parses it; an extension no format claims fails the load with
-    /// [`ConfigError::UnsupportedFormat`].
+    /// [`ConfigErrorKind::UnsupportedFormat`](crate::ConfigErrorKind::UnsupportedFormat).
     pub fn file(self, path: impl Into<PathBuf>) -> ConfigManagerBuilder<Chain<P, Files>, S> {
         self.plan(Files::exact(path))
     }

@@ -8,7 +8,7 @@ use tracing::{debug, trace};
 use super::origin::{Origin, Presence};
 use super::plan::{Context, Flow, Phase, Plan, Probe, Read, Request, Requests, Round};
 use crate::format::FormatSet;
-use crate::managed::{ConfigError, merge_into};
+use crate::managed::{ConfigError, ConfigErrorKind, merge_into};
 use crate::{ConfigValue, ResolverChain, WatchHint};
 
 /// The most rounds a plan may take, so a plan that never finishes fails instead of spinning.
@@ -34,23 +34,22 @@ pub(crate) struct Run<P> {
 /// still watches what it looked at (a missing required file included).
 #[derive(Debug)]
 pub(crate) struct Failed {
-    /// Boxed, so a `Result` carrying it stays small.
-    pub(crate) error: Box<ConfigError>,
+    pub(crate) error: ConfigError,
     pub(crate) watch: Vec<WatchHint>,
 }
 
 impl From<Failed> for ConfigError {
     fn from(failed: Failed) -> Self {
-        *failed.error
+        failed.error
     }
 }
 
 /// Runs `plan` from an empty table for a run that reads with the format set `S`, resolving
 /// with `resolvers`.
 ///
-/// An absent required source is [`ConfigError::MissingSource`], a plan still continuing after
-/// [`MAX_ROUNDS`] is [`ConfigError::RoundLimit`], and layering a probe of another run is
-/// [`ConfigError::UnknownProbe`]. Every error comes as a [`Failed`] with the hints recorded
+/// An absent required source is [`ConfigErrorKind::MissingSource`], a plan still continuing after
+/// [`MAX_ROUNDS`] is [`ConfigErrorKind::RoundLimit`], and layering a probe of another run is
+/// [`ConfigErrorKind::UnknownProbe`]. Every error comes as a [`Failed`] with the hints recorded
 /// before it.
 pub(crate) fn run<S: FormatSet, P: Plan<S>>(
     mut plan: P,
@@ -68,7 +67,7 @@ pub(crate) fn run<S: FormatSet, P: Plan<S>>(
         }),
 
         Err(error) => Err(Failed {
-            error: Box::new(error),
+            error,
             watch: layers.watch,
         }),
     }
@@ -108,7 +107,7 @@ fn rounds<S: FormatSet, P: Plan<S>>(
         }
     }
 
-    Err(ConfigError::RoundLimit { limit: MAX_ROUNDS })
+    Err(ConfigErrorKind::RoundLimit { limit: MAX_ROUNDS }.into())
 }
 
 /// A run's progress: the merged tree, its layers' origins, the hints recorded so far, and every
@@ -157,7 +156,7 @@ impl Layers {
                     if value.is_none() {
                         match source.presence() {
                             Presence::Required => {
-                                return Err(ConfigError::MissingSource { origin });
+                                return Err(ConfigErrorKind::MissingSource { origin }.into());
                             }
                             Presence::Optional => {
                                 trace!(target: "aquifer", %origin, "config source absent, skipping");
@@ -184,7 +183,7 @@ impl Layers {
     fn layer(&mut self, probe: Probe, without: Option<&str>) -> Result<(), ConfigError> {
         let read = match self.reads.get(probe.index) {
             Some(read) if probe.run == self.run => read,
-            _ => return Err(ConfigError::UnknownProbe),
+            _ => return Err(ConfigErrorKind::UnknownProbe.into()),
         };
 
         let Some(value) = &read.value else {

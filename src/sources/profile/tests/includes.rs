@@ -10,7 +10,7 @@ use tempfile::TempDir;
 
 use super::{Fixed, names};
 use crate::format::{Format, FormatId};
-use crate::managed::ConfigError;
+use crate::managed::{ConfigError, ConfigErrorKind};
 use crate::sources::engine::{Run, run};
 use crate::sources::tests::write;
 use crate::sources::{FilePattern, Files, Origin, Phase, ProfilePlan, Select};
@@ -268,7 +268,7 @@ fn a_reload_follows_an_edited_include_list_and_watches_a_missing_include() {
         run::<Lists, _>(loaded.plan, Phase::Reload, &resolvers).expect("the reload succeeds");
 
     assert!(
-        matches!(*failed.error, ConfigError::Include { .. }),
+        matches!(failed.error.kind(), ConfigErrorKind::Include { .. }),
         "{:?}",
         failed.error
     );

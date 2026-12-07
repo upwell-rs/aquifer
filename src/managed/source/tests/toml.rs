@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::fs;
 
 use super::super::ConfigManager;
-use crate::managed::ConfigError;
+use crate::managed::ConfigErrorKind;
 use crate::{Files, Toml};
 use crate::{MapResolver, ResolverChain};
 use tempfile::{Builder, TempDir};
@@ -37,7 +37,7 @@ fn exact_file_requires_a_supported_extension() {
     };
 
     assert!(
-        matches!(error, ConfigError::UnsupportedFormat { path: error_path } if error_path == path)
+        matches!(error.kind(), ConfigErrorKind::UnsupportedFormat { path: error_path } if *error_path == path)
     );
 }
 

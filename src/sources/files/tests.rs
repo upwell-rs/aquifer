@@ -7,7 +7,7 @@ use tempfile::TempDir;
 
 use super::{Files, Narrowing};
 use crate::format::{Format, FormatId};
-use crate::managed::ConfigError;
+use crate::managed::{ConfigError, ConfigErrorKind};
 use crate::sources::engine::{Run, run};
 use crate::sources::tests::{Lines, table, write};
 use crate::sources::{FilePattern, Phase};
@@ -109,7 +109,7 @@ fn exact_is_required_and_picks_its_format() {
     assert_eq!(root, table(&[("a", "1")]));
     assert_eq!(paths, [path]);
     assert!(
-        matches!(missing, ConfigError::MissingSource { .. }),
+        matches!(missing.kind(), ConfigErrorKind::MissingSource { .. }),
         "{missing:?}"
     );
 }
@@ -128,7 +128,7 @@ fn exact_without_a_claiming_format_is_unsupported() {
             .expect("no format claims the file");
 
         assert!(
-            matches!(&error, ConfigError::UnsupportedFormat { path: reported } if *reported == path),
+            matches!(error.kind(), ConfigErrorKind::UnsupportedFormat { path: reported } if *reported == path),
             "{error:?}"
         );
     }
@@ -196,7 +196,10 @@ fn format_overrides_an_exact_files_extension() {
     assert_eq!(value, table(&[("a", "root")]));
     assert_eq!(paths, [root]);
     assert!(
-        matches!(unformatted, ConfigError::UnsupportedFormat { .. }),
+        matches!(
+            unformatted.kind(),
+            ConfigErrorKind::UnsupportedFormat { .. }
+        ),
         "{unformatted:?}"
     );
 }

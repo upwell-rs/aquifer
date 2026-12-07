@@ -6,7 +6,7 @@ use tracing::{instrument, trace};
 use super::ConfigManager;
 use crate::condition::ResolvedConfig;
 use crate::managed::snapshot::config_with_snapshot;
-use crate::managed::{ConfigError, ConfigProperties};
+use crate::managed::{ConfigError, ConfigErrorKind, ConfigProperties};
 use crate::{ConfigValue, from_value_in};
 
 impl<S> ConfigManager<S> {
@@ -27,14 +27,14 @@ impl<S> ConfigManager<S> {
     ) -> Result<T, ConfigError> {
         let subtree = base
             .get_path(path)
-            .ok_or_else(|| ConfigError::MissingPath {
+            .ok_or_else(|| ConfigErrorKind::MissingPath {
                 path: path.to_string(),
             })?;
 
         // Deserialize the subtree, but resolve placeholders against the full tree so
         // absolute property-path references (`${app.server.port}`) still resolve.
         let value = from_value_in(base, subtree, &self.resolvers).map_err(|source| {
-            ConfigError::Substitution {
+            ConfigErrorKind::Substitution {
                 path: path.to_string(),
                 source,
             }
@@ -59,10 +59,11 @@ impl<S> ConfigManager<S> {
         path: &str,
     ) -> Result<Option<ResolvedConfig>, ConfigError> {
         ResolvedConfig::render(base, path, &self.resolvers).map_err(|source| {
-            ConfigError::Substitution {
+            ConfigErrorKind::Substitution {
                 path: path.to_string(),
                 source,
             }
+            .into()
         })
     }
 
@@ -73,7 +74,7 @@ impl<S> ConfigManager<S> {
     ///
     /// When the `path` subtree is absent and the type declares defaults, deserialization
     /// proceeds from an empty table so a fully-defaulted type still materializes; absent and
-    /// default-free remains a [`MissingPath`](ConfigError::MissingPath) error, matching
+    /// default-free remains a [`MissingPath`](ConfigErrorKind::MissingPath) error, matching
     /// [`get`](Self::get).
     #[instrument(target = "aquifer", level = "debug", skip(self))]
     pub fn get_config<T: ConfigProperties>(&self, path: &str) -> Result<T, ConfigError> {

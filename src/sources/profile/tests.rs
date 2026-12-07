@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 use super::{ProfilePlan, Select, Selector};
-use crate::managed::{ConfigError, SelectionError};
+use crate::managed::{ConfigError, ConfigErrorKind, SelectionError};
 use crate::sources::engine::{Run, run};
 use crate::sources::tests::{Lines, table, write};
 use crate::sources::{FilePattern, Files, Narrowing, Origin, Phase};
@@ -78,8 +78,8 @@ fn names(names: &[&str]) -> Vec<String> {
 
 /// The selection error a failed run reports, with its key.
 fn selection_error(error: &ConfigError) -> Option<(&str, SelectionError)> {
-    match error {
-        ConfigError::InvalidSelection { key, reason } => Some((key, *reason)),
+    match error.kind() {
+        ConfigErrorKind::InvalidSelection { key, reason } => Some((key, *reason)),
         _ => None,
     }
 }
@@ -203,7 +203,7 @@ fn an_env_failure_is_a_provider_error() {
         .expect("the lookup fails");
 
     assert!(
-        matches!(&error, ConfigError::Provider { key, source: ProviderError::Timeout { .. } } if key == "P"),
+        matches!(error.kind(), ConfigErrorKind::Provider { key, source: ProviderError::Timeout { .. } } if key == "P"),
         "{error:?}"
     );
 }

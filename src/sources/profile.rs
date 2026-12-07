@@ -35,7 +35,8 @@ const MAX_INCLUDE_DEPTH: usize = 32;
 /// base name: with `"{base}-{name}"`, profile `dev` of root `application` is
 /// `application-dev.<ext>`. A profile with no file is skipped. Names must match
 /// `[A-Za-z0-9_-][A-Za-z0-9_.-]*`; any other name fails the load with
-/// [`ConfigError::InvalidSelection`], as does a profile whose files are the root's.
+/// [`ConfigErrorKind::InvalidSelection`](crate::ConfigErrorKind::InvalidSelection), as does a
+/// profile whose files are the root's.
 ///
 /// An [`environment`](Self::environment) replaces the root's base name, such as `dev.toml`
 /// for `APP_ENV=dev`, and must have a file. The selection is made at load and kept by every
@@ -50,9 +51,10 @@ const MAX_INCLUDE_DEPTH: usize = 32;
 /// name through the same pattern: `include = ["redis"]` in `dev.toml` with `"{base}.{name}"`
 /// loads `dev.redis.<ext>`. An include is a dependency, merged below the file that lists it;
 /// it must exist, and a cycle, including one back to the root, fails the load with
-/// [`ConfigError::Include`]. The root's group comes first, then one group per profile, each
-/// the profile's include closure, so a file two profiles include merges again in the later
-/// one's group. The key is removed from the merged tree.
+/// [`ConfigErrorKind::Include`](crate::ConfigErrorKind::Include). The root's group comes
+/// first, then one group per profile, each the profile's include closure, so a file two
+/// profiles include merges again in the later one's group. The key is removed from the merged
+/// tree.
 ///
 /// ```
 /// use aquifer::{ConfigManager, FilePattern, Files, ProfilePlan, Select, Selector};
@@ -142,7 +144,8 @@ impl<N: Narrowing> ProfilePlan<N> {
     /// most 32. A larger value is clamped to 32. Each level is read in a round of its own, so a
     /// depth of `d` takes about `d + 3` of the engine's 64 rounds; the clamp keeps every chain
     /// that is too deep failing with [`IncludeError::TooDeep`](crate::IncludeError::TooDeep)
-    /// rather than [`ConfigError::RoundLimit`]. One load includes at most 256 distinct files.
+    /// rather than [`ConfigErrorKind::RoundLimit`](crate::ConfigErrorKind::RoundLimit). One
+    /// load includes at most 256 distinct files.
     #[must_use]
     pub fn include_depth(self, depth: usize) -> Self {
         Self {

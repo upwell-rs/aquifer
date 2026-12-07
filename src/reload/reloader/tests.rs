@@ -11,7 +11,7 @@ use tempfile::TempDir;
 
 use super::Reloader;
 use crate::format::FormatSet;
-use crate::managed::ConfigError;
+use crate::managed::{ConfigError, ConfigErrorKind};
 use crate::reload::ReloadError;
 use crate::sources::tests::{Lines, write};
 use crate::sources::{File, Flow, Origin, Plan, Requests, Round};
@@ -153,7 +153,7 @@ fn a_failed_reload_after_a_success_adds_its_hints_beside_the_committed_ones() {
     let failed = fixture.reloader.reload();
 
     assert!(
-        matches!(&failed, Err(ReloadError::Load(error)) if matches!(**error, ConfigError::MissingSource { .. })),
+        matches!(&failed, Err(ReloadError::Load(error)) if matches!(error.kind(), ConfigErrorKind::MissingSource { .. })),
         "{failed:?}"
     );
     assert_eq!(
