@@ -56,7 +56,15 @@ fn assert_reads_the_planted_value<F: Format>(document: &str) {
     );
 }
 
-/// The location `F` reports for `document`.
+/// The location `F` reports for `document`. TOML's tests assert its message too, so they don't
+/// use it.
+#[cfg(any(
+    feature = "yaml",
+    feature = "json",
+    feature = "sonic-rs",
+    feature = "json5",
+    feature = "ron"
+))]
 fn location_of<F: Format>(document: &str) -> Option<Location> {
     let error = F::parse(document).expect_err("the document does not parse");
 
