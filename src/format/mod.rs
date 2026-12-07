@@ -22,6 +22,8 @@
 //! TOML reads a table's keys in sorted order, so a TOML round trip keeps a table's entries but
 //! sorts them.
 
+#[cfg(feature = "write")]
+mod edit;
 mod id;
 #[cfg(feature = "json")]
 pub mod json;
@@ -58,6 +60,14 @@ pub use self::sonic::SonicJson;
 pub use self::toml::Toml;
 #[cfg(feature = "yaml")]
 pub use self::yaml::Yaml;
+#[cfg(feature = "write")]
+#[allow(
+    unused_imports,
+    reason = "the next PR's FileEdit records through it (aquifer#65)"
+)]
+pub(crate) use edit::surgery;
+#[cfg(feature = "write")]
+pub use edit::{Document, Edit, EditSet, Edits, Rewrite};
 pub use id::FormatId;
 pub use render::{RenderError, RenderErrorKind, RenderSet};
 pub use set::{Cons, Enabled, FormatSet, Nil};
