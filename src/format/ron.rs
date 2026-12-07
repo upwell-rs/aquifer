@@ -1,13 +1,19 @@
 //! RON (Rusty Object Notation), behind the `ron` feature.
 
+#[cfg(feature = "write")]
+mod edit;
+
+#[cfg(feature = "write")]
+use super::Edit;
 use super::render::limits::{Ints, Limits};
 use super::render::node::render_with;
 use super::tree::Raw;
-#[cfg(feature = "write")]
-use super::{Edit, Rewrite};
 use super::{Format, FormatId, Render, RenderError, SyntaxError};
 use crate::error::{TemplateError, TemplateErrorKind};
 use crate::value::ConfigValue;
+
+#[cfg(feature = "write")]
+pub use edit::RonDocument;
 
 /// RON (`.ron`). A struct reads as a table of its fields; non-string map keys are written
 /// in their natural text.
@@ -46,12 +52,12 @@ impl Render for Ron {
     }
 }
 
-/// Rewrites the whole document with its [`Render`] impl.
+/// Edits a document in place with [`RonDocument`], keeping its comments, order and layout.
 #[cfg(feature = "write")]
 impl Edit for Ron {
-    type Document = Rewrite<Self>;
+    type Document = RonDocument;
 
     fn open(text: &str) -> Result<Self::Document, TemplateError> {
-        Rewrite::open(text)
+        RonDocument::open(text)
     }
 }
