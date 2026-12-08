@@ -3,7 +3,7 @@ members = [".", "crates/*"]
 resolver = "3"
 
 [workspace.package]
-version = "0.0.0"
+version = "0.1.0-pre.1"
 rust-version = "1.91"
 edition = "2024"
 license = "MIT OR Apache-2.0"
@@ -13,8 +13,8 @@ keywords = ["config", "configuration", "settings", "toml", "yaml"]
 categories = ["config"]
 
 [workspace.dependencies]
-aquifer-macros = { version = "=0.0.0", path = "crates/aquifer-macros" }
-aquifer-value = { version = "=0.0.0", path = "crates/aquifer-value" }
+aquifer-macros = { version = "=0.1.0-pre.1", path = "crates/aquifer-macros" }
+aquifer-value = { version = "=0.1.0-pre.1", path = "crates/aquifer-value" }
 arc-swap = "1.9.1"
 etcetera = "0.11"
 json5 = "1.3"
