@@ -8,7 +8,7 @@ use super::binding::TypedBinding;
 #[cfg(feature = "write")]
 use super::edit::EditLock;
 use super::error::ReloadError;
-use super::live::Live;
+use super::live::{Live, Published, Publisher};
 use super::staged::StagedReload;
 use super::state::{Bound, State};
 use crate::managed::config_with_snapshot;
@@ -99,9 +99,11 @@ impl<S: FormatSet> Reloader<S> {
                 &current.root,
                 path,
             )?;
-            let live = Live::new(value, snapshot, current.generation);
+            let record = Published::new(current.generation, Arc::new(value), snapshot);
+            let publisher = Publisher::from_published(record);
+            let live = publisher.reader();
             let bound = Bound {
-                binding: Arc::new(TypedBinding::new(path, &live)),
+                binding: Arc::new(TypedBinding::new(path, publisher.downgrade())),
                 committed: live.current(),
             };
             let next = Arc::new(current.with_binding(bound));

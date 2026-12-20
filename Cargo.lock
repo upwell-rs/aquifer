@@ -40,6 +40,8 @@ dependencies = [
  "toml_edit",
  "tracing",
  "trybuild",
+ "upwell-live",
+ "upwell-secret",
  "vetter",
  "windows-sys 0.61.2",
  "yaml-edit",
@@ -949,6 +951,25 @@ name = "unsafe-libyaml"
 version = "0.2.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "673aac59facbab8a9007c7f6108d11f63b603f7cabff99fabf650fea5c32b861"
+
+[[package]]
+name = "upwell-live"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f9a1f1bd5f4e6692baeb243bc7b62374198dfb847d1e7bbca36fec80e3140dea"
+dependencies = [
+ "arc-swap",
+]
+
+[[package]]
+name = "upwell-secret"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "01380c0e1345d8a027adcc3b4d75cad4701abbd9392a04db328c81d83a417d03"
+dependencies = [
+ "serde",
+ "zeroize",
+]
 
 [[package]]
 name = "uuid"

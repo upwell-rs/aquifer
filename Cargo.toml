@@ -36,6 +36,8 @@ toml = "1.1"
 toml_edit = "0.25"
 tracing = "0.1"
 trybuild = "1"
+upwell-live = "0.1"
+upwell-secret = "0.1"
 # The runtime crate only: aquifer's own derive expands the rules through `vetter-macros-core`.
 vetter = { version = "0.1", default-features = false }
 vetter-macros-core = "0.1"
@@ -89,7 +91,7 @@ dirs = ["dep:etcetera", "dep:libc", "dep:windows-sys"]
 # The serde bridge: `ConfigReader::serde`, `Serde<T>`, `codec_via_serde!`, the `Codec` impls of
 # `Duration` and the `net` addresses, and `schema::trace`, which reads a shape off a
 # `Deserialize` impl. Formats parse through serde whether it is on or not.
-serde = []
+serde = ["upwell-secret/serde"]
 # `#[derive(Config)]`: a config type's static schema and defaults as constants, and a `Codec`
 # that reads it through serde.
 derive = ["dep:aquifer-macros", "serde"]
@@ -111,7 +113,7 @@ validate = ["derive", "dep:vetter", "aquifer-macros/validate"]
 # layout: `toml_edit` for TOML, `jsonc-parser` for the JSON family and `yaml-edit` for YAML.
 write = ["dep:toml_edit", "dep:jsonc-parser", "dep:yaml-edit"]
 # `Zeroize` for `Secret<T>`, and `Secret<Zeroizing<T>>` that wipes its value on drop, via `zeroize`.
-zeroize = ["dep:zeroize"]
+zeroize = ["dep:zeroize", "upwell-secret/zeroize"]
 
 [package.metadata.docs.rs]
 # Every feature but `serde-blanket`, which takes the built-in `Codec` impls away (the gates'
@@ -125,6 +127,8 @@ serde = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 arc-swap = { workspace = true }
+upwell-live = { workspace = true }
+upwell-secret = { workspace = true }
 toml = { workspace = true, optional = true }
 serde_yaml_ng = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }

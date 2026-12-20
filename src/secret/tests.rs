@@ -90,18 +90,6 @@ fn debug_is_redacted_wherever_the_secret_is_formatted() {
 }
 
 #[test]
-fn into_exposed_returns_the_value_and_clone_copies_it() {
-    let secret = Secret::new("hunter2".to_string());
-
-    let copy = secret.clone();
-
-    assert_eq!(secret.into_exposed(), "hunter2");
-    assert_eq!(copy.expose(), "hunter2");
-    assert_eq!(Secret::from(7_u16).into_exposed(), 7);
-    assert_eq!(Secret::<String>::default().expose(), "");
-}
-
-#[test]
 fn a_secret_describes_its_inner_value() {
     let schema = <Secret<u16> as DescribedValue>::describe();
 
@@ -110,19 +98,6 @@ fn a_secret_describes_its_inner_value() {
 
 #[cfg(feature = "zeroize")]
 mod zeroize {
-    use ::zeroize::Zeroize;
-
-    use super::*;
-
-    #[test]
-    fn zeroize_wipes_the_value_in_place() {
-        let mut secret = Secret::new("hunter2".to_string());
-
-        secret.zeroize();
-
-        assert_eq!(secret.expose(), "");
-    }
-
     /// `Zeroizing<T>` is `Deserialize` but has no `Codec` of its own, so it binds through
     /// serde.
     #[cfg(feature = "serde")]

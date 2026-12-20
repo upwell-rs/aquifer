@@ -17,7 +17,8 @@ use crate::{ConfigValue, ResolverChain};
 /// reloader keeps anyway. `resolved` holds each consumed placeholder with a keyed hash of its
 /// value, never the value: a resolver's answer, often a credential, is not retained.
 #[derive(Clone, Default, PartialEq)]
-pub(crate) struct ConfigSnapshot {
+#[doc(hidden)]
+pub struct ConfigSnapshot {
     raw: Option<ConfigValue>,
     resolved: Vec<ResolvedDependency>,
 }

@@ -4,12 +4,11 @@ use std::borrow::Cow;
 use std::fs;
 use std::sync::{Arc, Mutex};
 
-use arc_swap::ArcSwap;
 use serde::Deserialize;
 use tempfile::TempDir;
 
-use super::live::{Published, publish};
-use super::{Changed, Live, ReloadError, Reloader};
+use super::live::{Published, Publisher};
+use super::{Changed, ReloadError, Reloader};
 use crate::managed::ConfigSnapshot;
 use crate::{
     Config, ConfigErrorKind, ConfigManager, Files, ProviderError, Resolver, ResolverChain, Toml,
@@ -378,18 +377,18 @@ fn value_with_the_wrong_type_is_none() {
 
 #[test]
 fn a_late_publish_never_overwrites_a_newer_generation() {
-    let live = Live::new(Server { port: 0 }, ConfigSnapshot::default(), 0);
-    let cell: Arc<ArcSwap<Published<Server>>> = live.downgrade().upgrade().expect("cell is alive");
+    let publisher = Publisher::new(Arc::new(Server { port: 0 }), ConfigSnapshot::default());
+    let live = publisher.reader();
     let published = |generation, port| {
-        Arc::new(Published {
+        Arc::new(Published::new(
             generation,
-            value: Arc::new(Server { port }),
-            snapshot: ConfigSnapshot::default(),
-        })
+            Arc::new(Server { port }),
+            ConfigSnapshot::default(),
+        ))
     };
 
-    publish(&cell, &published(2, 2));
-    publish(&cell, &published(1, 1));
+    assert!(publisher.publish(published(2, 2)));
+    assert!(!publisher.publish(published(1, 1)));
 
     assert_eq!(*live.get(), Server { port: 2 });
     assert_eq!(live.generation(), 2);

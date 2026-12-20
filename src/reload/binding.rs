@@ -1,11 +1,9 @@
 //! The type-erased record the reloader keeps for every [`Live`] handle it issued.
 
 use std::any::Any;
-use std::sync::{Arc, Weak};
+use std::sync::Arc;
 
-use arc_swap::ArcSwap;
-
-use super::live::{Live, Published, publish};
+use super::live::{Published, WeakPublisher};
 use crate::managed::{config_with_snapshot, snapshot_matches};
 #[cfg(feature = "write")]
 use crate::schema::{ValueSchema, config_value_schema};
@@ -62,14 +60,14 @@ pub(crate) trait Binding: Send + Sync {
 /// being reloaded.
 pub(crate) struct TypedBinding<T> {
     path: String,
-    cell: Weak<ArcSwap<Published<T>>>,
+    cell: WeakPublisher<T>,
 }
 
 impl<T> TypedBinding<T> {
-    pub(crate) fn new(path: &str, live: &Live<T>) -> Self {
+    pub(crate) fn new(path: &str, cell: WeakPublisher<T>) -> Self {
         Self {
             path: path.to_string(),
-            cell: live.downgrade(),
+            cell,
         }
     }
 }
@@ -84,7 +82,7 @@ impl<T: Config> Binding for TypedBinding<T> {
     }
 
     fn is_alive(&self) -> bool {
-        self.cell.strong_count() > 0
+        self.cell.is_alive()
     }
 
     #[cfg(feature = "write")]
@@ -108,16 +106,12 @@ impl<T: Config> Binding for TypedBinding<T> {
             .downcast::<Published<T>>()
             .unwrap_or_else(|_| unreachable!("a binding's record holds its own published type"));
 
-        if snapshot_matches::<T>(resolvers, root, &self.path, &current.snapshot) {
+        if snapshot_matches::<T>(resolvers, root, &self.path, current.meta()) {
             return Ok(Some(self.staged(current, false)));
         }
 
         let (value, snapshot) = config_with_snapshot::<T>(resolvers, defaults, root, &self.path)?;
-        let next = Arc::new(Published {
-            generation,
-            value: Arc::new(value),
-            snapshot,
-        });
+        let next = Arc::new(Published::new(generation, Arc::new(value), snapshot));
 
         Ok(Some(self.staged(next, true)))
     }
@@ -130,12 +124,13 @@ impl<T: Config> TypedBinding<T> {
         let published = Arc::clone(&record);
 
         StagedValue {
-            value: Arc::clone(&record.value) as Arc<dyn Any + Send + Sync>,
+            value: Arc::clone(record.value()) as Arc<dyn Any + Send + Sync>,
             record,
             changed,
             publish: Box::new(move || {
-                if let Some(cell) = target.upgrade() {
-                    publish(&cell, &published);
+                if let Some(publisher) = target.upgrade() {
+                    // A record older than the cell's generation is dropped on purpose.
+                    let _stored = publisher.publish(published);
                 }
             }),
         }
