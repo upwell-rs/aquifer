@@ -447,10 +447,10 @@ aquifer:
 
 ## Tasks
 
-- [ ] **T1 — Secret and Live from upwell-secret and upwell-live** — done when: `just check` passes on `feat/reload/523/upwell-utils`
+- [x] **T1 — Secret and Live from upwell-secret and upwell-live** — done when: `just check` passes on `feat/reload/523/upwell-utils`
   - [x] **T1.1 — adopt upwell-secret and upwell-live** — tier: standard; files: `Cargo.toml`, `src/secret.rs`, `src/secret/**`, `src/reload/{live,binding,reloader,tests}.rs`, `src/managed/snapshot.rs`;
     done when: `just check` (already built in commits `400594d` and `a55c3b5`; `just check` passed on 2026-12-20)
-  - [ ] **T1.2 — amend the dependency rule** — tier: junior; files: `CLAUDE.md`;
+  - [x] **T1.2 — amend the dependency rule** — tier: junior; files: `CLAUDE.md`;
     adds: replace the first sentence of the "No `upwell-*` dependencies, ever." bullet with "No
     dependency on the upwell framework's crates, ever. The standalone `upwell-utils` crates
     (`upwell-secret`, `upwell-live`, `upwell-format`) are allowed: they know nothing of upwell."
@@ -619,3 +619,11 @@ aquifer:
     - an `Enabled: EditSet` compile-time assertion.
     done when: `just check`
 - [ ] **Review** — `workflow:review` passes on the whole change
+
+## Deviations
+
+- **T1.2 edits `AGENTS.md`, not `CLAUDE.md`.** `CLAUDE.md` is a tracked symlink to `AGENTS.md`,
+  so the bullet lives in `AGENTS.md`, and the done-when is `git diff AGENTS.md`. The bullet's
+  second sentence also changes from "Aquifer never names upwell;" to "Aquifer never names the
+  upwell framework;". Otherwise the bullet would contradict re-exporting `upwell_live` and
+  `upwell_format` types, which is the amendment's whole purpose.
