@@ -13,9 +13,11 @@ GitHub issues aquifer#1–#15.
   (`aquifer-macros`, ...) and are created
   only when an issue needs one (aquifer#11). Add `"crates/*"` to `workspace.members` with the
   first one.
-- **No `upwell-*` dependencies, ever.** Aquifer never names upwell; upwell integrates aquifer
-  through its own adapter (aquifer#14). Generic building blocks upwell needs, such as the
-  `Reloader`, belong here, while DI, hooks and discovery stay in upwell.
+- **No dependency on the upwell framework's crates, ever.** The standalone `upwell-utils`
+  crates (`upwell-secret`, `upwell-live`, `upwell-format`) are allowed: they know nothing of
+  upwell. Aquifer never names the upwell framework; upwell integrates aquifer through its own
+  adapter (aquifer#14). Generic building blocks upwell needs, such as the `Reloader`, belong
+  here, while DI, hooks and discovery stay in upwell.
 - **Heavy dependencies go to companion crates**, light concepts are additive features.
   Formats and profiles are features of `aquifer`, not companion crates: `format::toml` behind
   `toml`, `format::yaml` behind `yaml`, profiles behind `profiles` (aquifer#2, #4), and writing
