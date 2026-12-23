@@ -13,7 +13,7 @@ use crate::format::{ConfigFormats, Format, Nil};
 use crate::managed::{ConfigError, ConfigErrorKind};
 use crate::sources::engine::{Run, run_overriding};
 use crate::sources::write::{Candidate, ReadOverride, default_candidate, targets};
-use crate::sources::{File, Files, Flow, Narrowing, Phase, Plan, Source, WriteTarget};
+use crate::sources::{File, Files, Flow, Narrowing, Origin, Phase, Plan, Source, WriteTarget};
 
 /// The candidate for `path`, written with `F`.
 fn candidate<F: Format>(path: impl Into<PathBuf>, present: bool) -> Candidate {
@@ -21,6 +21,23 @@ fn candidate<F: Format>(path: impl Into<PathBuf>, present: bool) -> Candidate {
         target: WriteTarget::new(path, F::ID),
         reader: F::ID,
         present,
+    }
+}
+
+/// A source that names a write target and no reader.
+struct Own(Origin);
+
+impl Source for Own {
+    fn origin(&self) -> &Origin {
+        &self.0
+    }
+
+    fn read(&self) -> Result<Option<crate::ConfigValue>, ConfigError> {
+        Ok(None)
+    }
+
+    fn write_target(&self) -> Option<WriteTarget> {
+        Some(WriteTarget::new("own.lines", Lines::ID))
     }
 }
 
@@ -296,28 +313,10 @@ fn a_source_names_the_format_that_reads_its_file() {
 /// A source of its own that names no reader: its target's format reads the file.
 #[test]
 fn a_candidate_without_a_reader_is_read_with_its_targets_format() {
-    use crate::sources::Origin;
-
-    struct Own(Origin);
-
-    impl Source for Own {
-        fn origin(&self) -> &Origin {
-            &self.0
-        }
-
-        fn read(&self) -> Result<Option<crate::ConfigValue>, ConfigError> {
-            Ok(None)
-        }
-
-        fn write_target(&self) -> Option<WriteTarget> {
-            Some(WriteTarget::new("own.lines", Lines::ID))
-        }
-    }
-
     let source = Own(Origin::File("own.lines".into()));
 
     assert_eq!(
-        Candidate::of(&source, true),
+        Candidate::of(&source, Some(&table(&[]))),
         Some(candidate::<Lines>("own.lines", true))
     );
 }

@@ -40,14 +40,15 @@ pub(crate) struct Candidate {
 }
 
 impl Candidate {
-    /// The write target of `source`, whose file was `present`, or `None` when it has none.
-    pub(crate) fn of(source: &dyn Source, present: bool) -> Option<Self> {
+    /// The write target of `source`, which read `value` (`None` when its file was absent), or
+    /// `None` when it has no target.
+    pub(crate) fn of(source: &dyn Source, value: Option<&ConfigValue>) -> Option<Self> {
         let target = source.write_target()?;
 
         Some(Self {
             reader: source.read_format().unwrap_or(target.format),
             target,
-            present,
+            present: value.is_some(),
         })
     }
 }

@@ -6,10 +6,10 @@ use std::fmt;
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 
+use super::file::{File, Pick, Writable};
 use super::origin::Presence;
 use super::pattern::{FilePattern, InvalidName};
 use super::plan::{Flow, Plan, Requests, Round};
-use super::source::{File, Pick, Writable};
 use crate::format::{ConfigFormats, Format, extensions};
 use crate::managed::{ConfigError, ConfigErrorKind};
 

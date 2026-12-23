@@ -219,7 +219,7 @@ impl Layers {
                     self.reads.push(Read {
                         origin,
                         #[cfg(feature = "write")]
-                        candidate: Candidate::of(&*source, value.is_some()),
+                        candidate: Candidate::of(&*source, value.as_ref()),
                         value,
                         probe,
                     });
