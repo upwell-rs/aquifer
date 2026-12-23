@@ -2,7 +2,7 @@
 //! kept raw while the parser runs and parsed for placeholders afterwards, so a parser error and
 //! a placeholder error stay apart.
 
-use std::error::Error;
+use std::collections::HashSet;
 use std::fmt;
 
 use serde::de::{
@@ -10,31 +10,11 @@ use serde::de::{
     Visitor,
 };
 
-use super::FormatError;
+use super::rejection::Rejection;
 use crate::{ConfigStr, ConfigValue, ParseError, ParseErrorKind};
 
 /// The key under which `toml`'s deserializer hands over a datetime, as a map of this one entry.
 const TOML_DATETIME: &str = "$__toml_private_datetime";
-
-/// The reason for a table that holds two keys with the same text.
-const REPEATED_KEY: &str = "a table key is repeated";
-
-/// The reason for a null table key.
-const NULL_KEY: &str = "a table key is null";
-
-/// The reason for an integer past what the format holds.
-const INT_TOO_LARGE: &str = "an integer is too large";
-
-/// The reason the tree itself had to reject a document that parsed, or `None` when `error` is
-/// the parser's own. The parser wraps the tree's fixed message in its error, so the message is
-/// looked for there, and only the fixed text is ever returned.
-pub(super) fn rejection(error: &FormatError) -> Option<&'static str> {
-    let message = error.source()?.to_string();
-
-    [REPEATED_KEY, NULL_KEY, INT_TOO_LARGE]
-        .into_iter()
-        .find(|reason| message.contains(reason))
-}
 
 /// A parsed document before its string leaves are parsed for placeholders.
 #[derive(Debug, PartialEq)]
@@ -129,7 +109,7 @@ impl<'de, const MAX: u64> Visitor<'de> for RawVisitor<MAX> {
 
     fn visit_u64<E: de::Error>(self, value: u64) -> Result<Raw, E> {
         if value > MAX {
-            return Err(E::custom(INT_TOO_LARGE));
+            return Err(Rejection::IntTooLarge.error());
         }
 
         Ok(Raw::Int(i128::from(value)))
@@ -138,7 +118,7 @@ impl<'de, const MAX: u64> Visitor<'de> for RawVisitor<MAX> {
     fn visit_u128<E: de::Error>(self, value: u128) -> Result<Raw, E> {
         match u64::try_from(value) {
             Ok(value) => self.visit_u64(value),
-            Err(_) => Err(E::custom(INT_TOO_LARGE)),
+            Err(_) => Err(Rejection::IntTooLarge.error()),
         }
     }
 
@@ -184,8 +164,11 @@ impl<'de, const MAX: u64> Visitor<'de> for RawVisitor<MAX> {
         Ok(Raw::Array(items))
     }
 
+    /// The keys seen are cloned into a set, so a repeated one is found, where it stands, without
+    /// comparing it to every key before it.
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Raw, A::Error> {
         let mut entries: Vec<(String, Raw)> = Vec::with_capacity(map.size_hint().unwrap_or(0));
+        let mut seen: HashSet<String> = HashSet::with_capacity(entries.capacity());
 
         while let Some(key) = map.next_key()? {
             let Key::Text(key) = key else {
@@ -195,8 +178,8 @@ impl<'de, const MAX: u64> Visitor<'de> for RawVisitor<MAX> {
                 return Ok(Raw::ComplexKey);
             };
 
-            if entries.iter().any(|(existing, _)| *existing == key) {
-                return Err(de::Error::custom(REPEATED_KEY));
+            if !seen.insert(key.clone()) {
+                return Err(Rejection::RepeatedKey.error());
             }
 
             let Bounded::<MAX>(item) = map.next_value()?;
@@ -273,7 +256,7 @@ impl<'de> Visitor<'de> for KeyVisitor {
     }
 
     fn visit_unit<E: de::Error>(self) -> Result<Key, E> {
-        Err(E::custom(NULL_KEY))
+        Err(Rejection::NullKey.error())
     }
 
     fn visit_none<E: de::Error>(self) -> Result<Key, E> {

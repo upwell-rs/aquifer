@@ -8,6 +8,7 @@
 //! of a set's formats, parsing `${…}` placeholders in every string leaf so everything
 //! downstream is format-agnostic. Each built-in format is behind the feature of the same name.
 
+mod rejection;
 mod set;
 mod tree;
 

@@ -2,7 +2,8 @@
 //! functions decode with it into the shared tree. Everything dispatches statically through the
 //! set's types, with no runtime list of formats.
 
-use super::tree::{Narrow, Raw, rejection};
+use super::rejection::observed;
+use super::tree::{Narrow, Raw};
 use super::{DecodeSet, Format, FormatError, FormatId, FormatSet, IntRange, Key};
 use crate::{ConfigValue, ParseError};
 
@@ -92,20 +93,25 @@ pub fn extensions<S: FormatSet>() -> Vec<&'static str> {
 fn parse_at<S: ConfigFormats>(index: usize, text: &str) -> Result<ConfigValue, ParseError> {
     let bytes = text.as_bytes();
     let narrow = S::limits(index).is_some_and(|limits| limits.ints == IntRange::I64);
-    let decoded = if narrow {
-        S::decode(index, bytes).map(|narrow: Narrow| narrow.0)
-    } else {
-        S::decode(index, bytes)
-    };
+    let (decoded, rejection) = observed(|| {
+        if narrow {
+            S::decode(index, bytes).map(|narrow: Narrow| narrow.0)
+        } else {
+            S::decode(index, bytes)
+        }
+    });
 
-    decoded.map_err(with_rejection)?.into_value()
+    decoded
+        .map_err(|error| with_rejection(error, rejection))?
+        .into_value()
 }
 
-/// `error`, redacted, with the reason when it was the tree that rejected the document.
-fn with_rejection(error: FormatError) -> ParseError {
-    match rejection(&error) {
-        Some(reason) => error.with_reason(reason).into(),
-        None => error.into(),
+/// `error`, redacted, with the reason `rejection` when it was the tree that rejected the
+/// document. A reason the format gave itself is kept.
+fn with_rejection(error: FormatError, rejection: Option<&'static str>) -> ParseError {
+    match (error.reason(), rejection) {
+        (None, Some(reason)) => error.with_reason(reason).into(),
+        _ => error.into(),
     }
 }
 

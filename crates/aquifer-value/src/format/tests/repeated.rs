@@ -1,7 +1,8 @@
 //! A table holds a key once, in every format: a repeated key is an error at any depth that names
 //! neither the key nor a value, and so is a null key.
 
-use super::syntax::{PLANTED, assert_rejects_without_quoting, syntax_error};
+use super::syntax::{PLANTED, assert_rejects_without_quoting};
+use super::syntax_error;
 #[cfg(any(feature = "toml", feature = "yaml"))]
 use crate::ConfigValue;
 use crate::format::{ConfigFormats, Format, Location, parse};

@@ -4,19 +4,12 @@
 
 use std::error::Error;
 
+use super::syntax_error;
+use crate::ConfigValue;
 use crate::format::{ConfigFormats, Format, FormatError, FormatId, Location, parse};
-use crate::{ConfigValue, ParseError, ParseErrorKind};
 
 /// A secret-looking value planted on or beside each broken line.
 pub(super) const PLANTED: &str = "hunter2-planted";
-
-/// The syntax error `error` holds; fails when it is any other error.
-pub(super) fn syntax_error(error: &ParseError) -> &FormatError {
-    match error.kind() {
-        ParseErrorKind::Syntax(syntax) => syntax,
-        other => panic!("expected a syntax error, got {other:?}"),
-    }
-}
 
 /// Asserts `F` rejects `document` with a syntax error that quotes nothing of it.
 pub(super) fn assert_rejects_without_quoting<F: Format + ConfigFormats>(document: &str) {

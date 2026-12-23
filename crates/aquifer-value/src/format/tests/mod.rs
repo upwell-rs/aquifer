@@ -21,6 +21,7 @@ mod dispatch;
     feature = "sonic-rs"
 ))]
 mod keyed;
+mod rejection;
 #[cfg(any(
     feature = "toml",
     feature = "yaml",
@@ -54,9 +55,9 @@ use serde::de::IntoDeserializer;
 use serde::de::value::{Error as ValueError, StrDeserializer};
 
 use super::{
-    ConfigFormats, Decode, Format, FormatError, FormatId, parse_by_extension, parse_first,
+    ConfigFormats, Decode, Format, FormatError, FormatId, parse, parse_by_extension, parse_first,
 };
-use crate::{ConfigValue, ParseError};
+use crate::{ConfigValue, ParseError, ParseErrorKind};
 
 macro_rules! test_format {
     ($name:ident, $id:literal, [$($extension:literal),*]) => {
@@ -101,4 +102,19 @@ fn parsed_id(parsed: Result<ConfigValue, ParseError>) -> String {
         ConfigValue::Str(id) => id.as_literal().expect("a literal id").to_string(),
         other => panic!("a test format parses to its id, not {other:?}"),
     }
+}
+
+/// The syntax error `error` holds; fails when it is any other error.
+fn syntax_error(error: &ParseError) -> &FormatError {
+    match error.kind() {
+        ParseErrorKind::Syntax(syntax) => syntax,
+        other => panic!("expected a syntax error, got {other:?}"),
+    }
+}
+
+/// The reason `F` gives for rejecting `document`.
+fn reason_of<F: Format + ConfigFormats>(document: &str) -> Option<&'static str> {
+    let error = parse::<F>(document).expect_err("the document does not parse");
+
+    syntax_error(&error).reason()
 }

@@ -1,6 +1,6 @@
 //! The built-in formats, each behind its feature.
 
-use super::syntax::syntax_error;
+use super::syntax_error;
 use crate::ParseError;
 use crate::format::FormatId;
 #[cfg(any(feature = "toml", feature = "yaml"))]
