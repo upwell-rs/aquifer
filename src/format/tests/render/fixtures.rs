@@ -4,6 +4,7 @@
 
 use crate::ConfigValue;
 use crate::format::{ConfigFormats, Render, RenderErrorKind, parse};
+pub(super) use crate::test_support::{str, table};
 
 /// A named tree a format should write and read back.
 pub(super) type Case = (&'static str, ConfigValue);
@@ -15,19 +16,6 @@ pub(super) struct Refused {
     pub(super) path: &'static str,
     pub(super) kind: RenderErrorKind,
     pub(super) value_text: String,
-}
-
-pub(super) fn str(raw: &str) -> ConfigValue {
-    ConfigValue::parsed_str(raw).expect("a valid template")
-}
-
-pub(super) fn table(entries: Vec<(&str, ConfigValue)>) -> ConfigValue {
-    ConfigValue::Table(
-        entries
-            .into_iter()
-            .map(|(key, value)| (key.to_string(), value))
-            .collect(),
-    )
 }
 
 /// Trees every built-in format writes: a table at the root, no null, no float without a

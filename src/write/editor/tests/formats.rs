@@ -3,20 +3,8 @@
 
 use super::*;
 use crate::format::{ConfigFormats, Render, parse};
+use crate::test_support::{record, segments, str, table};
 use crate::write::{same_tree, tree};
-
-fn str(raw: &str) -> ConfigValue {
-    ConfigValue::parsed_str(raw).expect("a valid template")
-}
-
-fn table(entries: Vec<(&str, ConfigValue)>) -> ConfigValue {
-    ConfigValue::Table(
-        entries
-            .into_iter()
-            .map(|(key, value)| (key.to_string(), value))
-            .collect(),
-    )
-}
 
 /// The file before the edit.
 fn file() -> ConfigValue {
@@ -50,16 +38,12 @@ fn assert_edits<F: Edit + ConfigFormats>(
     let mut expected = before;
 
     for (path, value) in sets {
-        let segments: Vec<&str> = path.split('.').collect();
-
-        edits
-            .set(&segments, &Node(&value))
-            .expect("the value is recorded");
-        tree::set(&mut expected, &segments, value).expect("a table path");
+        record(&mut edits, path, &value);
+        tree::set(&mut expected, &segments(path), value).expect("a table path");
     }
 
     for path in removes {
-        let segments: Vec<&str> = path.split('.').collect();
+        let segments = segments(path);
 
         edits.remove(&segments);
         assert!(tree::remove(&mut expected, &segments), "{path} is there");

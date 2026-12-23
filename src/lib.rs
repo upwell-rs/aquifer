@@ -326,6 +326,19 @@ mod resolve;
 pub mod schema;
 mod secret;
 pub mod sources;
+#[cfg(all(
+    test,
+    any(
+        feature = "toml",
+        feature = "yaml",
+        feature = "json",
+        feature = "json5",
+        feature = "ron",
+        feature = "sonic-rs",
+        feature = "write"
+    )
+))]
+mod test_support;
 #[cfg(feature = "tokio")]
 pub mod tokio;
 mod trigger;
