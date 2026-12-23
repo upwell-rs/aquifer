@@ -780,3 +780,19 @@ aquifer:
     does not write `.json` while `Json` or `SonicJson` is on.
   - Until T8, an edit of a `.json` file that uses JSON5 syntax is refused with a parse error,
     since the transaction still reads with the writer. Before T7 such a file did not load.
+- **T7's breaking changes and how to migrate (2026-12-23).** Accepted while only a pre-release is
+  out; the pull request lists them too.
+  - `F::parse(text)` is `parse::<F>(text)`, and the lookup methods of `FormatSet` are functions of
+    `aquifer::format`: `S::parse_by_extension(..)` is `parse_by_extension::<S>(..)`, and
+    `S::id_by_extension(..)` is `writer_by_extension::<S>(..)`.
+  - `SyntaxError` is `FormatError`, which is neither `Clone` nor `PartialEq`: compare its format,
+    location and reason.
+  - Code generic over the formats it reads with is bounded by `ConfigFormats`, not `FormatSet`.
+  - A custom format implements `Format` for its id and extensions, and serde's side as
+    `impl<T: DeserializeOwned> Decode<T>`, in place of `Format::parse`.
+  - `TemplateError` boxes its kind and is `#[non_exhaustive]`, as is `TemplateErrorKind`: read the
+    kind with `TemplateError::kind()`, and add a wildcard arm to a `match`.
+  - Files: a repeated or null key is refused in every format, so remove the entry that was
+    ignored. With `json5` on, `.json` files are read as JSON5.
+- **`json5` is the second documented exception in `AGENTS.md` (2026-12-23).** "Features only add
+  API" named `serde-blanket` alone, while this plan lets `json5` read `.json` files.
