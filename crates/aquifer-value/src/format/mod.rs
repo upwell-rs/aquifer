@@ -1,77 +1,74 @@
-//! Config text formats, the static sets they compose into, and the built-in formats' parsers.
+//! Config text formats, the static sets they compose into, and the parsing of both into the
+//! shared [`ConfigValue`](crate::ConfigValue) tree.
 //!
-//! A [`Format`] is a stateless type that parses source text into the shared [`ConfigValue`]
-//! tree, parsing `${…}` placeholders in every string leaf so everything downstream is
-//! format-agnostic. Several compose into a [`FormatSet`], a type-level list such as
-//! `Cons<MyFormat, Enabled>`, and a lookup by extension recurses through that list's types:
-//! the format is a static choice, with no runtime list of formats. Each built-in format is
-//! behind the feature of the same name.
+//! The formats and sets are [`upwell_format`]'s, re-exported here. A [`Format`] is a stateless
+//! type that decodes text through serde, and several compose into a [`FormatSet`], a type-level
+//! list such as `Cons<MyFormat, Enabled>`: the format is a static choice, with no runtime list
+//! of formats. The functions here ([`parse_by_extension`] and the rest) read a document with one
+//! of a set's formats, parsing `${…}` placeholders in every string leaf so everything
+//! downstream is format-agnostic. Each built-in format is behind the feature of the same name.
 
-mod id;
-#[cfg(feature = "json")]
-pub mod json;
-#[cfg(feature = "json5")]
-pub mod json5;
-#[cfg(feature = "ron")]
-pub mod ron;
 mod set;
-#[cfg(feature = "sonic-rs")]
-pub mod sonic;
-mod syntax;
-#[cfg(feature = "toml")]
-pub mod toml;
-#[cfg(any(
-    feature = "json",
-    feature = "json5",
-    feature = "ron",
-    feature = "sonic-rs"
-))]
 mod tree;
-#[cfg(feature = "yaml")]
-pub mod yaml;
 
 #[cfg(feature = "json")]
-pub use self::json::Json;
+pub use upwell_format::Json;
 #[cfg(feature = "json5")]
-pub use self::json5::Json5;
+pub use upwell_format::Json5;
 #[cfg(feature = "ron")]
-pub use self::ron::Ron;
+pub use upwell_format::Ron;
 #[cfg(feature = "sonic-rs")]
-pub use self::sonic::SonicJson;
+pub use upwell_format::SonicJson;
 #[cfg(feature = "toml")]
-pub use self::toml::Toml;
-#[cfg(any(
-    feature = "json",
-    feature = "json5",
-    feature = "ron",
-    feature = "sonic-rs"
-))]
-#[doc(hidden)]
-pub use self::tree::Raw;
+pub use upwell_format::Toml;
 #[cfg(feature = "yaml")]
-pub use self::yaml::Yaml;
-pub use id::FormatId;
-pub use set::{Cons, Enabled, FormatSet, Nil};
-pub use syntax::{Location, SyntaxError};
+pub use upwell_format::Yaml;
+pub use upwell_format::{
+    Cons, Decode, DecodeSet, Format, FormatError, FormatErrorKind, FormatId, FormatSet, IntRange,
+    Key, Location, Nil,
+};
 
-use crate::{ConfigValue, ParseError};
+pub use set::{
+    ConfigFormats, Enabled, claims, extensions, first_id, parse, parse_by_extension, parse_by_id,
+    parse_first, writer_by_extension,
+};
+#[doc(hidden)]
+pub use tree::Raw;
 
-/// A config text format, implemented by a stateless type (usually a unit struct). Every format
-/// is also a [`FormatSet`] of one.
-pub trait Format: 'static {
-    /// The format's identifier.
-    const ID: FormatId;
+/// JSON, behind the `json` feature.
+#[cfg(feature = "json")]
+pub mod json {
+    pub use upwell_format::Json;
+}
 
-    /// The file extensions this format claims by default, without the dot.
-    const EXTENSIONS: &'static [&'static str];
+/// JSON5, behind the `json5` feature.
+#[cfg(feature = "json5")]
+pub mod json5 {
+    pub use upwell_format::Json5;
+}
 
-    /// Parses source text into the normalized tree, parsing `${…}` in every string leaf.
-    ///
-    /// Text the format cannot read is a [`ParseErrorKind::Syntax`] holding a
-    /// [`SyntaxError`]: where the parser stopped, never the text, which may hold credentials.
-    ///
-    /// [`ParseErrorKind::Syntax`]: crate::ParseErrorKind::Syntax
-    fn parse(text: &str) -> Result<ConfigValue, ParseError>;
+/// RON (Rusty Object Notation), behind the `ron` feature.
+#[cfg(feature = "ron")]
+pub mod ron {
+    pub use upwell_format::Ron;
+}
+
+/// JSON parsed with SIMD by `sonic-rs`, behind the `sonic-rs` feature.
+#[cfg(feature = "sonic-rs")]
+pub mod sonic {
+    pub use upwell_format::SonicJson;
+}
+
+/// TOML, behind the `toml` feature.
+#[cfg(feature = "toml")]
+pub mod toml {
+    pub use upwell_format::Toml;
+}
+
+/// YAML, behind the `yaml` feature.
+#[cfg(feature = "yaml")]
+pub mod yaml {
+    pub use upwell_format::Yaml;
 }
 
 #[cfg(test)]

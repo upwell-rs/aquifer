@@ -4,14 +4,14 @@
 
 use std::error::Error;
 
-use crate::format::{Format, FormatId, Location, SyntaxError};
+use crate::format::{ConfigFormats, Format, FormatError, FormatId, Location, parse};
 use crate::{ConfigValue, ParseError, ParseErrorKind};
 
 /// A secret-looking value planted on or beside each broken line.
-const PLANTED: &str = "hunter2-planted";
+pub(super) const PLANTED: &str = "hunter2-planted";
 
 /// The syntax error `error` holds; fails when it is any other error.
-pub(super) fn syntax_error(error: &ParseError) -> &SyntaxError {
+pub(super) fn syntax_error(error: &ParseError) -> &FormatError {
     match error.kind() {
         ParseErrorKind::Syntax(syntax) => syntax,
         other => panic!("expected a syntax error, got {other:?}"),
@@ -19,12 +19,14 @@ pub(super) fn syntax_error(error: &ParseError) -> &SyntaxError {
 }
 
 /// Asserts `F` rejects `document` with a syntax error that quotes nothing of it.
-fn assert_rejects_without_quoting<F: Format>(document: &str) {
+pub(super) fn assert_rejects_without_quoting<F: Format + ConfigFormats>(document: &str) {
     assert!(document.contains(PLANTED), "the case plants the value");
 
-    let error = F::parse(document).expect_err("the document does not parse");
+    let error = parse::<F>(document).expect_err("the document does not parse");
 
-    assert_eq!(syntax_error(&error).format(), F::ID, "{document}");
+    let syntax = syntax_error(&error);
+    assert_eq!(syntax.format(), F::ID, "{document}");
+    assert!(syntax.source().is_none(), "{document:?} keeps a source");
 
     let mut current: Option<&dyn Error> = Some(&error);
     while let Some(link) = current {
@@ -39,8 +41,8 @@ fn assert_rejects_without_quoting<F: Format>(document: &str) {
 }
 
 /// Asserts `F` reads `document`, so a planted value is no reason to reject one.
-fn assert_reads_the_planted_value<F: Format>(document: &str) {
-    let parsed = F::parse(document).expect("the document parses");
+fn assert_reads_the_planted_value<F: Format + ConfigFormats>(document: &str) {
+    let parsed = parse::<F>(document).expect("the document parses");
 
     let ConfigValue::Table(entries) = parsed else {
         panic!("a table: {parsed:?}");
@@ -61,8 +63,8 @@ fn assert_reads_the_planted_value<F: Format>(document: &str) {
     feature = "json5",
     feature = "ron"
 ))]
-fn location_of<F: Format>(document: &str) -> Option<Location> {
-    let error = F::parse(document).expect_err("the document does not parse");
+fn location_of<F: Format + ConfigFormats>(document: &str) -> Option<Location> {
+    let error = parse::<F>(document).expect_err("the document does not parse");
 
     syntax_error(&error).location()
 }
@@ -75,16 +77,15 @@ fn at(line: usize, column: usize) -> Option<Location> {
 fn a_syntax_error_reads_as_format_location_and_reason() {
     let location = Location { line: 3, column: 7 };
 
-    let bare = SyntaxError::new(FormatId::new("fmt"));
-    let full = bare
-        .clone()
+    let bare = FormatError::syntax(FormatId::new("fmt"));
+    let full = FormatError::syntax(FormatId::new("fmt"))
         .with_location(location)
         .with_reason("unclosed table");
 
-    assert_eq!(bare.to_string(), "fmt syntax error");
+    assert_eq!(bare.to_string(), "fmt: syntax error");
     assert_eq!(
         full.to_string(),
-        "fmt syntax error at line 3, column 7: unclosed table"
+        "fmt: syntax error at line 3, column 7: unclosed table"
     );
     assert_eq!(full.location(), Some(location));
     assert_eq!(full.reason(), Some("unclosed table"));
@@ -126,14 +127,14 @@ mod toml {
 
     #[test]
     fn a_toml_syntax_error_keeps_its_location_and_known_reason() {
-        let error = Toml::parse("a = 1\n[unclosed\n").expect_err("the table is unclosed");
+        let error = parse::<Toml>("a = 1\n[unclosed\n").expect_err("the table is unclosed");
 
         let syntax = syntax_error(&error);
         assert_eq!(syntax.location(), at(2, 10));
         assert_eq!(syntax.reason(), Some("unclosed table"));
         assert_eq!(
             error.to_string(),
-            "toml syntax error at line 2, column 10: unclosed table"
+            "toml: syntax error at line 2, column 10: unclosed table"
         );
     }
 
@@ -141,7 +142,7 @@ mod toml {
     #[test]
     fn a_toml_message_that_is_not_a_known_reason_is_dropped() {
         let error =
-            Toml::parse("n = 99999999999999999999999\n").expect_err("the integer overflows");
+            parse::<Toml>("n = 99999999999999999999999\n").expect_err("the integer overflows");
 
         let syntax = syntax_error(&error);
         assert_eq!(syntax.location(), at(1, 5));
@@ -149,35 +150,57 @@ mod toml {
         assert!(!error.to_string().contains("9999"), "{error}");
     }
 
+    /// TOML integers are `i64`: a larger one could not be written back.
+    #[test]
+    fn a_toml_integer_past_i64_is_an_error_where_it_stands() {
+        let largest = parse::<Toml>("n = 9223372036854775807\n").expect("`i64::MAX` reads");
+
+        assert_eq!(
+            largest,
+            ConfigValue::Table(vec![(
+                "n".to_string(),
+                ConfigValue::Int(i128::from(i64::MAX))
+            )])
+        );
+
+        for number in ["9223372036854775808", "18446744073709551615"] {
+            let document = format!("ok = 1\n[t]\nn = [1, {number}]\n");
+            let error = parse::<Toml>(&document).expect_err("the integer is past `i64`");
+
+            assert_eq!(syntax_error(&error).location(), at(3, 9), "{number}");
+            assert!(!error.to_string().contains(number), "{error}");
+        }
+    }
+
     #[test]
     fn a_byte_offset_counts_lines_and_characters() {
         let text = "a = 1\nb = \"åäö\" x\n";
 
         assert_eq!(
-            Location::of_offset(text, 0),
+            Location::of_offset(text.as_bytes(), 0),
             Location { line: 1, column: 1 }
         );
         assert_eq!(
-            Location::of_offset(text, 6),
+            Location::of_offset(text.as_bytes(), 6),
             Location { line: 2, column: 1 }
         );
         assert_eq!(
-            Location::of_offset(text, text.find(" x").expect("the junk")),
+            Location::of_offset(text.as_bytes(), text.find(" x").expect("the junk")),
             Location {
                 line: 2,
                 column: 10
             }
         );
         assert_eq!(
-            Location::of_offset(text, 8),
+            Location::of_offset(text.as_bytes(), 8),
             Location { line: 2, column: 3 }
         );
         assert_eq!(
-            Location::of_offset(text, text.len() + 5),
+            Location::of_offset(text.as_bytes(), text.len() + 5),
             Location { line: 3, column: 1 }
         );
         assert_eq!(
-            Location::of_offset(text, 12),
+            Location::of_offset(text.as_bytes(), 12),
             Location { line: 2, column: 6 }
         );
     }

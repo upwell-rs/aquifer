@@ -36,6 +36,7 @@ toml = "1.1"
 toml_edit = "0.25"
 tracing = "0.1"
 trybuild = "1"
+upwell-format = { version = "0.2", default-features = false }
 upwell-live = "0.1"
 upwell-secret = "0.1"
 # The runtime crate only: aquifer's own derive expands the rules through `vetter-macros-core`.

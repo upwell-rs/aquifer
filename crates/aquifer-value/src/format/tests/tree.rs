@@ -8,8 +8,8 @@ use crate::format::tree::Raw;
 use crate::{ConfigValue, ParseErrorKind};
 
 #[test]
-fn a_repeated_key_keeps_its_first_position_and_last_value() {
-    let entries = vec![("a", 1_i64), ("b", 2), ("a", 3)];
+fn a_table_keeps_its_keys_in_document_order() {
+    let entries = vec![("b", 1_i64), ("a", 2)];
 
     let raw = Raw::deserialize(MapDeserializer::<_, ValueError>::new(entries.into_iter()))
         .expect("a map reads");
@@ -17,10 +17,20 @@ fn a_repeated_key_keeps_its_first_position_and_last_value() {
     assert_eq!(
         raw,
         Raw::Table(vec![
-            ("a".to_string(), Raw::Int(3)),
-            ("b".to_string(), Raw::Int(2)),
+            ("b".to_string(), Raw::Int(1)),
+            ("a".to_string(), Raw::Int(2)),
         ])
     );
+}
+
+#[test]
+fn a_repeated_key_is_an_error() {
+    let entries = vec![("a", 1_i64), ("b", 2), ("a", 3)];
+
+    let error = Raw::deserialize(MapDeserializer::<_, ValueError>::new(entries.into_iter()))
+        .expect_err("`a` is repeated");
+
+    assert_eq!(error.to_string(), "a table key is repeated");
 }
 
 #[test]

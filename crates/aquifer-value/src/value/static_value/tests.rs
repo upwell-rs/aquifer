@@ -30,7 +30,7 @@ const TREE: StaticValue = StaticValue::Table(&[
 #[cfg(feature = "toml")]
 #[test]
 fn to_value_matches_runtime_parse() {
-    use crate::format::{Format, Toml};
+    use crate::format::{Toml, parse};
 
     let document = r#"
         enabled = true
@@ -45,7 +45,7 @@ fn to_value_matches_runtime_parse() {
         host = "plain"
     "#;
 
-    let parsed = Toml::parse(document).expect("the document parses");
+    let parsed = parse::<Toml>(document).expect("the document parses");
 
     assert_eq!(TREE.to_value(), parsed);
 }

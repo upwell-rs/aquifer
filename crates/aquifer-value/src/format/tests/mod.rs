@@ -10,6 +10,7 @@
     feature = "sonic-rs"
 ))]
 mod builtin;
+mod custom;
 mod dispatch;
 #[cfg(any(
     feature = "toml",
@@ -20,6 +21,15 @@ mod dispatch;
     feature = "sonic-rs"
 ))]
 mod keyed;
+#[cfg(any(
+    feature = "toml",
+    feature = "yaml",
+    feature = "json",
+    feature = "json5",
+    feature = "ron",
+    feature = "sonic-rs"
+))]
+mod repeated;
 #[cfg(any(
     feature = "json",
     feature = "json5",
@@ -37,15 +47,15 @@ mod set;
     feature = "sonic-rs"
 ))]
 mod syntax;
-#[cfg(any(
-    feature = "json",
-    feature = "json5",
-    feature = "ron",
-    feature = "sonic-rs"
-))]
 mod tree;
 
-use super::{Format, FormatId, FormatSet};
+use serde::de::DeserializeOwned;
+use serde::de::IntoDeserializer;
+use serde::de::value::{Error as ValueError, StrDeserializer};
+
+use super::{
+    ConfigFormats, Decode, Format, FormatError, FormatId, parse_by_extension, parse_first,
+};
 use crate::{ConfigValue, ParseError};
 
 macro_rules! test_format {
@@ -56,9 +66,13 @@ macro_rules! test_format {
         impl Format for $name {
             const ID: FormatId = FormatId::new($id);
             const EXTENSIONS: &'static [&'static str] = &[$($extension),*];
+        }
 
-            fn parse(_text: &str) -> Result<ConfigValue, ParseError> {
-                ConfigValue::parsed_str($id)
+        impl<T: DeserializeOwned> Decode<T> for $name {
+            fn decode(_bytes: &[u8]) -> Result<T, FormatError> {
+                let id: StrDeserializer<'_, ValueError> = $id.into_deserializer();
+
+                T::deserialize(id).map_err(|error| FormatError::data(Self::ID).with_source(error))
             }
         }
     };
@@ -73,13 +87,13 @@ test_format!(Zeta, "zeta", ["z"]);
 
 /// The id of the format of `S` that parses a `.{extension}` file, or `None` when no format
 /// of `S` claims the extension.
-fn claimant<S: FormatSet>(extension: &str) -> Option<String> {
-    S::parse_by_extension(extension, "").map(parsed_id)
+fn claimant<S: ConfigFormats>(extension: &str) -> Option<String> {
+    parse_by_extension::<S>(extension, "").map(parsed_id)
 }
 
 /// The id of the set's first format, which parses an in-memory document.
-fn first<S: FormatSet>() -> Option<String> {
-    S::parse_first("").map(parsed_id)
+fn first<S: ConfigFormats>() -> Option<String> {
+    parse_first::<S>("").map(parsed_id)
 }
 
 fn parsed_id(parsed: Result<ConfigValue, ParseError>) -> String {

@@ -2,7 +2,7 @@
 
 use std::error::Error;
 
-use crate::format::{FormatId, SyntaxError};
+use crate::format::{FormatError, FormatId};
 use crate::{ConfigStr, ParseError, ParseErrorKind};
 
 #[test]
@@ -22,17 +22,30 @@ fn an_unterminated_placeholder_names_the_missing_brace() {
 
 #[test]
 fn a_syntax_error_reads_as_itself_and_is_the_source() {
-    let syntax = SyntaxError::new(FormatId::new("fmt"));
+    let error = ParseError::from(FormatError::syntax(FormatId::new("fmt")));
 
-    let error = ParseError::from(ParseErrorKind::Syntax(syntax.clone()));
+    let source = error
+        .source()
+        .and_then(|source| source.downcast_ref::<FormatError>())
+        .expect("the format's error is the source");
 
-    assert_eq!(error.to_string(), "fmt syntax error");
-    assert_eq!(
-        error
-            .source()
-            .and_then(|source| source.downcast_ref::<SyntaxError>()),
-        Some(&syntax)
-    );
+    assert_eq!(error.to_string(), "fmt: syntax error");
+    assert_eq!(source.to_string(), "fmt: syntax error");
+}
+
+/// A parser's error quotes the document, so converting a format's error drops it.
+#[test]
+fn a_format_error_loses_its_source() {
+    let quoting = std::io::Error::other("hunter2");
+    let format_error = FormatError::syntax(FormatId::new("fmt")).with_source(quoting);
+
+    let error = ParseError::from(format_error);
+
+    let ParseErrorKind::Syntax(syntax) = error.kind() else {
+        panic!("a syntax error: {error:?}");
+    };
+    assert!(syntax.source().is_none());
+    assert!(!format!("{error:?}").contains("hunter2"));
 }
 
 #[test]

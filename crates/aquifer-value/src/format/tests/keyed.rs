@@ -1,11 +1,11 @@
 //! A placeholder the parser cannot read names the dotted key of its leaf, in every format.
 
-use crate::format::Format;
+use crate::format::{ConfigFormats, Format, parse};
 use crate::{ParseError, ParseErrorKind};
 
 /// The error `F` gives for `document`, which must hold a malformed placeholder.
-fn placeholder_error<F: Format>(document: &str) -> ParseError {
-    let error = F::parse(document).expect_err("the placeholder is unterminated");
+fn placeholder_error<F: Format + ConfigFormats>(document: &str) -> ParseError {
+    let error = parse::<F>(document).expect_err("the placeholder is unterminated");
 
     assert!(
         matches!(error.kind(), ParseErrorKind::UnterminatedPlaceholder),
@@ -17,7 +17,7 @@ fn placeholder_error<F: Format>(document: &str) -> ParseError {
 
 /// Asserts a malformed placeholder at `db.url`, and one in the third element of `items`, are
 /// reported at those keys.
-fn assert_names_key<F: Format>(nested: &str, in_array: &str) {
+fn assert_names_key<F: Format + ConfigFormats>(nested: &str, in_array: &str) {
     let nested = placeholder_error::<F>(nested);
     let in_array = placeholder_error::<F>(in_array);
 
