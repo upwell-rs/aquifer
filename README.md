@@ -148,7 +148,8 @@ error gives the format, the location and at most a fixed reason, never the file'
 
 With the `json5` feature, `.json` files are read by `Json5`, which reads everything JSON does and
 also comments, trailing commas and unquoted keys. They are still written as strict JSON, by
-`SonicJson` or `Json`, whenever one of those is on.
+`SonicJson` or `Json`, whenever one of those is on. Writing a setting back to such a file keeps
+its comments.
 
 A format of your own needs `Format` and serde decoding, and no aquifer trait:
 
@@ -329,6 +330,9 @@ if !report.shadowed.is_empty() {
 - **Checked.** A path through a non-table, a field a bound type declares as `Secret<T>`, a
   `${…}` template in the file (unless the edit calls `replace_templates()`), and a value the
   format cannot write are refused. The written text must read back as the edit.
+- **In place.** Every built-in format keeps the file's comments and layout around the change. A
+  format of your own is written back once it implements `Edit`, for example with `Rewrite`, which
+  writes the whole file anew.
 - `write_section(&value)` writes a `#[config(path = "..")]` type back, only the leaves that
   changed; `stage_edit(…)?.write()` writes without publishing, for a framework whose own
   reload picks the change up.

@@ -17,10 +17,20 @@ pub(super) mod limits;
     feature = "json",
     feature = "json5",
     feature = "ron",
-    feature = "sonic-rs"
+    feature = "sonic-rs",
+    feature = "write"
 ))]
 pub(super) mod node;
 mod set;
+#[cfg(any(
+    feature = "toml",
+    feature = "yaml",
+    feature = "json",
+    feature = "json5",
+    feature = "ron",
+    feature = "sonic-rs"
+))]
+pub(super) mod writer;
 
 pub use error::{RenderError, RenderErrorKind};
 pub use set::RenderSet;

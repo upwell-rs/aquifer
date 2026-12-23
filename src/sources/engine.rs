@@ -218,10 +218,10 @@ impl Layers {
 
                     self.reads.push(Read {
                         origin,
+                        #[cfg(feature = "write")]
+                        candidate: Candidate::of(&*source, value.is_some()),
                         value,
                         probe,
-                        #[cfg(feature = "write")]
-                        target: source.write_target(),
                     });
                 }
 
@@ -256,11 +256,8 @@ impl Layers {
         };
 
         #[cfg(feature = "write")]
-        if let Some(target) = &read.target {
-            self.writable.push(Candidate {
-                target: target.clone(),
-                present: read.value.is_some(),
-            });
+        if let Some(candidate) = &read.candidate {
+            self.writable.push(candidate.clone());
         }
 
         let Some(value) = &read.value else {

@@ -13,7 +13,7 @@ use super::origin::{Origin, Presence};
 use super::write::WriteTarget;
 use crate::format::{ConfigFormats, Enabled, Format, Nil, claims, parse_by_extension, parse_first};
 #[cfg(feature = "write")]
-use crate::format::{first_id, writer_by_extension};
+use crate::format::{FormatId, Key, first_id, writer_by_extension};
 use crate::managed::{ConfigError, ConfigErrorKind};
 use crate::{ConfigValue, ParseError, WatchHint};
 
@@ -48,6 +48,15 @@ pub trait Source: Send + Sync + 'static {
     fn write_target(&self) -> Option<WriteTarget> {
         None
     }
+
+    /// The id of the format this source reads its [`write_target`](Self::write_target) with,
+    /// when that is not the one it is written with: `Json5` reads a `.json` file that `Json`
+    /// writes. An edit reads the file with it, before and after the change. Defaults to none,
+    /// for a file read and written with one format.
+    #[cfg(feature = "write")]
+    fn read_format(&self) -> Option<FormatId> {
+        None
+    }
 }
 
 /// A shared source, so sources chosen at runtime can sit in one list.
@@ -71,6 +80,11 @@ impl<T: Source + ?Sized> Source for Arc<T> {
     #[cfg(feature = "write")]
     fn write_target(&self) -> Option<WriteTarget> {
         (**self).write_target()
+    }
+
+    #[cfg(feature = "write")]
+    fn read_format(&self) -> Option<FormatId> {
+        (**self).read_format()
     }
 }
 
@@ -248,6 +262,17 @@ impl<S: ConfigFormats> Source for File<S> {
         }?;
 
         Some(WriteTarget::new(path, format))
+    }
+
+    /// The format of `S` that reads the file, as [`read`](Source::read) picks it.
+    #[cfg(feature = "write")]
+    fn read_format(&self) -> Option<FormatId> {
+        match self.pick {
+            Pick::Extension => extension(self.path())
+                .and_then(|extension| S::find_reader(Key::Extension(extension)))
+                .and_then(S::id),
+            Pick::First => first_id::<S>(),
+        }
     }
 }
 

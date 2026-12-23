@@ -28,23 +28,38 @@ impl WriteTarget {
     }
 }
 
-/// A write target that a run layered, and whether its file was present. An absent optional
-/// file is recorded where it would have merged.
+/// A write target that a run layered, the format its source reads it with, and whether its file
+/// was present. An absent optional file is recorded where it would have merged.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Candidate {
     pub(crate) target: WriteTarget,
+    /// The format the source reads the file with, which may differ from the target's, the one
+    /// that writes it.
+    pub(crate) reader: FormatId,
     pub(crate) present: bool,
+}
+
+impl Candidate {
+    /// The write target of `source`, whose file was `present`, or `None` when it has none.
+    pub(crate) fn of(source: &dyn Source, present: bool) -> Option<Self> {
+        let target = source.write_target()?;
+
+        Some(Self {
+            reader: source.read_format().unwrap_or(target.format),
+            target,
+            present,
+        })
+    }
 }
 
 /// Where an edit without a path writes: the present candidate with the highest precedence,
 /// else the first candidate in merge order.
-pub(crate) fn default_target(candidates: &[Candidate]) -> Option<&WriteTarget> {
+pub(crate) fn default_candidate(candidates: &[Candidate]) -> Option<&Candidate> {
     candidates
         .iter()
         .rev()
         .find(|candidate| candidate.present)
         .or_else(|| candidates.first())
-        .map(|candidate| &candidate.target)
 }
 
 /// Every target of `candidates` once, in merge order of its first layer.

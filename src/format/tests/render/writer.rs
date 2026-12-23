@@ -3,7 +3,7 @@
 use super::fixtures::table;
 use crate::ConfigValue;
 use crate::format::render::limits::{Ints, Limits};
-use crate::format::render::node::render_with;
+use crate::format::render::writer::render_with;
 use crate::format::{FormatId, RenderErrorKind};
 
 const ANYTHING: Limits = Limits {

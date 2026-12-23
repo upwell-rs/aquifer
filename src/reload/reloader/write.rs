@@ -10,7 +10,7 @@ use crate::ConfigPath;
 use crate::format::{ConfigFormats, EditSet};
 use crate::reload::edit::{self, StagedEdit, WriteReport};
 use crate::sources::WriteTarget;
-use crate::sources::write::{default_target, targets};
+use crate::sources::write::{default_candidate, targets};
 use crate::write::{FileEdit, WriteError};
 
 impl<S: EditSet + ConfigFormats> Reloader<S> {
@@ -22,7 +22,8 @@ impl<S: EditSet + ConfigFormats> Reloader<S> {
     /// a writable [`Files::new(dir, "config")`](crate::Files::new) search with no file yet, it
     /// is `config.<first extension of the set>`, such as `config.toml`.
     pub fn write_target(&self) -> Option<WriteTarget> {
-        default_target(&self.shared.state.load().writable).cloned()
+        default_candidate(&self.shared.state.load().writable)
+            .map(|candidate| candidate.target.clone())
     }
 
     /// Every writable file of the committed run, present or not, each once, in merge order:

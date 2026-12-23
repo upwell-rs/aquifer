@@ -2,7 +2,7 @@ use std::error::Error;
 use std::mem::size_of;
 
 use super::{WriteError, WriteErrorKind};
-use crate::format::{FormatId, RenderError, RenderErrorKind};
+use crate::format::{FormatError, FormatId, RenderError, RenderErrorKind};
 
 #[test]
 fn a_write_error_is_one_pointer_wide() {
@@ -33,6 +33,19 @@ fn a_render_error_shows_through_unchanged() {
 
     assert_eq!(error.to_string(), render.to_string());
     assert!(matches!(error.kind(), WriteErrorKind::Render(inner) if *inner == render));
+}
+
+#[test]
+fn an_edit_error_shows_the_formats_error_and_has_no_source() {
+    let edit = FormatError::data(FormatId::new("toml"))
+        .with_path("a.b")
+        .with_reason("the format has no null");
+    let shown = edit.to_string();
+    let error = WriteError::from(WriteErrorKind::Edit(edit));
+
+    assert_eq!(error.to_string(), shown);
+    assert!(shown.contains("a.b") && shown.contains("the format has no null"));
+    assert!(error.source().is_none());
 }
 
 #[test]

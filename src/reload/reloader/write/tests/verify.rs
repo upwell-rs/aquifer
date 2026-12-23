@@ -3,11 +3,11 @@
 use serde::de::DeserializeOwned;
 use tempfile::TempDir;
 
-use crate::format::{Decode, Document, Edit, Format, FormatError, FormatId};
+use crate::format::{Decode, Document, Edit, Format, FormatError, FormatId, Value};
 use crate::sources::File;
 use crate::sources::tests::{Lines, write};
-use crate::write::{WriteError, WriteErrorKind};
-use crate::{ConfigManager, ConfigValue, Reloader, TemplateError};
+use crate::write::WriteErrorKind;
+use crate::{ConfigManager, Reloader};
 
 /// Reads like [`Lines`], but its editor drops every edit and returns the text it opened.
 struct Forgetful;
@@ -27,15 +27,15 @@ impl<T: DeserializeOwned> Decode<T> for Forgetful {
 struct Unchanged(String);
 
 impl Document for Unchanged {
-    fn set(&mut self, _path: &[&str], _value: &ConfigValue) -> Result<(), WriteError> {
+    fn set(&mut self, _path: &[&str], _value: &Value) -> Result<(), FormatError> {
         Ok(())
     }
 
-    fn remove(&mut self, _path: &[&str]) -> Result<bool, WriteError> {
+    fn remove(&mut self, _path: &[&str]) -> Result<bool, FormatError> {
         Ok(true)
     }
 
-    fn finish(self) -> Result<String, WriteError> {
+    fn finish(self) -> Result<String, FormatError> {
         Ok(self.0)
     }
 }
@@ -43,7 +43,7 @@ impl Document for Unchanged {
 impl Edit for Forgetful {
     type Document = Unchanged;
 
-    fn open(text: &str) -> Result<Self::Document, TemplateError> {
+    fn open(text: &str) -> Result<Self::Document, FormatError> {
         Ok(Unchanged(text.to_string()))
     }
 }

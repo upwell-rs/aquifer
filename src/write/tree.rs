@@ -1,13 +1,12 @@
-//! Setting and removing nodes of a tree by key path, shared by [`Rewrite`](super::Rewrite) and
-//! the edit recorder's copy of the file's tree.
+//! Setting and removing nodes of a tree by key path: the edit recorder's copy of the file's
+//! tree.
 
 use crate::ConfigValue;
-use crate::write::{WriteError, WriteErrorKind};
 
 /// The first ancestor of `path` in `root` that is not a table, as the number of leading
 /// segments that name it (`0` for the root), or `None` when every ancestor that exists is a
 /// table.
-pub(crate) fn non_table_ancestor(root: &ConfigValue, path: &[&str]) -> Option<usize> {
+pub(super) fn non_table_ancestor(root: &ConfigValue, path: &[&str]) -> Option<usize> {
     let mut current = root;
 
     for (depth, segment) in path.iter().enumerate() {
@@ -26,7 +25,7 @@ pub(crate) fn non_table_ancestor(root: &ConfigValue, path: &[&str]) -> Option<us
 }
 
 /// The node at `path` in `root`, the root itself for an empty path.
-pub(crate) fn get<'a>(root: &'a ConfigValue, path: &[&str]) -> Option<&'a ConfigValue> {
+pub(super) fn get<'a>(root: &'a ConfigValue, path: &[&str]) -> Option<&'a ConfigValue> {
     path.iter()
         .try_fold(root, |current, segment| match current {
             ConfigValue::Table(entries) => entry(entries, segment),
@@ -37,7 +36,7 @@ pub(crate) fn get<'a>(root: &'a ConfigValue, path: &[&str]) -> Option<&'a Config
 /// Sets the node at the non-empty `path` to `value`, creating missing tables. On an ancestor
 /// that is not a table, nothing changes and the error is its depth, as
 /// [`non_table_ancestor`] gives it.
-pub(crate) fn set(root: &mut ConfigValue, path: &[&str], value: ConfigValue) -> Result<(), usize> {
+pub(super) fn set(root: &mut ConfigValue, path: &[&str], value: ConfigValue) -> Result<(), usize> {
     if let Some(depth) = non_table_ancestor(root, path) {
         return Err(depth);
     }
@@ -66,7 +65,7 @@ pub(crate) fn set(root: &mut ConfigValue, path: &[&str], value: ConfigValue) -> 
 }
 
 /// Removes the node at the non-empty `path`. `false` when `root` does not hold it.
-pub(crate) fn remove(root: &mut ConfigValue, path: &[&str]) -> bool {
+pub(super) fn remove(root: &mut ConfigValue, path: &[&str]) -> bool {
     let Some((last, parents)) = path.split_last() else {
         return false;
     };
@@ -90,45 +89,26 @@ pub(crate) fn remove(root: &mut ConfigValue, path: &[&str]) -> bool {
     entries.len() != before
 }
 
-/// `path` crosses a node that is not a table: the ancestor named by its first `depth` segments.
-pub(crate) fn not_a_table(path: &[&str], depth: usize) -> WriteError {
-    WriteErrorKind::NotATable {
-        path: path.join("."),
-        at: path[..depth].join("."),
-    }
-    .into()
-}
+/// The path of the first key that a table in `value`, the node at `path`, holds twice: dotted
+/// keys, with `[index]` for array items.
+pub(super) fn repeated_key(path: &str, value: &ConfigValue) -> Option<String> {
+    match value {
+        ConfigValue::Table(entries) => entries.iter().enumerate().find_map(|(index, entry)| {
+            let (key, item) = entry;
+            let path = format!("{path}.{key}");
 
-/// An edit of the document root itself, which the preserving editors never replace: paths are
-/// never empty.
-#[cfg(any(
-    feature = "toml",
-    feature = "yaml",
-    feature = "json",
-    feature = "json5",
-    feature = "sonic-rs"
-))]
-pub(crate) fn root_replaced() -> WriteError {
-    WriteErrorKind::Shape {
-        path: String::new(),
-        reason: "the document root is not replaced",
-    }
-    .into()
-}
+            if entries[..index].iter().any(|(earlier, _)| earlier == key) {
+                return Some(path);
+            }
 
-/// `value` under the keys of `path`, outermost first: what setting `path` in an empty table
-/// writes there.
-#[cfg(any(
-    feature = "toml",
-    feature = "yaml",
-    feature = "json",
-    feature = "json5",
-    feature = "sonic-rs"
-))]
-pub(crate) fn nest(path: &[&str], value: &ConfigValue) -> ConfigValue {
-    path.iter().rev().fold(value.clone(), |inner, segment| {
-        ConfigValue::Table(vec![((*segment).to_string(), inner)])
-    })
+            repeated_key(&path, item)
+        }),
+        ConfigValue::Array(items) => items
+            .iter()
+            .enumerate()
+            .find_map(|(index, item)| repeated_key(&format!("{path}[{index}]"), item)),
+        _ => None,
+    }
 }
 
 fn entry<'a>(entries: &'a [(String, ConfigValue)], segment: &str) -> Option<&'a ConfigValue> {

@@ -4,11 +4,15 @@
 use aquifer_value::{StrKind, to_value};
 use serde::Serialize;
 
-use super::{SecretPaths, WriteError, WriteErrorKind};
+use super::editor::EditFn;
+use super::{SecretPaths, WriteError, WriteErrorKind, tree};
 use crate::ConfigValue;
-use crate::format::{EditFn, Edits, surgery};
+use crate::format::{Edits, FormatError, Node};
 use crate::managed::is_property_path;
 use crate::sources::WriteTarget;
+
+/// The reason for a value with a table that no document can hold.
+const REPEATED_KEY: &str = "the table repeats this key";
 
 /// The edits to one config file, checked as they are recorded against the file's own tree.
 ///
@@ -24,7 +28,8 @@ use crate::sources::WriteTarget;
 /// 4. a `set` replaces no `${…}` template in the file, unless the edit called
 ///    [`replace_templates`](FileEdit::replace_templates)
 ///    ([`Templated`](WriteErrorKind::Templated));
-/// 5. the file's format can write the value ([`Render`](WriteErrorKind::Render)).
+/// 5. the file's format can write the value, and its editor can write it at the path
+///    ([`Edit`](WriteErrorKind::Edit)).
 ///
 /// Nothing is written while recording: the file is edited once the edit returns.
 pub struct FileEdit<'a> {
@@ -39,7 +44,8 @@ pub struct FileEdit<'a> {
 
 impl<'a> FileEdit<'a> {
     /// An edit of `target`, whose `text` parses to `tree`, refusing the `secrets` and checking
-    /// each value by replaying the edits with `edit`, the `EditSet::edit` of the reloader's set.
+    /// each value by replaying the edits with `edit`, [`apply`](super::apply) with the
+    /// reloader's set.
     pub(crate) fn new(
         target: &'a WriteTarget,
         text: &'a str,
@@ -51,7 +57,7 @@ impl<'a> FileEdit<'a> {
             target,
             text,
             tree,
-            edits: Edits::new(target.path.clone()),
+            edits: Edits::new(),
             secrets,
             edit,
             replace_templates: false,
@@ -101,11 +107,11 @@ impl FileEdit<'_> {
     pub fn remove(&mut self, path: &str) -> Result<bool, WriteError> {
         let segments = segments(path)?;
 
-        if !surgery::remove(&mut self.tree, &segments) {
+        if !tree::remove(&mut self.tree, &segments) {
             return Ok(false);
         }
 
-        self.edits.remove(path);
+        self.edits.remove(&segments);
 
         Ok(true)
     }
@@ -119,6 +125,8 @@ impl FileEdit<'_> {
         self
     }
 
+    /// Records the checked `value` as a [`Node`], which writes each string as its source text, so
+    /// a placeholder stays `${…}` and a literal `$` stays escaped.
     fn record_set(
         &mut self,
         path: &str,
@@ -126,7 +134,11 @@ impl FileEdit<'_> {
         value: ConfigValue,
     ) -> Result<(), WriteError> {
         self.check(path, segments, &value)?;
-        self.edits.set(path, value.clone());
+        self.edits
+            .set(segments, &Node(&value))
+            .map_err(|_| WriteErrorKind::Serialize {
+                path: path.to_string(),
+            })?;
 
         if let Err(error) = self.replay() {
             self.edits.undo();
@@ -134,18 +146,19 @@ impl FileEdit<'_> {
             return Err(error);
         }
 
-        surgery::set(&mut self.tree, segments, value)
+        tree::set(&mut self.tree, segments, value)
             .map_err(|depth| not_a_table(path, segments, depth).into())
     }
 
-    /// The checks of a `set` against the file's tree: tables, secrets and templates.
+    /// The checks of a `set`: tables, secrets and templates against the file's tree, and that no
+    /// table of `value` repeats a key, since recording the value would keep only the last one.
     fn check(
         &self,
         path: &str,
         segments: &[&str],
         value: &ConfigValue,
     ) -> Result<(), WriteErrorKind> {
-        if let Some(depth) = surgery::non_table_ancestor(&self.tree, segments) {
+        if let Some(depth) = tree::non_table_ancestor(&self.tree, segments) {
             return Err(not_a_table(path, segments, depth));
         }
 
@@ -156,7 +169,7 @@ impl FileEdit<'_> {
         }
 
         if !self.replace_templates
-            && let Some(current) = surgery::get(&self.tree, segments)
+            && let Some(current) = tree::get(&self.tree, segments)
             && let Some(below) = replaced_template(current, Some(value))
         {
             return Err(WriteErrorKind::Templated {
@@ -164,22 +177,21 @@ impl FileEdit<'_> {
             });
         }
 
+        if let Some(repeated) = tree::repeated_key(path, value) {
+            return Err(WriteErrorKind::Edit(
+                FormatError::data(self.target.format)
+                    .with_path(repeated)
+                    .with_reason(REPEATED_KEY),
+            ));
+        }
+
         Ok(())
     }
 
     /// Replays every recorded edit with the file's format, so a value the format cannot write
-    /// is refused now, with the format's own [`RenderError`](crate::RenderError).
+    /// is refused now, with the format's own [`FormatError`](crate::FormatError).
     fn replay(&self) -> Result<(), WriteError> {
-        let format = self.target.format;
-
-        match (self.edit)(format, self.text, &self.edits) {
-            Some(edited) => edited.map(drop),
-            None => Err(WriteErrorKind::NotInSet {
-                path: self.target.path.clone(),
-                format,
-            }
-            .into()),
-        }
+        (self.edit)(self.target, self.text, &self.edits).map(drop)
     }
 }
 

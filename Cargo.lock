@@ -24,15 +24,12 @@ dependencies = [
  "aquifer-value",
  "arc-swap",
  "etcetera",
- "jsonc-parser",
  "libc",
  "notify",
- "ron",
  "serde",
  "tempfile",
  "thiserror",
  "tokio",
- "toml_edit",
  "tracing",
  "trybuild",
  "upwell-format",
@@ -40,7 +37,6 @@ dependencies = [
  "upwell-secret",
  "vetter",
  "windows-sys 0.61.2",
- "yaml-edit",
  "zeroize",
 ]
 
@@ -950,12 +946,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6d876d919cfe671aa515f7700c1c0c8be5c95cdef5deb8f4e426dfd09e72f175"
 dependencies = [
  "json5",
+ "jsonc-parser",
  "ron",
  "serde",
  "serde_json",
  "serde_yaml_ng",
  "sonic-rs",
  "toml",
+ "toml_edit",
+ "yaml-edit",
 ]
 
 [[package]]

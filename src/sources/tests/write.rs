@@ -12,13 +12,14 @@ use crate::ResolverChain;
 use crate::format::{ConfigFormats, Format, Nil};
 use crate::managed::{ConfigError, ConfigErrorKind};
 use crate::sources::engine::{Run, run_overriding};
-use crate::sources::write::{Candidate, ReadOverride, default_target, targets};
+use crate::sources::write::{Candidate, ReadOverride, default_candidate, targets};
 use crate::sources::{File, Files, Flow, Narrowing, Phase, Plan, Source, WriteTarget};
 
 /// The candidate for `path`, written with `F`.
 fn candidate<F: Format>(path: impl Into<PathBuf>, present: bool) -> Candidate {
     Candidate {
         target: WriteTarget::new(path, F::ID),
+        reader: F::ID,
         present,
     }
 }
@@ -185,25 +186,22 @@ fn only_a_layered_probe_is_a_candidate() {
 }
 
 #[test]
-fn the_default_target_is_the_topmost_present_candidate_else_the_first() {
+fn the_default_candidate_is_the_topmost_present_candidate_else_the_first() {
     let lower = candidate::<Lines>("lower.lines", true);
     let upper = candidate::<Lines>("upper.lines", true);
     let missing = candidate::<Lines>("missing.lines", false);
     let later = candidate::<Pairs>("later.pairs", false);
 
-    assert_eq!(default_target(&[]), None);
+    assert_eq!(default_candidate(&[]), None);
     assert_eq!(
-        default_target(&[lower.clone(), upper.clone(), missing.clone()]),
-        Some(&upper.target)
+        default_candidate(&[lower.clone(), upper.clone(), missing.clone()]),
+        Some(&upper)
     );
     assert_eq!(
-        default_target(&[missing.clone(), lower.clone()]),
-        Some(&lower.target)
+        default_candidate(&[missing.clone(), lower.clone()]),
+        Some(&lower)
     );
-    assert_eq!(
-        default_target(&[missing.clone(), later]),
-        Some(&missing.target)
-    );
+    assert_eq!(default_candidate(&[missing.clone(), later]), Some(&missing));
 }
 
 #[test]
@@ -276,4 +274,50 @@ fn a_json_file_targets_its_writer_rather_than_its_lenient_reader() {
         .write_target();
 
     assert_eq!(target, Some(WriteTarget::new("app.json", Json::ID)));
+}
+
+/// An edit reads a file as its source does: with the lenient reader of its extension, unless
+/// the source names a format.
+#[cfg(all(feature = "json", feature = "json5"))]
+#[test]
+fn a_source_names_the_format_that_reads_its_file() {
+    use crate::{Json, Json5};
+
+    let by_extension = File::<(Json5, Json)>::by_extension("app.json").expect("both claim `.json`");
+    let shared: Arc<dyn Source> = Arc::new(by_extension.clone().writable());
+
+    assert_eq!(by_extension.read_format(), Some(Json5::ID));
+    assert_eq!(shared.read_format(), Some(Json5::ID));
+    assert_eq!(File::new("app.json", Json).read_format(), Some(Json::ID));
+    assert_eq!(File::new("app", Json).read_format(), Some(Json::ID));
+    assert_eq!(File::<Nil>::first("app.json").read_format(), None);
+}
+
+/// A source of its own that names no reader: its target's format reads the file.
+#[test]
+fn a_candidate_without_a_reader_is_read_with_its_targets_format() {
+    use crate::sources::Origin;
+
+    struct Own(Origin);
+
+    impl Source for Own {
+        fn origin(&self) -> &Origin {
+            &self.0
+        }
+
+        fn read(&self) -> Result<Option<crate::ConfigValue>, ConfigError> {
+            Ok(None)
+        }
+
+        fn write_target(&self) -> Option<WriteTarget> {
+            Some(WriteTarget::new("own.lines", Lines::ID))
+        }
+    }
+
+    let source = Own(Origin::File("own.lines".into()));
+
+    assert_eq!(
+        Candidate::of(&source, true),
+        Some(candidate::<Lines>("own.lines", true))
+    );
 }

@@ -71,59 +71,51 @@ impl<T: DeserializeOwned> Decode<T> for Pairs {
 #[cfg(feature = "write")]
 mod editing {
     use super::{Lines, Pairs};
-    use crate::ConfigValue;
-    use crate::TemplateError;
-    use crate::format::{Edit, Format, Render, RenderError, RenderErrorKind, Rewrite};
+    use crate::format::{Edit, Encode, Format, FormatError, Rewrite, Value};
 
     /// A flat table of strings as `key{separator}value` lines.
-    fn render<F: Format>(value: &ConfigValue, separator: &str) -> Result<String, RenderError> {
-        let unsupported = |path: &str| {
-            RenderError::new(
-                F::ID,
-                path,
-                RenderErrorKind::Unsupported("a flat table of strings"),
-            )
-        };
-        let ConfigValue::Table(entries) = value else {
-            return Err(unsupported(""));
+    fn encode<F: Format>(value: &Value, separator: &str) -> Result<Vec<u8>, FormatError> {
+        let unsupported = || FormatError::data(F::ID).with_reason("not a flat table of strings");
+        let Value::Map(entries) = value else {
+            return Err(unsupported());
         };
         let mut text = String::new();
 
         for (key, item) in entries {
-            let ConfigValue::Str(item) = item else {
-                return Err(unsupported(key));
+            let Value::Str(item) = item else {
+                return Err(unsupported().with_path(key.clone()));
             };
 
-            text.push_str(&format!("{key}{separator}{}\n", item.to_source()));
+            text.push_str(&format!("{key}{separator}{item}\n"));
         }
 
-        Ok(text)
+        Ok(text.into_bytes())
     }
 
-    impl Render for Lines {
-        fn render(value: &ConfigValue) -> Result<String, RenderError> {
-            render::<Self>(value, "=")
+    impl Encode<Value> for Lines {
+        fn encode(value: &Value) -> Result<Vec<u8>, FormatError> {
+            encode::<Self>(value, "=")
         }
     }
 
     impl Edit for Lines {
-        type Document = Rewrite<Self>;
+        type Document = Rewrite<Self, Self>;
 
-        fn open(text: &str) -> Result<Self::Document, TemplateError> {
+        fn open(text: &str) -> Result<Self::Document, FormatError> {
             Rewrite::open(text)
         }
     }
 
-    impl Render for Pairs {
-        fn render(value: &ConfigValue) -> Result<String, RenderError> {
-            render::<Self>(value, ":")
+    impl Encode<Value> for Pairs {
+        fn encode(value: &Value) -> Result<Vec<u8>, FormatError> {
+            encode::<Self>(value, ":")
         }
     }
 
     impl Edit for Pairs {
-        type Document = Rewrite<Self>;
+        type Document = Rewrite<Self, Self>;
 
-        fn open(text: &str) -> Result<Self::Document, TemplateError> {
+        fn open(text: &str) -> Result<Self::Document, FormatError> {
             Rewrite::open(text)
         }
     }

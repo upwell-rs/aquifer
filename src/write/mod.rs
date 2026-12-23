@@ -8,12 +8,15 @@
 //! [`Reloader`](crate::Reloader) publishes them: see
 //! [`Reloader::edit_file`](crate::Reloader::edit_file), [`StagedEdit`] and [`WriteReport`].
 
+mod editor;
 mod error;
 mod file_edit;
 mod secrets;
+mod tree;
 mod verify;
 
 pub use crate::reload::edit::{StagedEdit, WriteReport};
+pub(crate) use editor::{apply, not_in_set};
 pub use error::{WriteError, WriteErrorKind};
 pub use file_edit::FileEdit;
 pub(crate) use secrets::SecretPaths;

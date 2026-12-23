@@ -2,6 +2,17 @@
 
 #[cfg(feature = "toml")]
 mod edit;
+#[cfg(any(
+    feature = "toml",
+    feature = "yaml",
+    feature = "json",
+    feature = "json5",
+    feature = "ron",
+    feature = "sonic-rs"
+))]
+mod formats;
+#[cfg(all(feature = "json", feature = "json5"))]
+mod lenient;
 #[cfg(feature = "toml")]
 mod section;
 mod targets;

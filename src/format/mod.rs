@@ -69,9 +69,8 @@
 //!
 //! TOML reads a table's keys in sorted order, so a TOML round trip keeps a table's entries but
 //! sorts them.
+#![cfg_attr(feature = "write", doc = include_str!("editing.md"))]
 
-#[cfg(feature = "write")]
-mod edit;
 #[cfg(feature = "json")]
 pub mod json;
 #[cfg(feature = "json5")]
@@ -104,16 +103,18 @@ pub use aquifer_value::format::{
     parse_by_extension, parse_by_id, parse_first, writer_by_extension,
 };
 pub use aquifer_value::{ParseError, ParseErrorKind};
+#[cfg(feature = "write")]
+pub(crate) use render::node::Node;
+pub use render::{RenderError, RenderErrorKind, RenderSet};
 #[cfg(all(
     feature = "write",
     any(feature = "json", feature = "json5", feature = "sonic-rs")
 ))]
-pub use edit::JsonDocument;
+pub use upwell_format::edit::JsonDocument;
 #[cfg(feature = "write")]
-pub use edit::{Document, Edit, EditSet, Edits, Rewrite};
+pub use upwell_format::edit::{Document, Edit, EditSet, Edits, Rewrite, Value, to_value};
 #[cfg(feature = "write")]
-pub(crate) use edit::{EditFn, surgery};
-pub use render::{RenderError, RenderErrorKind, RenderSet};
+pub use upwell_format::{Encode, Limits};
 
 use crate::ConfigValue;
 
@@ -130,6 +131,15 @@ pub trait Render: Format {
     /// [`ConfigStr::to_source`]: crate::ConfigStr::to_source
     fn render(value: &ConfigValue) -> Result<String, RenderError>;
 }
+
+/// Every built-in format edits, so [`Enabled`] is an [`EditSet`] under every combination of
+/// format features: a built-in format without an editor fails the build.
+#[cfg(feature = "write")]
+const _: () = {
+    const fn edits<S: EditSet>() {}
+
+    edits::<Enabled>()
+};
 
 #[cfg(test)]
 mod tests;

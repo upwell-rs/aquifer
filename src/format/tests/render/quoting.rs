@@ -9,7 +9,8 @@ use serde::Serialize;
 use upwell_format::Encode;
 
 use super::fixtures::{str, table};
-use crate::format::render::node::{Node, render_as};
+use crate::format::render::node::Node;
+use crate::format::render::writer::render_as;
 use crate::format::{Format, FormatError, FormatId, RenderError, RenderErrorKind};
 
 const SECRET: &str = "s3cr3t";

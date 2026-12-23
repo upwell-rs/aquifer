@@ -17,18 +17,15 @@ aquifer-macros = { version = "=0.1.0-pre.1", path = "crates/aquifer-macros" }
 aquifer-value = { version = "=0.1.0-pre.1", path = "crates/aquifer-value" }
 arc-swap = "1.9.1"
 etcetera = "0.11"
-jsonc-parser = { version = "0.34", features = ["cst"] }
 libc = "0.2"
 notify = "6"
 proc-macro2 = "1.0.107"
 quote = "1.0.47"
-ron = "0.12"
 serde = { version = "1", features = ["derive"] }
 syn = { version = "3.0.10", features = ["full"] }
 tempfile = "3"
 thiserror = "2"
 tokio = "1"
-toml_edit = "0.25"
 tracing = "0.1"
 trybuild = "1"
 upwell-format = { version = "0.2", default-features = false }
@@ -38,7 +35,6 @@ upwell-secret = "0.1"
 vetter = { version = "0.1", default-features = false }
 vetter-macros-core = "0.1"
 windows-sys = "0.61"
-yaml-edit = { version = "0.3", default-features = false }
 zeroize = "1.8"
 
 [workspace.lints.rust]
@@ -72,7 +68,7 @@ json = ["aquifer-value/json", "aquifer-macros?/json", "upwell-format/json"]
 # `format::json5` and `Json5` (`.json5`, and reading `.json`), via `json5`.
 json5 = ["aquifer-value/json5", "aquifer-macros?/json5", "upwell-format/json5"]
 # `format::ron` and `Ron` (`.ron`), via `ron`.
-ron = ["dep:ron", "aquifer-value/ron", "aquifer-macros?/ron", "upwell-format/ron"]
+ron = ["aquifer-value/ron", "aquifer-macros?/ron", "upwell-format/ron"]
 # `format::sonic` and `SonicJson` (`.json`, ahead of `Json`), via `sonic-rs`.
 sonic-rs = ["aquifer-value/sonic-rs", "aquifer-macros?/sonic-rs", "upwell-format/sonic-rs"]
 # `ProfilePlan`, `Select` and `Selector`: a root file chosen by an environment, then the
@@ -105,9 +101,9 @@ serde-blanket = ["serde", "aquifer-macros?/serde-blanket"]
 # fills `Config::validate` with them, so every typed read and reload staging checks the value.
 validate = ["derive", "dep:vetter", "aquifer-macros/validate"]
 # Writing changed settings back to a config file: `File::writable`, `Files::writable`,
-# `Reloader::edit_file` and the per-format editors (aquifer#65), which keep a file's comments and
-# layout: `toml_edit` for TOML, `jsonc-parser` for the JSON family and `yaml-edit` for YAML.
-write = ["dep:toml_edit", "dep:jsonc-parser", "dep:yaml-edit"]
+# `Reloader::edit_file` (aquifer#65), with the editors of `upwell-format`, which keep a file's
+# comments and layout.
+write = ["upwell-format/edit"]
 # `Zeroize` for `Secret<T>`, and `Secret<Zeroizing<T>>` that wipes its value on drop, via `zeroize`.
 zeroize = ["dep:zeroize", "upwell-secret/zeroize"]
 
@@ -126,10 +122,6 @@ arc-swap = { workspace = true }
 upwell-format = { workspace = true }
 upwell-live = { workspace = true }
 upwell-secret = { workspace = true }
-ron = { workspace = true, optional = true }
-toml_edit = { workspace = true, optional = true }
-jsonc-parser = { workspace = true, optional = true }
-yaml-edit = { workspace = true, optional = true }
 etcetera = { workspace = true, optional = true }
 notify = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true, features = ["rt", "signal", "sync", "time"] }

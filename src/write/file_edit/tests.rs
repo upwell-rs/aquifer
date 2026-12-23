@@ -7,11 +7,10 @@ use serde::de::DeserializeOwned;
 use serde::de::value::{Error as ValueError, MapDeserializer};
 
 use super::*;
-use crate::format::{
-    Decode, EditSet, Format, FormatError, FormatId, Nil, Render, RenderError, Rewrite,
-};
+use crate::format::{Decode, Encode, Format, FormatError, FormatId, Nil, Rewrite, Value};
 use crate::schema::config_value_schema;
-use crate::{Config, Secret, TemplateError};
+use crate::write::apply;
+use crate::{Config, Secret};
 
 /// A format that reads any text as an empty table and writes any tree.
 struct Plain;
@@ -30,16 +29,16 @@ impl<T: DeserializeOwned> Decode<T> for Plain {
     }
 }
 
-impl Render for Plain {
-    fn render(_value: &ConfigValue) -> Result<String, RenderError> {
-        Ok(String::new())
+impl Encode<Value> for Plain {
+    fn encode(_value: &Value) -> Result<Vec<u8>, FormatError> {
+        Ok(Vec::new())
     }
 }
 
 impl crate::format::Edit for Plain {
-    type Document = Rewrite<Self>;
+    type Document = Rewrite<Self, Self>;
 
-    fn open(text: &str) -> Result<Self::Document, TemplateError> {
+    fn open(text: &str) -> Result<Self::Document, FormatError> {
         Rewrite::open(text)
     }
 }
@@ -108,7 +107,7 @@ fn kind(result: Result<impl std::fmt::Debug, WriteError>) -> WriteErrorKind {
 fn a_path_outside_the_property_syntax_is_refused() {
     let target = target();
     let secrets = SecretPaths::default();
-    let mut edit = FileEdit::new(&target, "", file_tree(), &secrets, Plain::edit);
+    let mut edit = FileEdit::new(&target, "", file_tree(), &secrets, apply::<Plain>);
 
     for path in ["", ".a", "a.", "a..b", "a b", "a.b/c", "thème"] {
         assert!(
@@ -133,7 +132,7 @@ fn a_path_outside_the_property_syntax_is_refused() {
 fn a_path_through_a_non_table_names_the_first_non_table_ancestor() {
     let target = target();
     let secrets = SecretPaths::default();
-    let mut edit = FileEdit::new(&target, "", file_tree(), &secrets, Plain::edit);
+    let mut edit = FileEdit::new(&target, "", file_tree(), &secrets, apply::<Plain>);
     let cases = [
         ("port.inner", "port"),
         ("port.inner.deeper", "port"),
@@ -163,7 +162,7 @@ fn a_secret_is_never_set_but_may_be_removed() {
     let target = target();
     let schema = config_value_schema::<App>();
     let secrets = SecretPaths::of([("app", &schema)]);
-    let mut edit = FileEdit::new(&target, "", file_tree(), &secrets, Plain::edit);
+    let mut edit = FileEdit::new(&target, "", file_tree(), &secrets, apply::<Plain>);
     let refused = [
         ("app.db.password", text("x")),
         ("app.servers.eu.password.below", text("x")),
@@ -196,7 +195,7 @@ fn table_of_user(user: &str) -> std::collections::BTreeMap<&'static str, String>
 fn a_template_is_kept_unless_the_edit_opts_to_replace_it() {
     let target = target();
     let secrets = SecretPaths::default();
-    let mut edit = FileEdit::new(&target, "", file_tree(), &secrets, Plain::edit);
+    let mut edit = FileEdit::new(&target, "", file_tree(), &secrets, apply::<Plain>);
 
     assert!(matches!(
         kind(edit.set("theme", "dark")),
@@ -228,7 +227,7 @@ fn a_template_is_kept_unless_the_edit_opts_to_replace_it() {
 fn get_reads_the_file_with_the_edits_so_far() {
     let target = target();
     let secrets = SecretPaths::default();
-    let mut edit = FileEdit::new(&target, "", file_tree(), &secrets, Plain::edit);
+    let mut edit = FileEdit::new(&target, "", file_tree(), &secrets, apply::<Plain>);
 
     edit.set("server.http.port", &9090)
         .expect("tables are created");
@@ -243,18 +242,18 @@ fn get_reads_the_file_with_the_edits_so_far() {
     let (edits, expected) = edit.into_parts();
     let mut file = file_tree();
 
-    crate::format::surgery::set(
+    tree::set(
         &mut file,
         &["server", "http", "port"],
         ConfigValue::Int(9090),
     )
     .expect("a table path");
-    crate::format::surgery::remove(&mut file, &["port"]);
+    tree::remove(&mut file, &["port"]);
 
     assert_eq!(expected, file);
     assert_eq!(
         format!("{edits:?}"),
-        r#"Edits { file: "config.plain", paths: ["server.http.port", "port"] }"#
+        r#"Edits { ops: [Set(["server", "http", "port"]), Remove(["port"])] }"#
     );
 }
 
@@ -262,7 +261,7 @@ fn get_reads_the_file_with_the_edits_so_far() {
 fn a_value_serde_cannot_write_is_refused_without_its_message() {
     let target = target();
     let secrets = SecretPaths::default();
-    let mut edit = FileEdit::new(&target, "", file_tree(), &secrets, Plain::edit);
+    let mut edit = FileEdit::new(&target, "", file_tree(), &secrets, apply::<Plain>);
 
     let error = edit
         .set("big", &u128::MAX)
@@ -272,11 +271,58 @@ fn a_value_serde_cannot_write_is_refused_without_its_message() {
     assert_eq!(error.to_string(), "cannot serialize the value for 'big'");
 }
 
+/// Recording a repeated key would keep only its last value, so the set refuses it, wherever in
+/// the value it is.
+#[test]
+fn a_value_that_repeats_a_key_is_refused_at_the_key_and_not_recorded() {
+    let target = target();
+    let secrets = SecretPaths::default();
+    let mut edit = FileEdit::new(&target, "", file_tree(), &secrets, apply::<Plain>);
+    let repeated = || table(vec![("k", text("hunter2")), ("k", text("hunter3"))]);
+    let cases = [
+        (repeated(), "new.k"),
+        (table(vec![("a", repeated())]), "new.a.k"),
+        (ConfigValue::Array(vec![text("x"), repeated()]), "new[1].k"),
+    ];
+
+    for (value, at) in cases {
+        let error = edit
+            .set_value("new", value)
+            .expect_err("a table holds each key once");
+        let shown = format!("{error} {error:?}");
+
+        assert!(!shown.contains("hunter"), "{shown}");
+        assert!(
+            matches!(
+                error.kind(),
+                WriteErrorKind::Edit(error)
+                    if error.path() == Some(at)
+                        && error.format() == Plain::ID
+                        && error.reason() == Some("the table repeats this key")
+            ),
+            "{shown}"
+        );
+    }
+
+    edit.set_value(
+        "new",
+        table(vec![
+            ("a", table(vec![("k", text("1"))])),
+            ("b", table(vec![("k", text("2"))])),
+        ]),
+    )
+    .expect("two tables may hold the same key");
+
+    let (edits, _) = edit.into_parts();
+
+    assert_eq!(edits.set_paths().count(), 1);
+}
+
 #[test]
 fn a_target_whose_format_is_not_in_the_set_is_refused() {
     let target = target();
     let secrets = SecretPaths::default();
-    let mut edit = FileEdit::new(&target, "", file_tree(), &secrets, <Nil as EditSet>::edit);
+    let mut edit = FileEdit::new(&target, "", file_tree(), &secrets, apply::<Nil>);
 
     assert!(matches!(
         kind(edit.set("a", "x")),
@@ -291,7 +337,7 @@ mod toml {
 
     use super::*;
     use crate::Toml;
-    use crate::format::{RenderErrorKind, parse};
+    use crate::format::parse;
     use crate::write::same_tree;
 
     const FILE: &str = "port = 8080\n\n[appearance]\nmode = \"light\"\n";
@@ -301,7 +347,7 @@ mod toml {
         let target = WriteTarget::new("config.toml", Toml::ID);
         let secrets = SecretPaths::default();
         let tree = parse::<Toml>(FILE).expect("valid TOML");
-        let mut edit = FileEdit::new(&target, FILE, tree, &secrets, Toml::edit);
+        let mut edit = FileEdit::new(&target, FILE, tree, &secrets, apply::<Toml>);
         let past_i64 = u64::try_from(i64::MAX).expect("i64::MAX is positive") + 1;
 
         let null = kind(edit.set("appearance.theme", &None::<String>));
@@ -309,24 +355,22 @@ mod toml {
 
         assert!(matches!(
             null,
-            WriteErrorKind::Render(error)
-                if error.path() == "appearance.theme" && error.kind() == RenderErrorKind::Null
+            WriteErrorKind::Edit(error)
+                if error.path() == Some("appearance.theme")
+                    && error.reason() == Some("the format has no null")
         ));
         assert!(matches!(
             wide,
-            WriteErrorKind::Render(error)
-                if error.path() == "port"
-                    && matches!(error.kind(), RenderErrorKind::IntOutOfRange { .. })
+            WriteErrorKind::Edit(error)
+                if error.path() == Some("port")
+                    && error.reason().is_some_and(|reason| reason.starts_with("the integer is outside"))
         ));
         assert_eq!(edit.get("appearance.theme"), None);
         assert_eq!(edit.get("port"), Some(&ConfigValue::Int(8080)));
 
         let (edits, _) = edit.into_parts();
 
-        assert_eq!(
-            format!("{edits:?}"),
-            r#"Edits { file: "config.toml", paths: [] }"#
-        );
+        assert_eq!(format!("{edits:?}"), "Edits { ops: [] }");
     }
 
     #[test]
@@ -334,15 +378,13 @@ mod toml {
         let target = WriteTarget::new("config.toml", Toml::ID);
         let secrets = SecretPaths::default();
         let tree = parse::<Toml>(FILE).expect("valid TOML");
-        let mut edit = FileEdit::new(&target, FILE, tree, &secrets, Toml::edit);
+        let mut edit = FileEdit::new(&target, FILE, tree, &secrets, apply::<Toml>);
 
         edit.set("appearance.theme", "${HOME}")
             .expect("a literal string");
 
         let (edits, expected) = edit.into_parts();
-        let written = Toml::edit(Toml::ID, FILE, &edits)
-            .expect("TOML is in the set")
-            .expect("the edit applies");
+        let written = apply::<Toml>(&target, FILE, &edits).expect("the edit applies");
         let read = parse::<Toml>(&written).expect("the edit reads back");
         let theme = read.get_path("appearance.theme");
 
@@ -360,12 +402,12 @@ mod toml {
 fn nan_is_refused_in_json() {
     let target = WriteTarget::new("config.json", crate::Json::ID);
     let secrets = SecretPaths::default();
-    let mut edit = FileEdit::new(&target, "{}", file_tree(), &secrets, crate::Json::edit);
+    let mut edit = FileEdit::new(&target, "{}", file_tree(), &secrets, apply::<crate::Json>);
 
     assert!(matches!(
         kind(edit.set("ratio", &f64::NAN)),
-        WriteErrorKind::Render(error)
-            if error.path() == "ratio"
-                && error.kind() == crate::format::RenderErrorKind::NonFiniteFloat
+        WriteErrorKind::Edit(error)
+            if error.path() == Some("ratio")
+                && error.reason() == Some("the format cannot write a non-finite float")
     ));
 }
