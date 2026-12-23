@@ -36,6 +36,8 @@ fn assert_format<F: Format + EditSet + ConfigFormats + Copy>(
     text: &str,
     comment: Option<&str>,
 ) {
+    assert_empty_strings(format, text);
+
     let dir = TempDir::new().expect("create a temp dir");
     let path = dir.path().join("config");
     let reloader = reloader(&dir, format, text);
@@ -83,6 +85,45 @@ fn assert_format<F: Format + EditSet + ConfigFormats + Copy>(
     );
     assert!(shown.contains("config"), "{shown}");
     assert!(!shown.contains("hunter2"), "{shown}");
+}
+
+/// Sets empty strings in `text` (as [`assert_format`] takes it): over a value, as a new key,
+/// inside a table and inside an array, each in an edit of its own.
+fn assert_empty_strings<F: Format + EditSet + ConfigFormats + Copy>(format: F, text: &str) {
+    let dir = TempDir::new().expect("create a temp dir");
+    let path = dir.path().join("config");
+    let reloader = reloader(&dir, format, text);
+    let server = BTreeMap::from([("host", "")]);
+    let list = ["", "b", ""];
+
+    for key in ["name", "added"] {
+        reloader
+            .edit_file(|file| file.set(key, ""))
+            .expect("the empty string commits");
+    }
+
+    reloader
+        .edit_file(|file| file.set("server", &server))
+        .expect("the table commits");
+    reloader
+        .edit_file(|file| file.set("list", &list))
+        .expect("the array commits");
+
+    let written = std::fs::read_to_string(&path).expect("read the file");
+
+    for key in ["name", "added", "server.host"] {
+        assert_eq!(
+            reloader.get::<String>(key).ok().as_deref(),
+            Some(""),
+            "{key}: {written}"
+        );
+    }
+
+    assert_eq!(
+        reloader.get::<Vec<String>>("list").expect("the list is set"),
+        list,
+        "{written}"
+    );
 }
 
 /// The document of every JSON format, with no comment.

@@ -143,7 +143,6 @@ impl ConfigStr {
     pub fn as_literal(&self) -> Option<&str> {
         match (self.kind, self.segments.as_slice()) {
             (StrKind::Literal, [Segment::Literal(text)]) => Some(text),
-            (StrKind::Literal, []) => Some(""),
             _ => None,
         }
     }

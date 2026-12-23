@@ -1,6 +1,7 @@
 //! The placeholder grammar and its inverse, `render_template`.
 
 use super::*;
+use crate::value::ConfigStr;
 
 /// Source texts whose segments render back to exactly the same text.
 const CANONICAL: &[&str] = &[
@@ -28,6 +29,15 @@ fn canonical_source_text_renders_back_unchanged() {
 
         assert_eq!(render_template(&segments), source, "{source:?}");
     }
+}
+
+#[test]
+fn an_empty_text_parses_as_the_empty_literal() {
+    let parsed = ConfigStr::parse("").expect("a valid template");
+
+    assert_eq!(parsed, ConfigStr::literal(""));
+    assert_eq!(parsed.to_source(), "");
+    assert_eq!(parsed.as_literal(), Some(""));
 }
 
 #[test]
