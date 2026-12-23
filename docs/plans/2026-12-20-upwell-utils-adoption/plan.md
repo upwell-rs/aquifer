@@ -598,7 +598,7 @@ aquifer:
     - a test with a custom format defined in the test (a unit type with `upwell_format::Format` plus serde `Decode`) loading through `parse_by_extension`.
     Keep the existing aquifer-value tests passing, changing only what Accepted changes lists.
     done when: `cargo nextest run -p aquifer-value --all-features` and `cargo test --doc -p aquifer-value --all-features`
-  - [ ] **T7.2 — root crate and macros follow** — tier: standard; depends on: T7.1; files: `Cargo.toml` (feature forwarding), `src/**` outside `src/format`, `src/format/mod.rs`, `crates/aquifer-macros/**`, `tests/**`;
+  - [x] **T7.2 — root crate and macros follow** — tier: standard; depends on: T7.1; files: `Cargo.toml` (feature forwarding), `src/**` outside `src/format`, `src/format/mod.rs`, `crates/aquifer-macros/**`, `tests/**`;
     adds:
     - `S: FormatSet` → `S: ConfigFormats` on every bound;
     - `TemplateErrorKind::Syntax(FormatError)`;
@@ -772,3 +772,11 @@ aquifer:
   - `ConfigFormats` has a second bound, `DecodeSet<Narrow>`: the tree with `i64` integers, used
     for formats whose `LIMITS` hold no larger ones. Serde formats meet it by themselves.
   - `ParseError` boxes its kind, to keep `Result` small.
+- **T7.2 as built (2026-12-23).**
+  - `TemplateError` boxes its `TemplateErrorKind` in both variants, as `ParseError` does, to keep
+    `Result` small. Code that matches on the variants reaches the kind through the `Box`;
+    `From<TemplateErrorKind>` still works.
+  - `render_by_extension` and write targets use the format that writes an extension, so `Json5`
+    does not write `.json` while `Json` or `SonicJson` is on.
+  - Until T8, an edit of a `.json` file that uses JSON5 syntax is refused with a parse error,
+    since the transaction still reads with the writer. Before T7 such a file did not load.
