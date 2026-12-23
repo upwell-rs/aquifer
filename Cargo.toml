@@ -98,8 +98,8 @@ embed = ["dep:aquifer-macros", "aquifer-macros/embed"]
 # Every `Deserialize` type is a `Codec`, read through serde, in place of the built-in impls of
 # the std types, `Option`, `Box`, the collections, tuples, `Secret<T>` and `Zeroizing<T>`, and
 # `ConfigValue` is no `Codec`; the derive then emits no `Codec`. Off by default: the one
-# feature that changes existing API rather than adding to it (see the README), so the gates run
-# every other feature together and this one in a job of its own.
+# feature that takes existing API away (see the README), so the gates run every other feature
+# together and this one in a job of its own.
 serde-blanket = ["serde", "aquifer-macros?/serde-blanket"]
 # `#[config(validate)]`: `#[derive(Config)]` also expands vetter's `#[validate(..)]` rules and
 # fills `Config::validate` with them, so every typed read and reload staging checks the value.

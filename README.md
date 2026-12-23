@@ -225,8 +225,8 @@ collections, tuples, `Option`, `Box`, `Secret<T>`, `Zeroizing<T>`, `Duration` an
 a table test holds them to. `ConfigValue`, which serde cannot read, has no `Codec` under the
 blanket, so a raw subtree cannot be read as one.
 
-It is the one feature that changes existing API instead of adding to it, the documented
-exception to aquifer's rule that features only add API. Cargo turns a feature on for the whole
+It is the one feature that takes existing API away, a documented exception to aquifer's rule
+that features only add API. Cargo turns a feature on for the whole
 build, so its cost lands on every crate in the build once any of them enables it:
 
 - A type that derives `Deserialize` cannot also have a `Codec` of its own: the two impls
@@ -366,7 +366,7 @@ if !report.shadowed.is_empty() {
 | `derive` | yes | `#[derive(Config)]` with static schema and defaults, and a `Codec` through serde (`aquifer-macros`; implies `serde`). |
 | `embed` | no | `aquifer::defaults!`: a base defaults file read, parsed and checked at compile time and embedded as a static tree for `ConfigManagerBuilder::defaults` (`aquifer-macros`, which then compiles the parsers of the format features that are on for the build host too). |
 | `validate` | no | `#[config(validate)]`: the derive also expands vetter's `#[validate(..)]` rules into `Config::validate`, so typed reads and reloads check the value (`vetter`, `vetter-macros-core`; implies `derive`). |
-| `serde-blanket` | no | Every `Deserialize` type is a `Codec`, read through serde, in place of the built-in impls; the derive then implements no `Codec`. The one feature that changes existing API: see [Every serde type as a `Codec`](#every-serde-type-as-a-codec-serde-blanket) for its cost (implies `serde`). |
+| `serde-blanket` | no | Every `Deserialize` type is a `Codec`, read through serde, in place of the built-in impls; the derive then implements no `Codec`. The one feature that takes existing API away: see [Every serde type as a `Codec`](#every-serde-type-as-a-codec-serde-blanket) for its cost (implies `serde`). |
 | `zeroize` | no | `Zeroize` for `Secret<T>`, and `Secret<Zeroizing<T>>` that wipes its value on drop (`zeroize`). |
 | `write` | no | Writing settings back to a config file (aquifer#65): `File::writable` and `Files::writable` mark the files an application may write, and `Reloader::edit_file`, `edit_file_at`, `stage_edit` and `write_section` edit one of them in place, validate the edit like a reload, replace the file atomically and publish it. Every built-in format writes back. |
 

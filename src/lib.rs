@@ -47,8 +47,8 @@
 //! The `serde-blanket` feature, off by default, makes every `Deserialize` type a `Codec`,
 //! read through serde, and compiles out the built-in impls of the types serde reads, which
 //! then read through their `Deserialize` impls with the same results. [`ConfigValue`], which
-//! serde cannot read, is then no `Codec` at all. It is the one feature that changes existing
-//! API rather than adding to it, for every crate in the build: a type that derives
+//! serde cannot read, is then no `Codec` at all. It is the one feature that takes existing
+//! API away, and it does so for every crate in the build: a type that derives
 //! `Deserialize` cannot have a `Codec` of its own, and a type with a hand-written
 //! `Codec` reads at the top level but not inside `Option`, `Box`, `Vec`, a map, a tuple or
 //! `Secret`. `#[derive(Config)]` then implements no `Codec`, `codec_via_serde!` implements
