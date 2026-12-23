@@ -135,9 +135,7 @@ impl FileEdit<'_> {
         self.check(path, segments, &value)?;
         self.edits
             .set(segments, &Node(&value))
-            .map_err(|_| WriteErrorKind::Serialize {
-                path: path.to_string(),
-            })?;
+            .map_err(|error| WriteErrorKind::Edit(error.without_source()))?;
 
         self.replay_last()?;
 

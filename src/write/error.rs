@@ -14,6 +14,7 @@ use crate::{ReloadError, TemplateError};
 /// stays cheap to return and a caller's error can hold one by value. The detail is a
 /// [`WriteErrorKind`], read with [`kind`](WriteError::kind) or taken with
 /// [`into_kind`](WriteError::into_kind).
+#[must_use]
 pub struct WriteError(Box<WriteErrorKind>);
 
 impl WriteError {
@@ -56,6 +57,7 @@ impl error::Error for WriteError {
 /// formats, never a value.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
+#[must_use]
 pub enum WriteErrorKind {
     /// The configuration marks no file as writable.
     #[error("the configuration has no writable file")]
