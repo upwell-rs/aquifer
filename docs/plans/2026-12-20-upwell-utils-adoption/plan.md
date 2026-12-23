@@ -749,3 +749,18 @@ aquifer:
   - `Secret<T>` implements `Deserialize` only with the `serde` feature on. Before, it always did.
   - `Live` and `Secret` are the types of `upwell-live` and `upwell-secret`, so a breaking release
     of either is a breaking change of aquifer's API.
+- **T7.1 differences beyond "Accepted changes" (Q49 to Q51, 2026-12-23).** Found by running the
+  old and new parsers on 904 documents in all six formats.
+  - **Repeated keys are an error in every format.** YAML and TOML refused them already; JSON,
+    JSON5 and RON took the last value. Two keys with the same text, such as `1` and `"1"`, count
+    as repeated. The error names neither the key nor a value.
+  - **Null keys are an error in every format.** This replaces the Approach's rule that a null key
+    becomes `null`, which would also have turned RON's `{Foo: 1}` into a key named `null`.
+  - TOML integers above `i64::MAX` stay an error, since TOML cannot write them back.
+  - Syntax errors read `toml: syntax error at line 2, column 10: …`, upwell-format's wording.
+  - JSON columns count characters, and some errors gain or correct their location.
+  - YAML float keys are named as upwell-format's editor names them (`1.0` is `1`), and a tagged
+    scalar key by its content.
+  - JSON5 nested deeper than 128 levels is an error. RON's sequence and map keys name the path
+    instead of a line, and its byte strings are data errors.
+  - A table whose only entry is `$__toml_private_datetime` with a string reads as that string.
