@@ -4,6 +4,7 @@
 use serde::de::DeserializeOwned;
 use serde::de::value::{Error as ValueError, MapDeserializer};
 
+use super::string;
 use crate::ConfigValue;
 use crate::format::{
     Cons, Decode, Enabled, Format, FormatError, FormatId, Location, Nil, claims,
@@ -55,10 +56,6 @@ impl<T: DeserializeOwned> Decode<T> for Loose {
     fn decode(bytes: &[u8]) -> Result<T, FormatError> {
         Lines::decode([bytes, b"\nloose=yes"].concat().as_slice())
     }
-}
-
-fn string(raw: &str) -> ConfigValue {
-    ConfigValue::parsed_str(raw).expect("a valid template")
 }
 
 #[test]
