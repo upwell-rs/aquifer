@@ -1,5 +1,5 @@
-//! The shared tree as a serde document, for the built-in formats, whose writers are all serde
-//! serializers: the inverse of the formats' readers.
+//! The shared tree as a serde document, the inverse of the formats' readers, and rendering it
+//! through a format's [`Encode`] impl.
 
 use serde::{Serialize, Serializer};
 
@@ -7,6 +7,7 @@ use super::limits::Limits;
 use super::{RenderError, RenderErrorKind};
 use crate::ConfigValue;
 use crate::format::FormatId;
+use upwell_format::Encode;
 
 /// A node of the tree as serde sees it. A string leaf is written as its source text, so its
 /// placeholders stay `${…}` and are never resolved.
@@ -61,5 +62,19 @@ pub(in crate::format) fn render_with<'a, E>(
             "",
             RenderErrorKind::Unsupported("the format's writer rejected the tree"),
         )
+    })
+}
+
+/// Renders `value` with the writer of format `W`, after checking it against `W`'s
+/// [`LIMITS`](crate::format::Format::LIMITS). The writer's error is dropped, as in
+/// [`render_with`].
+pub(in crate::format) fn render_as<W>(value: &ConfigValue) -> Result<String, RenderError>
+where
+    W: for<'a> Encode<Node<'a>>,
+{
+    render_with(W::ID, &Limits::of(W::LIMITS), value, |node| {
+        let bytes = W::encode(node).map_err(drop)?;
+
+        String::from_utf8(bytes).map_err(drop)
     })
 }

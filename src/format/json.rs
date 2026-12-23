@@ -4,28 +4,24 @@ pub use aquifer_value::format::json::Json;
 
 #[cfg(feature = "write")]
 use super::edit::Dialect;
-use super::render::limits::{Ints, Limits};
-use super::render::node::render_with;
 #[cfg(feature = "write")]
-use super::{Edit, JsonDocument};
-use super::{Format, Render, RenderError};
+use super::render::limits::Limits;
+use super::render::node::render_as;
+#[cfg(feature = "write")]
+use super::{Edit, Format, JsonDocument};
+use super::{Render, RenderError};
 use crate::ConfigValue;
 #[cfg(feature = "write")]
 use crate::error::TemplateError;
+use upwell_format::Pretty;
 
-/// JSON reads integers as `i64` or `u64` and has no infinite or NaN number (`serde_json` would
-/// write them as `null`).
-const LIMITS: Limits = Limits {
-    null: true,
-    ints: Ints::I64OrU64,
-    non_finite: false,
-    integral_floats: true,
-    root_table: false,
-};
+/// What [`Json`] can write, for its editor.
+#[cfg(feature = "write")]
+const LIMITS: Limits = Limits::of(Json::LIMITS);
 
 impl Render for Json {
     fn render(value: &ConfigValue) -> Result<String, RenderError> {
-        render_with(Self::ID, &LIMITS, value, serde_json::to_string_pretty)
+        render_as::<Pretty<Json>>(value)
     }
 }
 

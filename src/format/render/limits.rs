@@ -1,10 +1,15 @@
-//! What a built-in format can write, checked over the whole tree before its serializer runs, so
-//! an unrepresentable node is reported with its path instead of being changed (`serde_json`
-//! writes NaN as `null`) or rejected without one.
+//! Checking a tree against what a built-in format can write, its [`Format::LIMITS`], before its
+//! serializer runs, so an unrepresentable node is reported with its path instead of being changed
+//! (`serde_json` writes NaN as `null`) or rejected without one.
+//!
+//! [`Format::LIMITS`]: crate::format::Format::LIMITS
 
 use super::{RenderError, RenderErrorKind};
 use crate::ConfigValue;
 use crate::format::FormatId;
+
+/// The integers a format reads back as integers.
+pub(in crate::format) use crate::format::IntRange as Ints;
 
 /// The values a format can write and read back unchanged.
 pub(in crate::format) struct Limits {
@@ -26,49 +31,6 @@ pub(in crate::format) const INTEGRAL_FLOAT: RenderErrorKind = RenderErrorKind::U
     "the format's writer turns a float with no fraction into an integer",
 );
 
-/// An integer range a format reads back as integers.
-#[derive(Clone, Copy)]
-#[cfg_attr(
-    not(all(
-        feature = "toml",
-        any(
-            feature = "yaml",
-            feature = "json",
-            feature = "json5",
-            feature = "ron",
-            feature = "sonic-rs"
-        )
-    )),
-    allow(
-        dead_code,
-        reason = "each range is used only when a format with it is on"
-    )
-)]
-pub(in crate::format) enum Ints {
-    /// `i64` only, as TOML.
-    I64,
-    /// `i64` and `u64`, as the JSON and YAML parsers.
-    I64OrU64,
-}
-
-impl Ints {
-    fn contains(self, int: i128) -> bool {
-        let fits_i64 = i64::try_from(int).is_ok();
-
-        match self {
-            Self::I64 => fits_i64,
-            Self::I64OrU64 => fits_i64 || u64::try_from(int).is_ok(),
-        }
-    }
-
-    fn name(self) -> &'static str {
-        match self {
-            Self::I64 => "i64",
-            Self::I64OrU64 => "i64 or u64",
-        }
-    }
-}
-
 /// One step of a path: a table key or an array index.
 enum Step<'a> {
     Key(&'a str),
@@ -76,6 +38,17 @@ enum Step<'a> {
 }
 
 impl Limits {
+    /// The limits a format declares, as the walk reads them.
+    pub(in crate::format) const fn of(limits: upwell_format::Limits) -> Self {
+        Self {
+            null: limits.null,
+            ints: limits.ints,
+            non_finite: limits.non_finite,
+            integral_floats: limits.integral_floats,
+            root_table: limits.root_map,
+        }
+    }
+
     /// Checks that format `format` can write every node of `value`.
     pub(in crate::format) fn check(
         &self,
@@ -124,11 +97,7 @@ impl Limits {
     ) -> Result<(), RenderErrorKind> {
         match value {
             ConfigValue::Null if !self.null => Err(RenderErrorKind::Null),
-            ConfigValue::Int(int) if !self.ints.contains(*int) => {
-                Err(RenderErrorKind::IntOutOfRange {
-                    range: self.ints.name(),
-                })
-            }
+            ConfigValue::Int(int) => check_int(self.ints, *int),
             ConfigValue::Float(float) => self.check_float(*float),
             ConfigValue::Array(items) => self.check_items(items, path),
             ConfigValue::Table(entries) => self.check_entries(entries, path),
@@ -179,6 +148,23 @@ impl Limits {
         }
 
         Ok(())
+    }
+}
+
+/// Checks that `int` is within `range`. A range aquifer does not know is taken as the narrowest,
+/// so an integer is refused rather than possibly changed.
+fn check_int(range: Ints, int: i128) -> Result<(), RenderErrorKind> {
+    let fits_i64 = i64::try_from(int).is_ok();
+    let (fits, range) = match range {
+        Ints::I128 => return Ok(()),
+        Ints::I64OrU64 => (fits_i64 || u64::try_from(int).is_ok(), "i64 or u64"),
+        _ => (fits_i64, "i64"),
+    };
+
+    if fits {
+        Ok(())
+    } else {
+        Err(RenderErrorKind::IntOutOfRange { range })
     }
 }
 

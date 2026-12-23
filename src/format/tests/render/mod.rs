@@ -28,4 +28,13 @@ mod fixtures;
     feature = "ron",
     feature = "sonic-rs"
 ))]
+mod quoting;
+#[cfg(any(
+    feature = "toml",
+    feature = "yaml",
+    feature = "json",
+    feature = "json5",
+    feature = "ron",
+    feature = "sonic-rs"
+))]
 mod writer;

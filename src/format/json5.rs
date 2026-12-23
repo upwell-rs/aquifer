@@ -4,28 +4,23 @@ pub use aquifer_value::format::json5::Json5;
 
 #[cfg(feature = "write")]
 use super::edit::Dialect;
-use super::render::limits::{Ints, Limits};
-use super::render::node::render_with;
 #[cfg(feature = "write")]
-use super::{Edit, JsonDocument};
-use super::{Format, Render, RenderError};
+use super::render::limits::Limits;
+use super::render::node::render_as;
+#[cfg(feature = "write")]
+use super::{Edit, Format, JsonDocument};
+use super::{Render, RenderError};
 use crate::ConfigValue;
 #[cfg(feature = "write")]
 use crate::error::TemplateError;
 
-/// JSON5 reads integers as `i64` or `u64`, and writes null, `Infinity` and `NaN`. The `json5`
-/// writer prints a float with no fraction as an integer, so such a float cannot round-trip.
-const LIMITS: Limits = Limits {
-    null: true,
-    ints: Ints::I64OrU64,
-    non_finite: true,
-    integral_floats: false,
-    root_table: false,
-};
+/// What [`Json5`] can write, for its editor.
+#[cfg(feature = "write")]
+const LIMITS: Limits = Limits::of(Json5::LIMITS);
 
 impl Render for Json5 {
     fn render(value: &ConfigValue) -> Result<String, RenderError> {
-        render_with(Self::ID, &LIMITS, value, json5::to_string)
+        render_as::<Json5>(value)
     }
 }
 
