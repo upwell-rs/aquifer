@@ -455,8 +455,8 @@ aquifer:
     dependency on the upwell framework's crates, ever. The standalone `upwell-utils` crates
     (`upwell-secret`, `upwell-live`, `upwell-format`) are allowed: they know nothing of upwell."
     Keep the rest of the bullet. done when: `git -C <worktree> diff CLAUDE.md` shows only that bullet changed
-- [ ] **T2 — upwell-format core for aquifer and fast-http, and upwell-utils#5** — tier: standard; branch `feat/format/523/core` in upwell-utils; done when: `just check` and `just test` pass in that worktree
-  - [ ] **T2.1 — ids, locations, errors and limits** — tier: standard; files: `crates/format/Cargo.toml`, `crates/format/src/id.rs`, `crates/format/src/error.rs`, `crates/format/src/error/tests.rs`, new `crates/format/src/limits.rs`, `crates/format/src/limits/tests.rs`, `crates/format/src/format.rs`, `crates/format/src/formats/mod.rs`, `crates/format/src/formats/{json,yaml,postcard}.rs`;
+- [x] **T2 — upwell-format core for aquifer and fast-http, and upwell-utils#5** — tier: standard; branch `feat/format/523/core` in upwell-utils; done when: `just check` and `just test` pass in that worktree
+  - [x] **T2.1 — ids, locations, errors and limits** — tier: standard; files: `crates/format/Cargo.toml`, `crates/format/src/id.rs`, `crates/format/src/error.rs`, `crates/format/src/error/tests.rs`, new `crates/format/src/limits.rs`, `crates/format/src/limits/tests.rs`, `crates/format/src/format.rs`, `crates/format/src/formats/mod.rs`, `crates/format/src/formats/{json,yaml,postcard}.rs`;
     adds: the `FormatId`, `Location`, `FormatError`, `Limits`, `IntRange`, `Format::LIMITS` and `Format::LENIENT` (default `false`) API in Approach → core.
     - `LIMITS` for `Json` (`non_finite: false`), `Yaml` and `Toml` (no null, `I64`, `root_map`), with the values copied from aquifer's `src/format/{json,yaml,toml}.rs` `Limits`.
     - upwell-utils#5: `formats/mod.rs` uses `Location::of_offset`, one `data_at(format, location, source)` helper, and one gated module in place of the repeated `cfg(any(...))`.
@@ -467,7 +467,7 @@ aquifer:
     - `Display` with a path and a reason includes both, after the existing prefix;
     - `FormatId` ordering.
     done when: `cargo nextest run -p upwell-format --all-features`
-  - [ ] **T2.2 — set lookups, reader/writer choice and negotiation** — tier: standard; depends on: T2.1; files: `crates/format/src/set.rs`, `crates/format/src/set/tests.rs`, new `crates/format/src/negotiate.rs`, `crates/format/src/negotiate/tests.rs`;
+  - [x] **T2.2 — set lookups, reader/writer choice and negotiation** — tier: standard; depends on: T2.1; files: `crates/format/src/set.rs`, `crates/format/src/set/tests.rs`, new `crates/format/src/negotiate.rs`, `crates/format/src/negotiate/tests.rs`;
     copy: fast-http `crates/core/src/media/mod.rs` `negotiate` (read-only clone at `/tmp/claude-1000/s/384882565746/scratchpad/src-fast-http/fast-http`);
     adds:
     - `FormatSet::{extensions, media_types, limits, lenient}` per index;
@@ -482,7 +482,7 @@ aquifer:
     - `q=0` excludes a type;
     - a tie between strict formats goes to the earlier one.
     done when: `cargo nextest run -p upwell-format --all-features`
-  - [ ] **T2.3 — EncodeWith** — tier: standard; depends on: T2.1; files: new `crates/format/src/encode_with.rs`, `crates/format/src/encode_with/tests.rs`;
+  - [x] **T2.3 — EncodeWith** — tier: standard; depends on: T2.1; files: new `crates/format/src/encode_with.rs`, `crates/format/src/encode_with/tests.rs`;
     copy: `crates/format/src/set.rs` `EncodeSet` impls (`Nil`, `Cons`, single, tuples);
     adds: `EncodeWith<T, C>` with its blanket over `Encode`, and `EncodeWithSet<T, C>`, as in Approach → core; docs on the coherence limit.
     tests:
@@ -490,20 +490,20 @@ aquifer:
     - a test-local `Shout` format implements only `EncodeWith<String, Lang>` and reads the context;
     - an `EncodeWithSet` over `(Json, Shout)` dispatches by index.
     done when: `cargo nextest run -p upwell-format --all-features`
-  - [ ] **T2.4 — TOML syntax reasons** — tier: standard; depends on: T2.1; files: `crates/format/src/formats/toml.rs`, new `crates/format/src/formats/toml/reason.rs`, `crates/format/src/formats/toml/tests.rs`;
+  - [x] **T2.4 — TOML syntax reasons** — tier: standard; depends on: T2.1; files: `crates/format/src/formats/toml.rs`, new `crates/format/src/formats/toml/reason.rs`, `crates/format/src/formats/toml/tests.rs`;
     copy: aquifer `crates/aquifer-value/src/format/toml/reason.rs` (the fixed table, same entries);
     adds: syntax errors get `with_reason(reason(&error))`.
     tests: `"[a"` → kind `Syntax`, location line 1, and a reason from the table; a data error has no reason.
     done when: `cargo nextest run -p upwell-format --features toml`
-  - [ ] **T2.5 — wiring and docs** — tier: standard; depends on: T2.2, T2.3, T2.4; files: `crates/format/src/lib.rs`, `crates/format/README.md`;
+  - [x] **T2.5 — wiring and docs** — tier: standard; depends on: T2.2, T2.3, T2.4; files: `crates/format/src/lib.rs`, `crates/format/README.md`;
     adds:
     - exports of `Limits`, `IntRange`, `EncodeWith`, `EncodeWithSet` and `negotiate`;
     - README sections for each;
     - the README rule "a feature gates a dependency, not a concept";
     - a README example wrapping `Toml` in a unit type that claims `conf`.
     done when: `just check` and `just test`
-- [ ] **T3 — config formats: JSON5, RON, sonic-json and Pretty** — tier: standard; depends on: T2; branch `feat/format/523/config-formats` in upwell-utils; done when: `just check` and `just test` pass, and CI's matrix runs none, each feature alone, and all
-  - [ ] **T3.1 — contract: features, deps, modules, Enabled, CI matrix** — tier: standard; files: `Cargo.toml`, `crates/format/Cargo.toml`, `crates/format/src/lib.rs`, `crates/format/src/formats/mod.rs`, `crates/format/src/enabled.rs`, `crates/format/src/enabled/tests.rs`, `.github/workflows/ci.yml`, `justfile`, `crates/format/README.md`;
+- [x] **T3 — config formats: JSON5, RON, sonic-json and Pretty** — tier: standard; depends on: T2; branch `feat/format/523/config-formats` in upwell-utils; done when: `just check` and `just test` pass, and CI's matrix runs none, each feature alone, and all
+  - [x] **T3.1 — contract: features, deps, modules, Enabled, CI matrix** — tier: standard; files: `Cargo.toml`, `crates/format/Cargo.toml`, `crates/format/src/lib.rs`, `crates/format/src/formats/mod.rs`, `crates/format/src/enabled.rs`, `crates/format/src/enabled/tests.rs`, `.github/workflows/ci.yml`, `justfile`, `crates/format/README.md`;
     adds:
     - features `json5`, `ron` and `sonic-rs`, with the deps from the table;
     - stub modules `json5`, `ron`, `sonic` and `pretty` that compile: unit types with `Format` impls from the table (`Json5`: `EXTENSIONS = &["json5", "json"]`, `MEDIA_TYPES = &["application/json5", "application/json"]`, `LENIENT = true`), and `LIMITS` from aquifer's `src/format/{json5,ron,sonic}.rs`;
@@ -512,7 +512,7 @@ aquifer:
     - `enabled/tests.rs` asserting that `find_reader(Key::Extension("json"))` finds `Json5` when `json5` is on, and that `find_writer` finds `SonicJson` when `sonic-rs` is on and `Json` otherwise;
     - a CI and `justfile` feature matrix: none, each alone, all.
     done when: `cargo check -p upwell-format --all-features` and `cargo check -p upwell-format --no-default-features`
-  - [ ] **T3.2 — Json5 and Ron** — tier: junior; depends on: T3.1; files: `crates/format/src/formats/json5.rs`, `formats/json5/tests.rs`, `crates/format/src/formats/ron.rs`, `formats/ron/tests.rs`;
+  - [x] **T3.2 — Json5 and Ron** — tier: junior; depends on: T3.1; files: `crates/format/src/formats/json5.rs`, `formats/json5/tests.rs`, `crates/format/src/formats/ron.rs`, `formats/ron/tests.rs`;
     copy: `crates/format/src/formats/json.rs`;
     adds:
     - `impl<T: Serialize + ?Sized> Encode<T>` via `json5::to_string` / `ron::to_string`;
@@ -521,11 +521,11 @@ aquifer:
     tests: per format, a struct round trip; `"{"` → kind `Syntax` with a location; invalid UTF-8 → `Syntax`; `json5_reads_plain_json`: a JSON document with nested objects, arrays, strings with escapes, integers up to `i64::MAX`, floats, `true` and `null` decodes to an equal `serde_json::Value` through `Json5` and through `Json` (dev-dependency `serde_json`).
     docs: `Json5`'s doc comment says it reads everything JSON does. It is therefore `LENIENT`, claims `json` and `application/json`, is chosen to read them and is never chosen to write them while a strict JSON format is in the set.
     done when: `cargo nextest run -p upwell-format --features json5,ron,json`
-  - [ ] **T3.3 — SonicJson** — tier: junior; depends on: T3.1; files: `crates/format/src/formats/sonic.rs`, `formats/sonic/tests.rs`;
+  - [x] **T3.3 — SonicJson** — tier: junior; depends on: T3.1; files: `crates/format/src/formats/sonic.rs`, `formats/sonic/tests.rs`;
     copy: `crates/format/src/formats/json.rs`, swapping `serde_json` for `sonic_rs` (`to_vec`, `from_slice`, `Error::line()`, `Error::column()`);
     tests: as T3.2.
     done when: `cargo nextest run -p upwell-format --features sonic-rs`
-  - [ ] **T3.4 — Pretty** — tier: standard; depends on: T3.1; files: `crates/format/src/formats/pretty.rs`, `formats/pretty/tests.rs`;
+  - [x] **T3.4 — Pretty** — tier: standard; depends on: T3.1; files: `crates/format/src/formats/pretty.rs`, `formats/pretty/tests.rs`;
     adds:
     - `impl<F: Format> Format for Pretty<F>` with `F`'s `ID`, `EXTENSIONS`, `MEDIA_TYPES`, `LIMITS` and `LENIENT`;
     - `impl<T, F: Decode<T>> Decode<T> for Pretty<F>`;
@@ -537,8 +537,8 @@ aquifer:
       - `Pretty<Yaml>`: the same as `Yaml`.
     tests: `Pretty<Json>` output contains a newline and an indent; decode delegates; the `ID` is the same.
     done when: `cargo nextest run -p upwell-format --all-features`
-- [ ] **T4 — HTTP formats: form, CBOR, MessagePack, XML** — tier: standard; depends on: T3; branch `feat/format/523/http-formats` in upwell-utils; done when: `just check` (MSRV 1.86 for upwell-format) and `just test` pass
-  - [ ] **T4.1 — contract** — tier: standard; files: `Cargo.toml`, `crates/format/Cargo.toml`, `crates/format/src/lib.rs`, `crates/format/src/formats/mod.rs`, `crates/format/src/enabled.rs`, `crates/format/src/enabled/tests.rs`, `.github/workflows/ci.yml`, `justfile`, `crates/format/README.md`;
+- [x] **T4 — HTTP formats: form, CBOR, MessagePack, XML** — tier: standard; depends on: T3; branch `feat/format/523/http-formats` in upwell-utils; done when: `just check` (MSRV 1.86 for upwell-format) and `just test` pass
+  - [x] **T4.1 — contract** — tier: standard; files: `Cargo.toml`, `crates/format/Cargo.toml`, `crates/format/src/lib.rs`, `crates/format/src/formats/mod.rs`, `crates/format/src/enabled.rs`, `crates/format/src/enabled/tests.rs`, `.github/workflows/ci.yml`, `justfile`, `crates/format/README.md`;
     adds:
     - features `form`, `cbor`, `msgpack`, `xml` and `full` (every format, and `edit` once T5 lands), with the deps from the table;
     - stub unit types with `Format` impls from the table;
@@ -546,20 +546,20 @@ aquifer:
     - `rust-version = "1.86"` on `upwell-format`;
     - the matrix entries.
     done when: `cargo check -p upwell-format --all-features`
-  - [ ] **T4.2 — Form and Cbor** — tier: junior; depends on: T4.1; files: `crates/format/src/formats/form.rs`, `formats/form/tests.rs`, `crates/format/src/formats/cbor.rs`, `formats/cbor/tests.rs`;
+  - [x] **T4.2 — Form and Cbor** — tier: junior; depends on: T4.1; files: `crates/format/src/formats/form.rs`, `formats/form/tests.rs`, `crates/format/src/formats/cbor.rs`, `formats/cbor/tests.rs`;
     copy: `crates/format/src/formats/postcard.rs`;
     adds:
     - Form via `serde_urlencoded::to_string` / `from_bytes`; a failure is `Data`.
     - Cbor via `ciborium::into_writer(&value, &mut Vec)` / `from_reader(bytes)`. ciborium's `Error::Syntax(offset)` is `Syntax` at `Location::of_offset`; other failures are `Data`.
     tests: a round trip; garbage bytes → an error with the format's `ID`.
     done when: `cargo nextest run -p upwell-format --features form,cbor`
-  - [ ] **T4.3 — MessagePack and Xml** — tier: junior; depends on: T4.1; files: `crates/format/src/formats/msgpack.rs`, `formats/msgpack/tests.rs`, `crates/format/src/formats/xml.rs`, `formats/xml/tests.rs`;
+  - [x] **T4.3 — MessagePack and Xml** — tier: junior; depends on: T4.1; files: `crates/format/src/formats/msgpack.rs`, `formats/msgpack/tests.rs`, `crates/format/src/formats/xml.rs`, `formats/xml/tests.rs`;
     copy: `crates/format/src/formats/postcard.rs`;
     adds: MessagePack via `rmp_serde::to_vec_named` / `from_slice`; Xml via `quick_xml::se::to_string` / `quick_xml::de::from_reader(bytes)`.
     tests: a round trip; garbage → an error with the format's `ID`.
     done when: `cargo nextest run -p upwell-format --features msgpack,xml`
-- [ ] **T5 — edit: traits, Value, Rewrite, and the TOML, JSON-family and YAML editors** — tier: standard; depends on: T4; branch `feat/format/523/edit` in upwell-utils; done when: `just check` and `just test` pass, including `--features edit` alone and with every format
-  - [ ] **T5.1 — contract: the edit module** — tier: senior (it sets the shared editing API: a serde Serializer into `Value`, the traits, and dispatch over sets); files: `Cargo.toml`, `crates/format/Cargo.toml`, `crates/format/src/lib.rs`, new `crates/format/src/edit/{mod,value,edits,set,rewrite}.rs` with `tests.rs` beside each;
+- [x] **T5 — edit: traits, Value, Rewrite, and the TOML, JSON-family and YAML editors** — tier: standard; depends on: T4; branch `feat/format/523/edit` in upwell-utils; done when: `just check` and `just test` pass, including `--features edit` alone and with every format
+  - [x] **T5.1 — contract: the edit module** — tier: senior (it sets the shared editing API: a serde Serializer into `Value`, the traits, and dispatch over sets); files: `Cargo.toml`, `crates/format/Cargo.toml`, `crates/format/src/lib.rs`, new `crates/format/src/edit/{mod,value,edits,set,rewrite}.rs` with `tests.rs` beside each;
     copy: aquifer `src/format/edit/{document,edits,set,rewrite}.rs` and `crates/aquifer-value/src/format/tree.rs` (`Raw`'s Deserialize, for `Value`'s);
     adds:
     - Approach → editing: the `edit` feature, `Value`, `to_value`, `Edit`, `Document`, `Edits`, `EditSet` (`Nil`, `Cons`, single, tuples) and `Rewrite<F>`;
@@ -571,22 +571,22 @@ aquifer:
     - `Rewrite<Json>` set and remove round trips;
     - `EditSet` dispatch by index, with an out-of-range index → `unsupported`.
     done when: `cargo nextest run -p upwell-format --features edit,json`
-  - [ ] **T5.2 — TomlDocument** — tier: standard; depends on: T5.1; files: `crates/format/src/edit/toml.rs`, `crates/format/src/edit/toml/tests.rs`;
+  - [x] **T5.2 — TomlDocument** — tier: standard; depends on: T5.1; files: `crates/format/src/edit/toml.rs`, `crates/format/src/edit/toml/tests.rs`;
     copy: aquifer `src/format/toml/edit.rs` and its tests;
     adds: `impl Edit for Toml` and `TomlDocument` on `&Value`. Errors are `FormatError` with path and reason and no source.
     done when: `cargo nextest run -p upwell-format --features edit,toml`
-  - [ ] **T5.3 — JsonDocument** — tier: standard; depends on: T5.1; files: `crates/format/src/edit/jsonc.rs`, `crates/format/src/edit/jsonc/tests.rs`;
+  - [x] **T5.3 — JsonDocument** — tier: standard; depends on: T5.1; files: `crates/format/src/edit/jsonc.rs`, `crates/format/src/edit/jsonc/tests.rs`;
     copy: aquifer `src/format/edit/jsonc.rs` and the JSON, JSON5 and sonic edit tests;
     adds: `impl Edit` for `Json`, `SonicJson` and `Json5` (each behind its feature), sharing `JsonDocument` through its `Dialect`. Every dialect opens with jsonc-parser's lenient parse options, and the dialect decides only what it writes (`LIMITS`). If jsonc-parser lacks an option that JSON5 syntax needs, report blocked with the missing option.
     tests:
     - a `.json` text with a comment and an unquoted key, edited through `Json`'s editor, keeps both and writes the new value as strict JSON;
     - setting `f64::INFINITY` through `Json`'s editor is an error with the path.
     done when: `cargo nextest run -p upwell-format --features edit,json,json5,sonic-rs`
-  - [ ] **T5.4 — YamlDocument** — tier: standard; depends on: T5.1; files: `crates/format/src/edit/yaml.rs`, `crates/format/src/edit/yaml/tests.rs`;
+  - [x] **T5.4 — YamlDocument** — tier: standard; depends on: T5.1; files: `crates/format/src/edit/yaml.rs`, `crates/format/src/edit/yaml/tests.rs`;
     copy: aquifer `src/format/yaml/edit.rs` and its tests;
     adds: `impl Edit for Yaml`.
     done when: `cargo nextest run -p upwell-format --features edit,yaml`
-- [ ] **T6 — the RON editor** — tier: standard; depends on: T5; branch `feat/format/523/ron-editor` in upwell-utils; files: new `crates/format/src/edit/ron/**`, `crates/format/src/edit/mod.rs` (module line);
+- [x] **T6 — the RON editor** — tier: standard; depends on: T5; branch `feat/format/523/ron-editor` in upwell-utils; files: new `crates/format/src/edit/ron/**`, `crates/format/src/edit/mod.rs` (module line);
   copy: aquifer `src/format/ron/edit/**` and its tests, moved with `&Value` in place of `&ConfigValue` and `FormatError` (path, reason, no source) in place of aquifer's errors; done when: `just check` and `cargo nextest run -p upwell-format --features edit,ron`
 - [ ] **T7 — aquifer parses through upwell-format** — tier: senior; depends on: T1, T6; branch `refactor/format/523/parse`; starts once `upwell-format` 0.2.0 is on crates.io; done when: `just check` passes
   - [ ] **T7.1 — aquifer-value on upwell-format** — tier: senior (a cross-module change of public types, and the security rule on errors); files: `crates/aquifer-value/**`, workspace `Cargo.toml` (`upwell-format = "0.2"`);
@@ -627,3 +627,118 @@ aquifer:
   second sentence also changes from "Aquifer never names upwell;" to "Aquifer never names the
   upwell framework;". Otherwise the bullet would contradict re-exporting `upwell_live` and
   `upwell_format` types, which is the amendment's whole purpose.
+- **T2.1: `Yaml`'s `LIMITS` follow aquifer's code, not the plan's shorthand.** Aquifer's
+  `src/format/yaml.rs` allows null, `I64OrU64` and non-finite floats, with no root map. The plan
+  line grouped YAML with TOML by mistake. `Json` and `Toml` match the plan.
+- **T2.2 and T2.3 each declare their own module in `crates/format/src/lib.rs`, so T2.3 runs
+  after T2.2** rather than beside it. T2.5 still owns the exports and the README.
+- **T2.2 decisions.**
+  - An empty set (`Nil`) still reports an out-of-range index as `unsupported("unknown")`.
+  - A format ranks by the best weight over its media types, ignoring any excluded with `q=0`.
+  - A malformed `q`, `NaN` included, counts as 1.0.
+  - With no header and every format lenient, index 0 wins.
+  - The free `negotiate` treats every offer as strict.
+  - The public `negotiate` carries a temporary `#[allow(dead_code)]`, which T2.5 removes when it
+    exports it.
+- **T3.1: upwell-format's own `rust-version` becomes 1.88 here, not 1.86 in T4.**
+  - Every `json5` 1.x release (1.3.8 is the newest) uses `if let` chains, which are stable from
+    Rust 1.88, and none declares a `rust-version`. Pinning an older json5 would be fragile.
+  - aquifer's MSRV is 1.91, and fast-http declares none.
+  - upwell-secret and upwell-live stay on the workspace's 1.85. CI's MSRV job and `just msrv`
+    check them on 1.85 and upwell-format on 1.88. T4 needs no further bump for quick-xml (1.86).
+- **T3.1 decisions.**
+  - The new format types have no `Encode`/`Decode` impls until T3.2 and T3.3. Each stub has a
+    temporary `use <crate> as _;` that those steps remove.
+  - `ron` keeps its default `std` feature.
+  - `Pretty<F>` gains a `const fn new()`.
+  - CI's cargo-hack powerset is replaced by an upwell-format matrix: none, `serde`, each
+    format alone, and all.
+- **T3.2–T3.4 decisions.**
+  - **RON errors:** ron 0.12 has no `SpannedError.position`, so the location comes from
+    `span.start` (1-based). RON splits syntax from data errors by re-parsing into `ron::Value`, as
+    TOML re-parses into a table.
+  - **JSON5 errors:** a parser failure has a `code()` and is a syntax error; a serde shape error
+    has none and is a data error. `position()` is 0-based, so 1 is added to each part.
+  - **SonicJson errors:** `Syntax` and `Eof` are syntax errors. `TypeUnmatched`, `NotFound` and
+    `Io` are data errors.
+  - **`Pretty`:** `Pretty<Yaml>` delegates to `Yaml`. `Pretty<SonicJson>` is checked only by
+    compiling.
+- **Json5 hostile input (T3 gate, S1/S4, owner answers Q5 and Q6).** json5 1.3.8 has no recursion
+  limit, so `Json5::decode` runs an iterative depth scan (128 levels; strings, all four JSON5 line
+  terminators and block comments understood), then has json5 parse into a private value tree
+  (`formats/json5/tree`), and reads `T` from the tree, so no user `Deserialize` impl steers json5
+  over text. Consequences: data errors carry no location; integers past `i64`/`u64` read as `f64`
+  (within `IntRange::I64OrU64`); map keys read as numbers, bools or units are parsed through
+  json5 per key; bytes keep json5's hex form. Syntax errors keep json5's location (end of input
+  for `EofParsing*`).
+
+- **T4 HTTP formats (T4.1–T4.3 and the T4 gate, owner answers Q11 and Q12).** `rust-version`
+  stays 1.88 (no new dependency needs more). `full` enables every format; T5 adds `edit` to it.
+  LIMITS, which the plan left open: Form and Xml no null, `I64OrU64`, root map; Cbor and
+  MessagePack `I64OrU64`; Xml also `integral_floats: false` (it writes `1.0` as `1`). Error
+  kinds: malformed input is Syntax in Cbor (`Syntax`, `Io` at end of input), MessagePack
+  (invalid marker or data read, bad UTF-8, reserved `0xc1`) and Xml (`InvalidXml`,
+  `UnexpectedEof`); everything else is Data, and Form reports only Data (its parser cannot
+  fail on syntax). Nesting too deep is one Syntax error, "nesting is too deep", in every format
+  (`formats::support::too_deep`). MessagePack runs an iterative depth scan (128 levels) before
+  decoding, since rmp-serde 1.3.1 recurses without counting enums and overflowed a 2 MiB stack;
+  rmp's own limit is `MAX_DEPTH + 2` so the scan is the only one. Cbor and MessagePack reject
+  trailing input; MessagePack decodes through `Deserializer::new(&mut rest)` because
+  `get_ref()` returns the whole slice. Binary formats locate errors as line 1, column = byte
+  offset + 1 (`Location::of_offset` counts text). Xml writes under a fixed `<root>` element so
+  a map root encodes, decodes into typed targets only, and ignores content after the root;
+  Form writes flat maps only; Cbor reports a misplaced break or reserved simple value as Data
+  (the last three are documented, with code fixes in the follow-up issue).
+- **T5 editing (owner answers 2026-12-21).** `Rewrite` gains a writer parameter,
+  `Rewrite<F, W = Pretty<F>>`, because a format outside upwell-format cannot implement
+  `Encode<Value>` for `Pretty<TheirFormat>` (E0117). `Edits` gains public `set_paths()` and
+  `undo()`, which aquifer's reload report and `FileEdit` use. T5 stays one pull request although
+  it is well over 1,000 code lines (about 1,800): the owner chose not to split the editing module
+  from its three editors. The editor tests assert the exact edited text instead of comparing
+  against aquifer's tree-editing helper, which upwell-format does not have.
+- **T5 review, TOML editor (owner, Q18–Q21).** Review showed that re-rendering through
+  `toml_edit::DocumentMut` reorders a split dotted table's keys and moves or drops comments, so
+  the TOML editor was rewritten to splice the text at the byte spans of a parsed
+  `toml_edit::Document`: untouched lines stay byte-identical. After each edit it parses its own
+  output and refuses an edit that does not parse or does not hold the value at its path, with the
+  new reason "the edit cannot be written into the document" (Q19). Setting a map onto an existing
+  table merges key by key instead of replacing it (Q20), and a value set to what it already holds
+  keeps its text (floats compared by bits). The review gate ran six follow-ups (Q18 extended the
+  limit). T5 grew to about 4,300 code lines and stays one pull request (Q23, left to the lead: as at Q16, the owner kept the editing module and its editors together). T6 builds on its head.
+- **CI check names (Q22, left to the lead).** T3 split the MSRV job into a matrix, which no
+  longer reported the ruleset's required check `Rust 1.85 (MSRV)` and blocked the stack. The
+  matrix entries on `feat/format/523/config-formats` are named `Rust 1.85 (MSRV)` and
+  `Rust 1.88 (MSRV, upwell-format)`; the ruleset is unchanged.
+- **T6, the RON editor.** It reads RON through a serde visitor into `Value` (new `read.rs`) in
+  place of aquifer's `Ron::parse` and `Raw`, and writes through `ron::ser` with a null as `None`
+  (`write.rs`). It takes T5's after-edit check, its keeping of unchanged values (floats by bits)
+  and its errors. Two differences: removing at the empty path is now refused as replacing the
+  root (aquifer reported nothing removed), and setting a map onto an existing RON map still
+  replaces it instead of merging key by key, because the splices of a merge collide at the map's
+  end; `RonDocument`'s docs and the README say so. The stack's tidying pass (59 deferred rows
+  from the T2–T5 gates) runs on this branch before its review.
+- **Negotiation and JSON5 (Q24, left to the lead; CodeRabbit on #10).** A lenient format is
+  offered in content negotiation only for its own, first media type, so `Json5` never answers
+  `Accept: application/json` (a json5-only set declines it). `find_reader` and `find_writer`
+  keep the documented `.json` fallback for local files. The change goes on
+  `feat/format/523/config-formats` with the fix that makes JSON5 error locations count CR,
+  U+2028 and U+2029 as line breaks.
+
+- **T6 gate extended (Q26, Q27, 2026-12-21).** After two follow-ups, T6's gate still had B7 (syntax-error locations in files with enum-keyed maps) open, and two related faults: B6 (tables written as maps where the file holds a struct) and B8 (enum variants in new values written as strings). The owner chose to fix all three in one more round and one more follow-up. The RON editor now writes struct syntax and bare variant names wherever the surrounding text shows them, instead of documenting the map form.
+
+- **T6 gate extended again (Q28, Q29, 2026-12-21).** The extra follow-up confirmed B6 to B8 fixed. It also found B9: a table set to the value it already holds lost its comments when it held an enum variant, a regression of that round. The owner allowed one last round for B9, for a new document's root written as a struct (B10), and for three missing tests (M3, added without a further review). Two rare faults, `{}` for empty tables in a struct and a quoted wrong-type key on a whole-map replace, go to the follow-up issue.
+
+- **T6 B13 (Q30, 2026-12-22).** The last follow-up confirmed B9 and B10 fixed but found that the RON editor did not recognise tuples, so a tuple holding an enum value was rewritten as a list when set to its own value, losing comments and its type. The owner chose to fix it and have the bug reviewer check it once more.
+
+- **T6 list items: certain names only (Q31–Q33, 2026-12-22).** Named tuples and tuple variants were fixed (Q31). Writing list items in the form of the item at the same position (B14, Q32) then picked wrong variants silently when a list shrank or reordered (B16). Owner's rule (Q33): the RON editor writes a variant or type name for a list item only when it is certain, that is from an old item with an equal value or from siblings that all share one form. Otherwise the edit is refused with an error rather than guessed.
+- **T6 gate extended to twelve follow-ups** (Q36, Q37): B18–B20 fixed; the fixer for B20 ran on Opus at the owner's request. Gate passed at tree `a08dd0c`: 40 fixed, 9 deferred.
+- **T6 opens as two pull requests** (Q38): the lower-layer tidying (`refactor/format/523/tidying`, 1,667 code lines) under the RON editor (`feat/format/523/ron-editor-split`, 2,973 code lines, same tree as the reviewed `feat/format/523/ron-editor`). The owner kept both whole, with the reason in their bodies.
+
+- **CI and floats (Q43 to Q46, 2026-12-23).** `Json` keeps its fast float parsing; the opt-in
+  `float_roundtrip` feature makes it exact. Pull requests test Linux ARM and no longer macOS,
+  which runs after merging (upwell-utils#19).
+- **Editor fixes after review (Q47, 2026-12-23).** CodeRabbit's findings on the editors
+  (upwell-utils#14) were fixed on a branch of their own at the top of the stack
+  (`fix/format/523/editor-review`, upwell-utils#20). YAML edits are now checked by reading the
+  result back, and TOML inline tables are edited as text. The whole stack (#9, #10, #13 to #17,
+  #20) merged on 2026-12-23. T7 waits for the release of `upwell-format` 0.2.0.
