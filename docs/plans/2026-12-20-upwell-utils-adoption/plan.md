@@ -607,7 +607,7 @@ aquifer:
     - `lib.rs` re-exports at today's paths.
     done when: `just check`
 - [ ] **T8 — render and edit through upwell-format** — tier: standard; depends on: T7; branch `refactor/format/523/render-edit`; done when: `just check` passes
-  - [ ] **T8.1 — render on Pretty, EncodeSet and Format::LIMITS** — tier: standard; files: `src/format/mod.rs`, `src/format/render/**`, `src/format/{json,json5,ron,sonic,toml,yaml}.rs`;
+  - [x] **T8.1 — render on Pretty, EncodeSet and Format::LIMITS** — tier: standard; files: `src/format/mod.rs`, `src/format/render/**`, `src/format/{json,json5,ron,sonic,toml,yaml}.rs`;
     adds: Approach → Render and edit for render. The `Limits` walk reads `F::LIMITS`, and the per-format limits tables are deleted. `RenderError` is unchanged.
     tests: the existing render tests pass unchanged, and a writer error never appears as a `source`.
     done when: `cargo nextest run -p aquifer --all-features -E 'test(render)'`
@@ -799,3 +799,9 @@ aquifer:
 - **Rejection reasons (2026-12-23, review of T7).** Why the tree refused a document is recorded on
   the decoding thread (`format/rejection.rs`), not looked for in the parser's text, which can quote
   the document. A custom format that decodes on another thread gets no reason, only the error.
+- **T8.1 as built (2026-12-23).** Output is byte for byte what it was: 3,904 trees rendered in all
+  six formats before and after, with no difference.
+  - TOML renders through `Toml`, not `Pretty<Toml>`, which would spread arrays over several lines.
+    JSON5 renders through `Json5`, since upwell-format has no pretty form for it.
+  - `RenderSet` still dispatches over aquifer's `Render`, not `EncodeSet<Node>`: the latter would
+    make a custom format encode `Node`, which is private.
