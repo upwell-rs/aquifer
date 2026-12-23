@@ -5,13 +5,13 @@
 use tempfile::TempDir;
 
 use super::{reloader, text};
-use crate::format::{ConfigFormats, EditSet, Format, parse};
+use crate::format::{ConfigFormats, EditSet, Format};
 use crate::sources::File;
 use crate::sources::tests::write;
-use crate::write::WriteErrorKind;
 
 /// A file of `F` holding `empty` loads, so it is edited: a set keeps `comment`, and an edit that
 /// changes nothing writes nothing.
+#[cfg(any(feature = "toml", feature = "yaml"))]
 fn assert_edited<F: Format + EditSet + ConfigFormats + Copy>(
     format: F,
     empty: &str,
@@ -43,12 +43,19 @@ fn assert_edited<F: Format + EditSet + ConfigFormats + Copy>(
 }
 
 /// A file of `F` holding `empty` does not load, so an edit of it is refused, naming the file.
+#[cfg(any(
+    feature = "yaml",
+    feature = "json",
+    feature = "json5",
+    feature = "ron",
+    feature = "sonic-rs"
+))]
 fn assert_refused<F: Format + EditSet + ConfigFormats + Copy>(format: F, valid: &str, empty: &str) {
     let dir = TempDir::new().expect("create a temp dir");
     let path = write(dir.path(), "config", valid);
     let reloader = reloader::<F>(File::new(&path, format).writable());
 
-    assert!(parse::<F>(empty).is_err(), "{empty:?} loads");
+    assert!(crate::format::parse::<F>(empty).is_err(), "{empty:?} loads");
     std::fs::write(&path, empty).expect("empty the file");
 
     let error = reloader
@@ -56,7 +63,7 @@ fn assert_refused<F: Format + EditSet + ConfigFormats + Copy>(format: F, valid: 
         .expect_err("the file does not load");
 
     assert!(
-        matches!(error.kind(), WriteErrorKind::Parse { path: named, .. } if *named == path),
+        matches!(error.kind(), crate::write::WriteErrorKind::Parse { path: named, .. } if *named == path),
         "{empty:?}: {error:?}"
     );
     assert_eq!(text(&path), empty);
@@ -81,7 +88,7 @@ fn assert_null_refused<F: Format + EditSet + ConfigFormats + Copy>(format: F, nu
             .expect_err("a null is not a table");
 
         assert!(
-            matches!(error.kind(), WriteErrorKind::Edit(edit) if edit.path() == Some("mode")),
+            matches!(error.kind(), crate::write::WriteErrorKind::Edit(edit) if edit.path() == Some("mode")),
             "{null:?}: {error:?}"
         );
         assert_eq!(text(&path), *null);
