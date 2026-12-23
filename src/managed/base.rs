@@ -10,7 +10,7 @@ mod check;
 pub(crate) use check::check_base;
 
 use super::{ConfigError, ConfigErrorKind};
-use crate::format::Format;
+use crate::format::{ConfigFormats, Format, parse};
 use crate::sources::Origin;
 use crate::{ConfigValue, StaticValue, TemplateError, TemplateErrorKind};
 
@@ -63,12 +63,12 @@ impl Defaults {
     /// Text `F` cannot read, or whose top level is not a table, is
     /// [`ConfigErrorKind::Parse`] with the origin [`Origin::Memory`] of `label`. Like every
     /// parse error, it never quotes the text.
-    pub fn parse<F: Format>(
+    pub fn parse<F: Format + ConfigFormats>(
         label: impl Into<Cow<'static, str>>,
         text: &str,
     ) -> Result<Self, ConfigError> {
         let label = label.into();
-        let tree = F::parse(text)
+        let tree = parse::<F>(text)
             .map_err(TemplateError::from)
             .and_then(table_root)
             .map_err(|source| ConfigErrorKind::Parse {

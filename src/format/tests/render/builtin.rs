@@ -102,15 +102,15 @@ mod json {
         assert_refuses, assert_round_trips, common, duplicate_key, int_out_of_range,
         integral_floats, non_finite, nulls, roots, u64_ints,
     };
-    use crate::format::Render;
+    use crate::format::{ConfigFormats, Render};
 
-    fn assert_json_round_trips<F: Render>() {
+    fn assert_json_round_trips<F: Render + ConfigFormats>() {
         let cases = [common(), integral_floats(), u64_ints(), nulls(), roots()].concat();
 
         assert_round_trips::<F>(cases, |tree| tree);
     }
 
-    fn assert_json_refuses<F: Render>() {
+    fn assert_json_refuses<F: Render + ConfigFormats>() {
         let cases = vec![
             non_finite(f64::NAN),
             non_finite(f64::INFINITY),
@@ -236,13 +236,13 @@ mod ron {
 fn nan_reads_back_as_nan_where_the_format_writes_it() {
     use super::fixtures::table;
     use crate::ConfigValue;
-    use crate::format::Render;
+    use crate::format::{ConfigFormats, Render, parse};
 
-    fn assert_nan<F: Render>() {
+    fn assert_nan<F: Render + ConfigFormats>() {
         let tree = table(vec![("ratio", ConfigValue::Float(f64::NAN))]);
 
         let rendered = F::render(&tree).expect("the format writes NaN");
-        let parsed = F::parse(&rendered).expect("the output parses");
+        let parsed = parse::<F>(&rendered).expect("the output parses");
 
         assert!(
             matches!(parsed.get_path("ratio"), Some(ConfigValue::Float(f)) if f.is_nan()),

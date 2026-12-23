@@ -14,17 +14,20 @@ use crate::{ConfigValue, TemplateError};
 /// whole document from the file's own tree with the edits applied:
 ///
 /// ```
-/// use aquifer::format::{Edit, Format, FormatId, Render, RenderError, Rewrite};
-/// use aquifer::{ConfigValue, ParseError, TemplateError};
+/// use aquifer::format::{Decode, Edit, Format, FormatError, FormatId, Render, RenderError, Rewrite};
+/// use aquifer::{ConfigValue, TemplateError};
+/// use serde::de::DeserializeOwned;
 ///
 /// struct Lines;
 ///
 /// impl Format for Lines {
 ///     const ID: FormatId = FormatId::new("lines");
 ///     const EXTENSIONS: &'static [&'static str] = &["lines"];
+/// }
 ///
-///     fn parse(_text: &str) -> Result<ConfigValue, ParseError> {
-///         Ok(ConfigValue::Table(Vec::new()))
+/// impl<T: DeserializeOwned> Decode<T> for Lines {
+///     fn decode(_bytes: &[u8]) -> Result<T, FormatError> {
+///         Err(FormatError::unsupported(Self::ID))
 ///     }
 /// }
 ///

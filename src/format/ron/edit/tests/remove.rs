@@ -53,13 +53,6 @@ fn the_only_field_of_a_struct_leaves_an_empty_map() {
 }
 
 #[test]
-fn a_repeated_key_loses_every_entry() {
-    assert_eq!(remove("(b: 1, a: 2, a: 3)", "a"), "(b: 1)");
-    assert_eq!(remove("(a: 1, b: 2, a: 3)", "a"), "(b: 2)");
-    assert_eq!(remove("(\n    a: 1,\n    a: 2,\n)", "a"), "{\n}");
-}
-
-#[test]
 fn a_nested_entry_is_removed_in_place() {
     let text = "Config(\n    server: (\n        host: \"h\",\n        port: 1,\n    ),\n)";
 

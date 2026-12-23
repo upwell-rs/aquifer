@@ -81,7 +81,7 @@ fn enabled_renders_under_every_feature_combination() {
 #[cfg(all(feature = "toml", feature = "yaml"))]
 #[test]
 fn a_set_of_built_in_formats_renders_with_the_claimant() {
-    use crate::format::Format;
+    use crate::format::parse;
     use crate::{Toml, Yaml};
 
     let tree = ConfigValue::Table(vec![(
@@ -96,9 +96,9 @@ fn a_set_of_built_in_formats_renders_with_the_claimant() {
         .expect("`.yml` is claimed")
         .expect("YAML writes the tree");
 
-    assert_eq!(Toml::parse(&toml).expect("TOML reads it back"), tree);
-    assert_eq!(Yaml::parse(&yml).expect("YAML reads it back"), tree);
-    assert!(Toml::parse(&yml).is_err(), "{yml}");
+    assert_eq!(parse::<Toml>(&toml).expect("TOML reads it back"), tree);
+    assert_eq!(parse::<Yaml>(&yml).expect("YAML reads it back"), tree);
+    assert!(parse::<Toml>(&yml).is_err(), "{yml}");
 }
 
 /// With both JSON features on, `.json` renders with `sonic-rs`, as it parses: a tree neither can
@@ -126,4 +126,28 @@ fn json_renders_with_its_first_claimant_sonic_or_serde_json() {
         by_json_first.expect_err("NaN is not JSON").format(),
         Json::ID
     );
+}
+
+/// `Json5` claims `.json` leniently, so it reads such a file but leaves writing it to `Json`,
+/// whatever the order of the set.
+#[cfg(all(feature = "json", feature = "json5"))]
+#[test]
+fn a_lenient_format_leaves_rendering_to_a_strict_claimant() {
+    use crate::format::{Format, Json, Json5};
+
+    let tree = ConfigValue::Table(vec![("ratio".to_string(), ConfigValue::Float(f64::NAN))]);
+
+    let by_json5_first = <(Json5, Json)>::render_by_extension("json", &tree).expect("claimed");
+    let by_json_first = <(Json, Json5)>::render_by_extension("json", &tree).expect("claimed");
+    let alone = Json5::render_by_extension("json", &tree).expect("claimed");
+
+    assert_eq!(
+        by_json5_first.expect_err("NaN is not JSON").format(),
+        Json::ID
+    );
+    assert_eq!(
+        by_json_first.expect_err("NaN is not JSON").format(),
+        Json::ID
+    );
+    assert!(alone.is_ok(), "the only claimant writes: {alone:?}");
 }

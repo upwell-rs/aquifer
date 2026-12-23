@@ -7,7 +7,8 @@ use crate::{ConfigValue, NodeKind, TemplateError, TemplateErrorKind};
 
 fn kind(error: &TemplateError) -> &TemplateErrorKind {
     match error {
-        TemplateError::Bare(kind) | TemplateError::At { kind, .. } => kind,
+        TemplateError::Bare(kind) => kind,
+        TemplateError::At { kind, .. } => kind,
     }
 }
 

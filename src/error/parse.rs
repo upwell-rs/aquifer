@@ -10,7 +10,7 @@ impl From<ParseError> for TemplateError {
     fn from(error: ParseError) -> Self {
         match error.key().map(str::to_string) {
             Some(key) => TemplateError::at(key, error.into_kind().into()),
-            None => TemplateError::Bare(error.into_kind().into()),
+            None => TemplateErrorKind::from(error.into_kind()).into(),
         }
     }
 }

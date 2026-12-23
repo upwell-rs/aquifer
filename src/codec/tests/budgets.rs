@@ -51,7 +51,8 @@ fn the_lookup_budget_spans_native_and_serde_reads() {
     assert!(
         matches!(
             error,
-            TemplateError::Bare(TemplateErrorKind::ResolutionBudgetExceeded { limit: 4_096 })
+            TemplateError::Bare(ref kind)
+                if matches!(**kind, TemplateErrorKind::ResolutionBudgetExceeded { limit: 4_096 })
         ),
         "{error:?}"
     );

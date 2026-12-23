@@ -74,7 +74,7 @@ toml = ["dep:toml", "aquifer-value/toml", "aquifer-macros?/toml"]
 yaml = ["dep:serde_yaml_ng", "aquifer-value/yaml", "aquifer-macros?/yaml"]
 # `format::json` and `Json` (`.json`), via `serde_json`.
 json = ["dep:serde_json", "aquifer-value/json", "aquifer-macros?/json"]
-# `format::json5` and `Json5` (`.json5`), via `json5`.
+# `format::json5` and `Json5` (`.json5`, and reading `.json`), via `json5`.
 json5 = ["dep:json5", "aquifer-value/json5", "aquifer-macros?/json5"]
 # `format::ron` and `Ron` (`.ron`), via `ron`.
 ron = ["dep:ron", "aquifer-value/ron", "aquifer-macros?/ron"]

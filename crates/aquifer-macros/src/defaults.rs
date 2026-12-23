@@ -9,7 +9,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
-use aquifer_value::format::{Enabled, FormatSet};
+use aquifer_value::format::{Enabled, parse_by_id};
 use aquifer_value::{ConfigValue, ParseError, ParseErrorKind};
 use proc_macro2::TokenStream;
 use quote::quote;
@@ -139,7 +139,7 @@ fn parse_table(
     chosen: Chosen,
     text: &str,
 ) -> syn::Result<Vec<(String, ConfigValue)>> {
-    let parsed = Enabled::parse_by_id(chosen.id(), text)
+    let parsed = parse_by_id::<Enabled>(chosen.id(), text)
         .ok_or_else(|| error(path, &chosen.not_compiled()))?
         .map_err(|cause| error(path, &parse_message(label, &cause)))?;
 

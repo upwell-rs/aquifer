@@ -7,7 +7,7 @@ use super::origin::Origin;
 use super::source::Source;
 #[cfg(feature = "write")]
 use super::write::WriteTarget;
-use crate::format::{Enabled, FormatSet};
+use crate::format::{ConfigFormats, Enabled};
 use crate::managed::{ConfigError, ConfigErrorKind};
 use crate::{Codec, ConfigValue, ResolverChain, WatchHint, decode_in};
 
@@ -31,14 +31,14 @@ pub enum Flow {
 
 /// Decides which sources to read, in rounds, for a run that reads with the format set `S`.
 ///
-/// The set is a type, never a value: a plan searches with `S::extensions()` and builds a file
+/// The set is a type, never a value: a plan searches with [`extensions::<S>()`](crate::format::extensions) and builds a file
 /// with [`File::<S>::by_extension`](super::File::by_extension), so a file's format is picked
 /// through `S` statically. A plan that names no file, or names its formats itself, implements
 /// `Plan<S>` for every `S`. By default `S` is [`Enabled`], every active format feature.
 ///
 /// Each run starts from a clone of the plan. At round 0 a plan resets its per-run progress;
 /// whatever it keeps across round 0 is what it freezes for reloads.
-pub trait Plan<S: FormatSet = Enabled>: Clone + Send + Sync + 'static {
+pub trait Plan<S: ConfigFormats = Enabled>: Clone + Send + Sync + 'static {
     /// Requests this round's sources into `requests` and says whether to continue.
     fn round(&mut self, round: &Round<'_, S>, requests: &mut Requests)
     -> Result<Flow, ConfigError>;
@@ -63,7 +63,7 @@ pub(super) struct Context<'run> {
     pub(super) merged: &'run ConfigValue,
 }
 
-impl<'run, S: FormatSet> Round<'run, S> {
+impl<'run, S: ConfigFormats> Round<'run, S> {
     pub(super) fn new(index: usize, context: Context<'run>, previous: &'run [Read]) -> Self {
         Self {
             index,
@@ -274,7 +274,7 @@ impl Requests {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Nothing;
 
-impl<S: FormatSet> Plan<S> for Nothing {
+impl<S: ConfigFormats> Plan<S> for Nothing {
     fn round(
         &mut self,
         _round: &Round<'_, S>,
@@ -288,7 +288,7 @@ impl<S: FormatSet> Plan<S> for Nothing {
 #[derive(Clone, Debug)]
 pub struct Single<T>(pub T);
 
-impl<S: FormatSet, T: Source + Clone> Plan<S> for Single<T> {
+impl<S: ConfigFormats, T: Source + Clone> Plan<S> for Single<T> {
     fn round(
         &mut self,
         _round: &Round<'_, S>,

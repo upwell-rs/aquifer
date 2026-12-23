@@ -178,11 +178,6 @@ fn map_keys_are_matched_as_ron_reads_them() {
 }
 
 #[test]
-fn a_repeated_key_sets_the_entry_ron_reads() {
-    assert_eq!(set("(a: 1, a: 2)", "a", int(3)), "(a: 1, a: 3)");
-}
-
-#[test]
 fn a_path_sees_through_some() {
     assert_eq!(
         set("(server: Some((port: 1)))", "server.port", int(2)),

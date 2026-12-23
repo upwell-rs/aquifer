@@ -9,7 +9,7 @@ mod toml;
 mod yaml;
 
 use crate::ConfigValue;
-use crate::format::{Document, Edit, surgery};
+use crate::format::{ConfigFormats, Document, Edit, parse, surgery};
 use crate::write::{WriteError, same_tree};
 
 /// One edit of a test.
@@ -23,17 +23,17 @@ fn str(raw: &str) -> ConfigValue {
 }
 
 /// The tree `F` reads from `text`, an empty table for an empty text.
-fn tree<F: Edit>(text: &str) -> ConfigValue {
+fn tree<F: Edit + ConfigFormats>(text: &str) -> ConfigValue {
     if text.trim().is_empty() {
         return ConfigValue::Table(Vec::new());
     }
 
-    F::parse(text).expect("the fixture is valid")
+    parse::<F>(text).expect("the fixture is valid")
 }
 
 /// Applies `ops` to `text` with `F`'s editor and returns the edited text, after checking that it
 /// reads back as the file's tree with the same edits applied.
-fn edited<F: Edit>(text: &str, ops: Vec<Op<'_>>) -> String {
+fn edited<F: Edit + ConfigFormats>(text: &str, ops: Vec<Op<'_>>) -> String {
     let mut document = F::open(text).expect("the fixture opens");
     let mut expected = tree::<F>(text);
 
@@ -55,7 +55,7 @@ fn edited<F: Edit>(text: &str, ops: Vec<Op<'_>>) -> String {
     }
 
     let written = document.finish().expect("the document writes");
-    let read = F::parse(&written).expect("the edited text reads back");
+    let read = parse::<F>(&written).expect("the edited text reads back");
 
     assert!(same_tree(&read, &expected), "{}: {written}", F::ID);
 

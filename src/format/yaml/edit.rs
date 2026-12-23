@@ -8,7 +8,9 @@ use yaml_edit::{Mapping, MappingEntry, SyntaxKind, YamlError, YamlNode};
 use super::{LIMITS, Yaml};
 use crate::ConfigValue;
 use crate::error::{TemplateError, TemplateErrorKind};
-use crate::format::{Document, Format, Render, RenderError, RenderErrorKind, SyntaxError, surgery};
+use crate::format::{
+    Document, Format, FormatError, Location, Render, RenderError, RenderErrorKind, surgery,
+};
 use crate::write::{WriteError, WriteErrorKind};
 
 /// A YAML document open for editing, as [`Yaml`]'s [`Edit`](crate::format::Edit) opens it.
@@ -202,15 +204,21 @@ fn shape(path: &[&str], reason: &'static str) -> WriteError {
     .into()
 }
 
-/// `error` as a [`SyntaxError`] keeping its location, and dropping its message, which may
+/// `error` as a [`FormatError`] keeping its location, and dropping its message, which may
 /// quote the text.
-fn syntax_error(error: &YamlError) -> SyntaxError {
-    match error {
+fn syntax_error(error: &YamlError) -> FormatError {
+    let syntax = FormatError::syntax(Yaml::ID);
+    let location = match error {
         YamlError::Parse {
             line: Some(line),
             column: Some(column),
             ..
-        } => SyntaxError::at(Yaml::ID, *line, *column),
-        _ => SyntaxError::new(Yaml::ID),
+        } => Location::new(*line, *column),
+        _ => None,
+    };
+
+    match location {
+        Some(location) => syntax.with_location(location),
+        None => syntax,
     }
 }

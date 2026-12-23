@@ -1,21 +1,69 @@
 //! Config text formats and the static sets they compose into.
 //!
-//! A [`Format`] is a stateless type that parses source text into the shared
-//! [`ConfigValue`] tree, parsing `${…}` placeholders in every string leaf so everything
-//! downstream is format-agnostic. Several compose into a [`FormatSet`], a type-level list such
-//! as `Cons<MyFormat, Enabled>`, and a lookup by extension recurses through that list's types:
-//! the format is a static choice, with no runtime list of formats.
+//! The formats and sets are `upwell-format`'s, re-exported here. A [`Format`] is a stateless
+//! type that decodes text through serde, and several compose into a [`FormatSet`], a type-level
+//! list such as `Cons<MyFormat, Enabled>`: the format is a static choice, with no runtime list
+//! of formats. [`parse`], [`parse_by_extension`] and the other functions here read a document
+//! into the shared [`ConfigValue`] tree, parsing `${…}` placeholders in every string leaf so
+//! everything downstream is format-agnostic. A table holds each key once, in every format: a
+//! repeated key is an error, and so is a null one.
+//!
+//! With the `json5` feature, `.json` files are read by `Json5`, which reads everything JSON does
+//! and also comments, trailing commas and unquoted keys. They are still written as strict JSON
+//! whenever `json` or `sonic-rs` is on.
+//!
+//! # A format of your own
+//!
+//! Implement [`Format`] and [`Decode<T>`](Decode) for every `T: DeserializeOwned`, and the type
+//! is a config format: it is a set of one ([`ConfigFormats`]), and composes with the others.
+//! There is no aquifer trait to implement.
+//!
+//! ```
+//! use aquifer::format::{Decode, Format, FormatError, FormatId};
+//! use aquifer::ConfigManager;
+//! use aquifer::sources::Memory;
+//! use serde::de::DeserializeOwned;
+//! use serde::de::value::{Error, MapDeserializer};
+//!
+//! /// `key=value` lines.
+//! struct Lines;
+//!
+//! impl Format for Lines {
+//!     const ID: FormatId = FormatId::new("lines");
+//!     const EXTENSIONS: &'static [&'static str] = &["env"];
+//! }
+//!
+//! impl<T: DeserializeOwned> Decode<T> for Lines {
+//!     fn decode(bytes: &[u8]) -> Result<T, FormatError> {
+//!         let text = std::str::from_utf8(bytes).map_err(|_| FormatError::syntax(Self::ID))?;
+//!         let entries = text.lines().filter_map(|line| line.split_once('='));
+//!
+//!         T::deserialize(MapDeserializer::<_, Error>::new(entries))
+//!             .map_err(|_| FormatError::data(Self::ID))
+//!     }
+//! }
+//!
+//! let manager = ConfigManager::builder()
+//!     .source(Memory::new(Lines, "port=8080"))
+//!     .load()?;
+//!
+//! assert_eq!(manager.get::<String>("port")?, "8080");
+//! # Ok::<(), aquifer::ConfigError>(())
+//! ```
+//!
+//! Aquifer drops the source of every [`FormatError`], since a parser's message quotes the
+//! document. Give an error a location and a fixed reason instead.
 //!
 //! # Writing a tree back
 //!
 //! A format that can also write implements [`Render`], a separate trait, so a format that only
 //! reads has no method that only fails. Every built-in format renders. A set whose formats all
-//! render is a [`RenderSet`], and [`RenderSet::render_by_extension`] picks the format the same
-//! way parsing does: the first one that claims the extension.
+//! render is a [`RenderSet`], and [`RenderSet::render_by_extension`] picks the format that
+//! writes it: the first claimant that is not [lenient](Format::LENIENT), or else the first one.
 //!
 //! Rendering writes the raw tree. A placeholder stays its `${…}` source text, default
 //! included, and is never resolved, so parsing the output gives the tree back: for a tree the
-//! format can represent, `F::parse(&F::render(&tree)?)? == tree`. A node the format cannot
+//! format can represent, `parse::<F>(&F::render(&tree)?)? == tree`. A node the format cannot
 //! represent, such as `null` in TOML or an integer past its range, is a [`RenderError`] naming
 //! the format and the node's path, never a silent change and never the value itself.
 //!
@@ -51,7 +99,9 @@ pub use self::toml::Toml;
 #[cfg(feature = "yaml")]
 pub use self::yaml::Yaml;
 pub use aquifer_value::format::{
-    Cons, Enabled, Format, FormatId, FormatSet, Location, Nil, SyntaxError,
+    ConfigFormats, Cons, Decode, DecodeSet, Enabled, Format, FormatError, FormatErrorKind,
+    FormatId, FormatSet, IntRange, Key, Location, Nil, claims, extensions, first_id, parse,
+    parse_by_extension, parse_by_id, parse_first, writer_by_extension,
 };
 pub use aquifer_value::{ParseError, ParseErrorKind};
 #[cfg(all(

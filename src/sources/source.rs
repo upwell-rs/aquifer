@@ -11,7 +11,9 @@ use std::sync::Arc;
 use super::origin::{Origin, Presence};
 #[cfg(feature = "write")]
 use super::write::WriteTarget;
-use crate::format::{Enabled, Format, FormatSet, Nil};
+use crate::format::{ConfigFormats, Enabled, Format, Nil, claims, parse_by_extension, parse_first};
+#[cfg(feature = "write")]
+use crate::format::{first_id, writer_by_extension};
 use crate::managed::{ConfigError, ConfigErrorKind};
 use crate::{ConfigValue, ParseError, WatchHint};
 
@@ -99,21 +101,21 @@ pub struct File<S = Enabled> {
     formats: PhantomData<fn() -> S>,
 }
 
-impl<F: Format> File<F> {
+impl<F: Format + ConfigFormats> File<F> {
     /// A required file parsed with `format`, whatever its extension.
     pub fn new(path: impl Into<PathBuf>, _format: F) -> Self {
         Self::first(path)
     }
 }
 
-impl<S: FormatSet> File<S> {
+impl<S: ConfigFormats> File<S> {
     /// A required file whose format `S` picks by extension. Fails with
     /// [`ConfigErrorKind::UnsupportedFormat`] when the path has no extension or no format of `S`
     /// claims it.
     pub fn by_extension(path: impl Into<PathBuf>) -> Result<Self, ConfigError> {
         let path = path.into();
 
-        if !extension(&path).is_some_and(S::claims) {
+        if !extension(&path).is_some_and(claims::<S>) {
             return Err(ConfigErrorKind::UnsupportedFormat { path }.into());
         }
 
@@ -190,7 +192,7 @@ impl<S> fmt::Debug for File<S> {
     }
 }
 
-impl<S: FormatSet> Source for File<S> {
+impl<S: ConfigFormats> Source for File<S> {
     fn origin(&self) -> &Origin {
         &self.origin
     }
@@ -212,9 +214,9 @@ impl<S: FormatSet> Source for File<S> {
         };
         let parsed = match self.pick {
             Pick::Extension => {
-                extension(path).and_then(|extension| S::parse_by_extension(extension, &text))
+                extension(path).and_then(|extension| parse_by_extension::<S>(extension, &text))
             }
-            Pick::First => S::parse_first(&text),
+            Pick::First => parse_first::<S>(&text),
         };
 
         parsed_at(parsed, &self.origin).map(Some)
@@ -229,9 +231,10 @@ impl<S: FormatSet> Source for File<S> {
         Some(WatchHint::File(self.path().to_path_buf()))
     }
 
-    /// The file when it is [`writable`](File::writable), read with the format of `S` that
-    /// claims its extension, or with the set's first format when it names one. `None` when it
-    /// is not writable or no format of `S` reads it.
+    /// The file when it is [`writable`](File::writable), written with the format of `S` that
+    /// [writes](crate::format::writer_by_extension) its extension, or with the set's first
+    /// format when it names one. `None` when it is not writable or no format of `S` claims
+    /// it.
     #[cfg(feature = "write")]
     fn write_target(&self) -> Option<WriteTarget> {
         if !self.writable.0 {
@@ -240,8 +243,8 @@ impl<S: FormatSet> Source for File<S> {
 
         let path = self.path();
         let format = match self.pick {
-            Pick::Extension => extension(path).and_then(S::id_by_extension),
-            Pick::First => S::first_id(),
+            Pick::Extension => extension(path).and_then(writer_by_extension::<S>),
+            Pick::First => first_id::<S>(),
         }?;
 
         Some(WriteTarget::new(path, format))
@@ -265,7 +268,7 @@ enum Content {
     Tree(Arc<ConfigValue>),
 }
 
-impl<F: Format> Memory<F> {
+impl<F: Format + ConfigFormats> Memory<F> {
     /// The document `text`, parsed with `format` and labelled `<in-memory>`.
     pub fn new(_format: F, text: impl Into<Arc<str>>) -> Self {
         Self::first(text)
@@ -280,7 +283,7 @@ impl Memory<Nil> {
     }
 }
 
-impl<S: FormatSet> Memory<S> {
+impl<S: ConfigFormats> Memory<S> {
     /// The document `text`, parsed with the first format of `S` and labelled `<in-memory>`.
     pub(crate) fn first(text: impl Into<Arc<str>>) -> Self {
         Self::of(Content::Text(text.into()))
@@ -322,7 +325,7 @@ impl<S> fmt::Debug for Memory<S> {
     }
 }
 
-impl<S: FormatSet> Source for Memory<S> {
+impl<S: ConfigFormats> Source for Memory<S> {
     fn origin(&self) -> &Origin {
         &self.origin
     }
@@ -330,7 +333,7 @@ impl<S: FormatSet> Source for Memory<S> {
     /// Text in a `Memory` of an empty set fails with [`ConfigErrorKind::UnsupportedFormat`].
     fn read(&self) -> Result<Option<ConfigValue>, ConfigError> {
         match &self.content {
-            Content::Text(text) => parsed_at(S::parse_first(text), &self.origin).map(Some),
+            Content::Text(text) => parsed_at(parse_first::<S>(text), &self.origin).map(Some),
             Content::Tree(tree) => Ok(Some(ConfigValue::clone(tree))),
         }
     }

@@ -9,7 +9,7 @@
 //! plan at load, keeps its final state, and runs it again at every reload.
 //!
 //! A format is a type, never a value. A run reads with the manager's
-//! [`FormatSet`](crate::FormatSet) `S`, every plan is a [`Plan<S>`](Plan), and a file's format
+//! [`ConfigFormats`](crate::ConfigFormats) `S`, every plan is a [`Plan<S>`](Plan), and a file's format
 //! is picked through `S` statically.
 
 mod compose;

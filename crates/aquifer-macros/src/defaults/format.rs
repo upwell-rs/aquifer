@@ -1,10 +1,10 @@
-//! Which built-in format parses the file: named with `format = Name`, or claimed by its
-//! extension in the order of `aquifer_value::format::Enabled`, so `SonicJson` reads `.json`
-//! ahead of `Json` here exactly as it does at runtime.
+//! Which built-in format parses the file: named with `format = Name`, or the one of
+//! `aquifer_value::format::Enabled` that reads its extension, so `.json` is read here exactly
+//! as at runtime: by `Json5` when `json5` is on, or else by `SonicJson` ahead of `Json`.
 
 use std::path::Path;
 
-use aquifer_value::format::{Enabled, FormatId, FormatSet};
+use aquifer_value::format::{Enabled, FormatId, FormatSet, Key};
 use syn::{Ident, LitStr};
 
 /// A built-in format: its name in `format = Name`, its id, the extensions it claims, the
@@ -51,7 +51,7 @@ const BUILTINS: [Builtin; 6] = [
     Builtin {
         name: "Json5",
         id: "json5",
-        extensions: &["json5"],
+        extensions: &["json5", "json"],
         feature: "json5",
         compiled: cfg!(feature = "json5"),
     },
@@ -72,7 +72,7 @@ pub(super) struct Chosen {
 }
 
 impl Chosen {
-    /// The chosen format's id, which `Enabled::parse_by_id` parses with.
+    /// The chosen format's id, which `parse_by_id::<Enabled>` parses with.
     pub(super) fn id(self) -> FormatId {
         self.id
     }
@@ -107,7 +107,7 @@ pub(super) fn by_name(name: &Ident) -> syn::Result<Chosen> {
     Ok(chosen)
 }
 
-/// The compiled-in format that claims the file's extension. An extension no built-in format
+/// The compiled-in format that reads the file's extension. An extension no built-in format
 /// claims is an error saying how to name one, and one whose formats' features are off is an
 /// error naming those features.
 pub(super) fn by_extension(path: &LitStr, relative: &str) -> syn::Result<Chosen> {
@@ -124,7 +124,9 @@ pub(super) fn by_extension(path: &LitStr, relative: &str) -> syn::Result<Chosen>
         ));
     };
 
-    if let Some(id) = Enabled::id_by_extension(extension) {
+    let reader = Enabled::find_reader(Key::Extension(extension)).and_then(Enabled::id);
+
+    if let Some(id) = reader {
         let feature = BUILTINS
             .iter()
             .find(|builtin| builtin.id == id.as_str())

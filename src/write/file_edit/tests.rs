@@ -3,11 +3,15 @@
 #![allow(dead_code)]
 
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde::de::value::{Error as ValueError, MapDeserializer};
 
 use super::*;
-use crate::format::{EditSet, Format, FormatId, Nil, Render, RenderError, Rewrite};
+use crate::format::{
+    Decode, EditSet, Format, FormatError, FormatId, Nil, Render, RenderError, Rewrite,
+};
 use crate::schema::config_value_schema;
-use crate::{Config, ParseError, Secret, TemplateError};
+use crate::{Config, Secret, TemplateError};
 
 /// A format that reads any text as an empty table and writes any tree.
 struct Plain;
@@ -15,9 +19,14 @@ struct Plain;
 impl Format for Plain {
     const ID: FormatId = FormatId::new("plain");
     const EXTENSIONS: &'static [&'static str] = &["plain"];
+}
 
-    fn parse(_text: &str) -> Result<ConfigValue, ParseError> {
-        Ok(ConfigValue::Table(Vec::new()))
+impl<T: DeserializeOwned> Decode<T> for Plain {
+    fn decode(_bytes: &[u8]) -> Result<T, FormatError> {
+        let empty = std::iter::empty::<(&str, &str)>();
+
+        T::deserialize(MapDeserializer::<_, ValueError>::new(empty))
+            .map_err(|_| FormatError::data(Self::ID))
     }
 }
 
@@ -280,7 +289,7 @@ fn a_target_whose_format_is_not_in_the_set_is_refused() {
 mod toml {
     use super::*;
     use crate::Toml;
-    use crate::format::RenderErrorKind;
+    use crate::format::{RenderErrorKind, parse};
     use crate::write::same_tree;
 
     const FILE: &str = "port = 8080\n\n[appearance]\nmode = \"light\"\n";
@@ -289,7 +298,7 @@ mod toml {
     fn a_value_toml_cannot_write_is_refused_at_its_path_and_not_recorded() {
         let target = WriteTarget::new("config.toml", Toml::ID);
         let secrets = SecretPaths::default();
-        let tree = Toml::parse(FILE).expect("valid TOML");
+        let tree = parse::<Toml>(FILE).expect("valid TOML");
         let mut edit = FileEdit::new(&target, FILE, tree, &secrets, Toml::edit);
         let past_i64 = u64::try_from(i64::MAX).expect("i64::MAX is positive") + 1;
 
@@ -322,7 +331,7 @@ mod toml {
     fn a_literal_placeholder_is_written_escaped_and_reads_back_literal() {
         let target = WriteTarget::new("config.toml", Toml::ID);
         let secrets = SecretPaths::default();
-        let tree = Toml::parse(FILE).expect("valid TOML");
+        let tree = parse::<Toml>(FILE).expect("valid TOML");
         let mut edit = FileEdit::new(&target, FILE, tree, &secrets, Toml::edit);
 
         edit.set("appearance.theme", "${HOME}")
@@ -332,7 +341,7 @@ mod toml {
         let written = Toml::edit(Toml::ID, FILE, &edits)
             .expect("TOML is in the set")
             .expect("the edit applies");
-        let read = Toml::parse(&written).expect("the edit reads back");
+        let read = parse::<Toml>(&written).expect("the edit reads back");
         let theme = read.get_path("appearance.theme");
 
         assert!(written.contains("$${HOME}"), "{written}");

@@ -10,7 +10,7 @@ use tracing::info;
 
 use super::discovery;
 use super::{BaseLayer, ConfigError, ConfigManager, Defaults};
-use crate::format::{Enabled, FormatSet};
+use crate::format::{ConfigFormats, Enabled};
 use crate::sources::{BoxedPlan, Chain, Env, Files, Nothing, Phase, Plan, Single, Source};
 use crate::{Resolver, ResolverChain};
 
@@ -85,7 +85,7 @@ impl ConfigManager {
     }
 }
 
-impl<P, S: FormatSet> ConfigManagerBuilder<P, S> {
+impl<P, S: ConfigFormats> ConfigManagerBuilder<P, S> {
     /// Runs `plan` after the plans before it, so its layers win.
     pub fn plan<Q>(self, plan: Q) -> ConfigManagerBuilder<Chain<P, Q>, S> {
         ConfigManagerBuilder {
@@ -124,7 +124,7 @@ impl<P, S: FormatSet> ConfigManagerBuilder<P, S> {
 
     /// Reads with the set `T` instead, such as `.formats::<Cons<Json5, Enabled>>()`: every
     /// plan searches with it, and the manager, and so its reloads, keep it as a type.
-    pub fn formats<T: FormatSet>(self) -> ConfigManagerBuilder<P, T> {
+    pub fn formats<T: ConfigFormats>(self) -> ConfigManagerBuilder<P, T> {
         ConfigManagerBuilder {
             plan: self.plan,
             resolvers: self.resolvers,
@@ -166,7 +166,7 @@ impl<P, S: FormatSet> ConfigManagerBuilder<P, S> {
     }
 }
 
-impl<P: Plan<S>, S: FormatSet> ConfigManagerBuilder<P, S> {
+impl<P: Plan<S>, S: ConfigFormats> ConfigManagerBuilder<P, S> {
     /// Runs the plans for the initial load with the set `S` and keeps their final state, which
     /// every reload runs again with the same `S`.
     pub fn load(self) -> Result<ConfigManager<S>, ConfigError> {

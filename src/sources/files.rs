@@ -10,7 +10,7 @@ use super::origin::Presence;
 use super::pattern::{FilePattern, InvalidName};
 use super::plan::{Flow, Plan, Requests, Round};
 use super::source::{File, Pick, Writable};
-use crate::format::{Format, FormatSet};
+use crate::format::{ConfigFormats, Format, extensions};
 use crate::managed::{ConfigError, ConfigErrorKind};
 
 /// Config files found by name, or one exact file, as a one-round plan.
@@ -42,11 +42,11 @@ enum Kind {
 
 /// The format set a [`Files`] searches with, given the run's set `S`.
 ///
-/// Implemented by [`Inherit`], which is `S` itself, and by every [`FormatSet`], which is that
+/// Implemented by [`Inherit`], which is `S` itself, and by every [`ConfigFormats`], which is that
 /// set whatever `S` is. Sealed.
 pub trait Narrowing: sealed::Sealed + 'static {
     /// The set to search with in a run that reads with `S`.
-    type Set<S: FormatSet>: FormatSet;
+    type Set<S: ConfigFormats>: ConfigFormats;
 }
 
 /// The run's own format set: what an unnarrowed [`Files`] searches with.
@@ -54,23 +54,23 @@ pub trait Narrowing: sealed::Sealed + 'static {
 pub struct Inherit;
 
 impl Narrowing for Inherit {
-    type Set<S: FormatSet> = S;
+    type Set<S: ConfigFormats> = S;
 }
 
-impl<T: FormatSet> Narrowing for T {
-    type Set<S: FormatSet> = T;
+impl<T: ConfigFormats> Narrowing for T {
+    type Set<S: ConfigFormats> = T;
 }
 
 mod sealed {
     use super::Inherit;
-    use crate::format::FormatSet;
+    use crate::format::ConfigFormats;
 
     /// Keeps [`Narrowing`](super::Narrowing) to `Inherit` and the format sets.
     pub trait Sealed {}
 
     impl Sealed for Inherit {}
 
-    impl<T: FormatSet> Sealed for T {}
+    impl<T: ConfigFormats> Sealed for T {}
 }
 
 impl Files {
@@ -120,7 +120,7 @@ impl Files {
 
 impl<N: Narrowing> Files<N> {
     /// Searches with the set `T` instead of the run's, such as `.formats::<(Toml, Json5)>()`.
-    pub fn formats<T: FormatSet>(self) -> Files<T> {
+    pub fn formats<T: ConfigFormats>(self) -> Files<T> {
         Files {
             kind: self.kind,
             pick: Pick::Extension,
@@ -131,7 +131,7 @@ impl<N: Narrowing> Files<N> {
 
     /// Parses with `format` alone. An exact file is parsed with it whatever its extension; a
     /// search tries only its extensions.
-    pub fn format<F: Format>(self, _format: F) -> Files<F> {
+    pub fn format<F: Format + ConfigFormats>(self, _format: F) -> Files<F> {
         Files {
             kind: self.kind,
             pick: Pick::First,
@@ -204,7 +204,10 @@ impl<N: Narrowing> Files<N> {
 
     /// Requests these files into `requests`, each layered as it is read, for a run that reads
     /// with `S`.
-    pub(crate) fn request<S: FormatSet>(&self, requests: &mut Requests) -> Result<(), ConfigError> {
+    pub(crate) fn request<S: ConfigFormats>(
+        &self,
+        requests: &mut Requests,
+    ) -> Result<(), ConfigError> {
         for file in self.files::<S>()? {
             requests.push(file);
         }
@@ -214,9 +217,9 @@ impl<N: Narrowing> Files<N> {
 
     /// The sources of these files for a run that reads with `S`, in search order: a search
     /// tries every extension of its set.
-    pub(crate) fn files<S: FormatSet>(&self) -> Result<Vec<File<N::Set<S>>>, ConfigError> {
+    pub(crate) fn files<S: ConfigFormats>(&self) -> Result<Vec<File<N::Set<S>>>, ConfigError> {
         match &self.kind {
-            Kind::Search { dir, base } => N::Set::<S>::extensions()
+            Kind::Search { dir, base } => extensions::<N::Set<S>>()
                 .into_iter()
                 .map(|extension| {
                     let path = dir.join(format!("{base}.{extension}"));
@@ -241,7 +244,7 @@ impl<N: Narrowing> Files<N> {
     }
 
     /// The file at `path`, parsed the way this search picks.
-    fn file<S: FormatSet>(&self, path: PathBuf) -> Result<File<N::Set<S>>, ConfigError> {
+    fn file<S: ConfigFormats>(&self, path: PathBuf) -> Result<File<N::Set<S>>, ConfigError> {
         let file = match self.pick {
             Pick::Extension => File::by_extension(path)?,
             Pick::First => File::first(path),
@@ -288,7 +291,7 @@ impl<N> fmt::Debug for Files<N> {
     }
 }
 
-impl<S: FormatSet, N: Narrowing> Plan<S> for Files<N> {
+impl<S: ConfigFormats, N: Narrowing> Plan<S> for Files<N> {
     fn round(
         &mut self,
         _round: &Round<'_, S>,

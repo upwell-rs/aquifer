@@ -20,7 +20,7 @@ toml = ["upwell-format/toml"]
 yaml = ["upwell-format/yaml"]
 # `format::Json` (`.json`), via `serde_json`.
 json = ["upwell-format/json"]
-# `format::Json5` (`.json5`), via `json5`.
+# `format::Json5` (`.json5`, and reading `.json`), via `json5`.
 json5 = ["upwell-format/json5"]
 # `format::Ron` (`.ron`), via `ron`.
 ron = ["upwell-format/ron"]

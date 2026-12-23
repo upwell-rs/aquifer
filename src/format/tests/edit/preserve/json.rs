@@ -2,7 +2,7 @@
 
 use super::{Op, edited, set_error, str};
 use crate::ConfigValue;
-use crate::format::{Edit, RenderErrorKind};
+use crate::format::{ConfigFormats, Edit, RenderErrorKind};
 use crate::write::WriteErrorKind;
 
 const JSON: &str = r#"{
@@ -28,7 +28,7 @@ const JSON5: &str = r#"// Settings for the app.
 "#;
 
 /// What every strict JSON format's editor keeps, for `Json` and `SonicJson`.
-fn assert_preserves_strict_json<F: Edit>() {
+fn assert_preserves_strict_json<F: Edit + ConfigFormats>() {
     let set = edited::<F>(JSON, vec![Op::Set("server.host", str("example.org"))]);
     let added = edited::<F>(
         JSON,
@@ -55,7 +55,7 @@ fn assert_preserves_strict_json<F: Edit>() {
 
 /// What every strict JSON format's editor refuses: JSON5 syntax, a path through a non-object,
 /// and what the format cannot write.
-fn assert_stays_strict_json<F: Edit>() {
+fn assert_stays_strict_json<F: Edit + ConfigFormats>() {
     let not_a_table = set_error::<F>(JSON, "hosts.first", &str("x"));
     let root = set_error::<F>("[1]", "a", &str("x"));
     let nan = set_error::<F>(JSON, "ratio", &ConfigValue::Float(f64::NAN));

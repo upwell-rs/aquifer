@@ -3,17 +3,19 @@
 
 use super::RenderError;
 use crate::ConfigValue;
-use crate::format::{Cons, FormatSet, Nil, Render};
+use crate::format::{Cons, FormatSet, Key, Nil, Render};
 
 /// A [`FormatSet`] whose formats all [`Render`], so it writes a tree back as well as reading
-/// one. The first format that claims an extension renders it, as it parses it.
+/// one. The format that [writes](crate::format::writer_by_extension) an extension renders it:
+/// the first claimant that is not [lenient](crate::format::Format::LENIENT), or else the first
+/// one.
 ///
 /// [`Nil`], [`Cons`] of rendering formats, tuples of up to six and every single [`Render`]
 /// format are render sets, and so is [`Enabled`](crate::format::Enabled) under every
 /// combination of format features, since every built-in format renders.
 pub trait RenderSet: FormatSet {
-    /// Renders `value` with the first format that claims `extension` (without the dot; matched
-    /// exactly), or `None` when none does.
+    /// Renders `value` with the format of the set that writes `extension` files (without the
+    /// dot; matched exactly), or `None` when none claims it.
     fn render_by_extension(
         extension: &str,
         value: &ConfigValue,
@@ -34,7 +36,7 @@ impl<H: Render, Tl: RenderSet> RenderSet for Cons<H, Tl> {
         extension: &str,
         value: &ConfigValue,
     ) -> Option<Result<String, RenderError>> {
-        if H::EXTENSIONS.contains(&extension) {
+        if Self::find_writer(Key::Extension(extension)) == Some(0) {
             return Some(H::render(value));
         }
 

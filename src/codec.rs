@@ -99,7 +99,7 @@ pub trait Codec: Sized {
 /// Stamps `kind` with `path`, or leaves it bare at the root, whose path is empty.
 pub(crate) fn at_path(path: &str, kind: TemplateErrorKind) -> TemplateError {
     if path.is_empty() {
-        TemplateError::Bare(kind)
+        kind.into()
     } else {
         TemplateError::at(path, kind)
     }

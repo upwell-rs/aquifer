@@ -35,8 +35,9 @@ fn parse_reports_origin() {
     assert!(
         matches!(
             error.kind(),
-            ConfigErrorKind::Parse { origin, source: TemplateError::Bare(TemplateErrorKind::Syntax(_)) }
+            ConfigErrorKind::Parse { origin, source: TemplateError::Bare(kind) }
                 if *origin == Origin::Memory("defaults.toml".into())
+                    && matches!(**kind, TemplateErrorKind::Syntax(_))
         ),
         "{error:?}"
     );
@@ -54,8 +55,9 @@ fn non_table_root_is_rejected() {
     assert!(
         matches!(
             error.kind(),
-            ConfigErrorKind::Parse { origin, source: TemplateError::Bare(TemplateErrorKind::Message(_)) }
+            ConfigErrorKind::Parse { origin, source: TemplateError::Bare(kind) }
                 if *origin == Origin::Memory("defaults.json".into())
+                    && matches!(**kind, TemplateErrorKind::Message(_))
         ),
         "{error:?}"
     );

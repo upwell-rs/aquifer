@@ -5,7 +5,7 @@ use tracing::{debug, warn};
 use super::atomic;
 use super::lock::EditGuard;
 use super::report::{WriteReport, Written};
-use crate::format::{EditSet, FormatSet};
+use crate::format::{ConfigFormats, EditSet};
 use crate::reload::{ReloadError, Reloader, StagedReload};
 use crate::sources::WriteTarget;
 use crate::write::{WriteError, WriteErrorKind};
@@ -29,7 +29,7 @@ pub struct StagedEdit<S = Enabled> {
     pub(super) _lock: EditGuard,
 }
 
-impl<S: EditSet> StagedEdit<S> {
+impl<S: EditSet + ConfigFormats> StagedEdit<S> {
     /// The file it writes.
     pub fn target(&self) -> &WriteTarget {
         &self.target
@@ -109,7 +109,7 @@ fn write(target: &WriteTarget, read: Option<&str>, text: Option<&str>) -> Result
 
 /// Commits `staged` once its file is written, or reloads from the disk when another reload
 /// committed first.
-fn publish<S: FormatSet>(
+fn publish<S: ConfigFormats>(
     reloader: &Reloader<S>,
     target: &WriteTarget,
     staged: StagedReload<S>,

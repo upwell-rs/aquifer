@@ -15,7 +15,7 @@ use tracing::{debug, info, warn};
 
 use self::filter::{Filter, watch_dirs};
 use crate::{
-    DriverHandle, FormatSet, ReloadCause, ReloadDriver, ReloadRequests, Reloader, Trigger,
+    ConfigFormats, DriverHandle, ReloadCause, ReloadDriver, ReloadRequests, Reloader, Trigger,
     TriggerError, WatchHint, Watcher,
 };
 
@@ -185,7 +185,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-impl<S: FormatSet> Reloader<S> {
+impl<S: ConfigFormats> Reloader<S> {
     /// Watches the reloader's [`watch_hints`](Self::watch_hints) and reloads on change, on a
     /// background thread with no async runtime:
     /// `ReloadDriver::new(self.clone()).watcher(NotifyWatcher::new()).start()`. Dropping the

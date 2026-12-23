@@ -3,7 +3,7 @@
 use super::ConfigManager;
 use super::tree::seed_defaults_into;
 use crate::ResolverChain;
-use crate::format::FormatSet;
+use crate::format::ConfigFormats;
 use crate::managed::discovery::{self, Discovered};
 use crate::managed::{BaseLayer, ConfigError, ConfigOverlay};
 use crate::sources::engine::Failed;
@@ -11,7 +11,7 @@ use crate::sources::engine::Failed;
 use crate::sources::write::ReadOverride;
 use crate::sources::{BoxedPlan, Memory, Nothing, Phase};
 
-impl<S: FormatSet> ConfigManager<S> {
+impl<S: ConfigFormats> ConfigManager<S> {
     /// An empty configuration, for applications that bind no config. Reads no files but retains
     /// environment placeholder resolution; replace the resolver chain for deterministic tests.
     pub fn empty() -> Self {

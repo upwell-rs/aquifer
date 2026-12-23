@@ -11,7 +11,7 @@ use super::{Document, surgery};
 use crate::ConfigValue;
 use crate::error::{TemplateError, TemplateErrorKind};
 use crate::format::render::limits::Limits;
-use crate::format::{FormatId, Location, SyntaxError};
+use crate::format::{FormatError, FormatId, Location};
 use crate::write::{WriteError, WriteErrorKind};
 
 /// The syntax of one format of the JSON family: what its editor reads and how it writes.
@@ -49,9 +49,9 @@ impl JsonDocument {
         dialect: &'static Dialect,
     ) -> Result<Self, TemplateError> {
         let root = CstRootNode::parse(text, &options(dialect.json5)).map_err(|error| {
-            let location = Location::of_offset(text, error.range().start);
+            let location = Location::of_offset(text.as_bytes(), error.range().start);
 
-            TemplateErrorKind::Syntax(SyntaxError::new(dialect.format).with_location(location))
+            TemplateErrorKind::Syntax(FormatError::syntax(dialect.format).with_location(location))
         })?;
 
         Ok(Self {

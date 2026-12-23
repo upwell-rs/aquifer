@@ -9,8 +9,11 @@ mod write;
 
 use std::path::Path;
 
-use crate::format::{Format, FormatId};
-use crate::{ConfigValue, ParseError, ParseErrorKind};
+use serde::de::DeserializeOwned;
+use serde::de::value::{Error as ValueError, MapDeserializer};
+
+use crate::ConfigValue;
+use crate::format::{Decode, Format, FormatError, FormatId};
 
 /// `key=value` lines into a flat table of strings; a line without `=` fails to parse.
 pub(crate) struct Lines;
@@ -18,23 +21,35 @@ pub(crate) struct Lines;
 impl Format for Lines {
     const ID: FormatId = FormatId::new("lines");
     const EXTENSIONS: &'static [&'static str] = &["lines"];
+}
 
-    fn parse(text: &str) -> Result<ConfigValue, ParseError> {
-        let mut entries = Vec::new();
-
-        for line in text.lines().filter(|line| !line.trim().is_empty()) {
-            let Some((key, value)) = line.split_once('=') else {
-                return Err(ParseErrorKind::Message("a line without '='".to_string()).into());
-            };
-
-            entries.push((
-                key.trim().to_string(),
-                ConfigValue::parsed_str(value.trim())?,
-            ));
-        }
-
-        Ok(ConfigValue::Table(entries))
+impl<T: DeserializeOwned> Decode<T> for Lines {
+    fn decode(bytes: &[u8]) -> Result<T, FormatError> {
+        decode_lines(Self::ID, '=', "a line without '='", bytes)
     }
+}
+
+/// `key{separator}value` lines as a flat table of strings, for the test formats. A line without
+/// `separator` is a syntax error of `format`, for `reason`.
+fn decode_lines<T: DeserializeOwned>(
+    format: FormatId,
+    separator: char,
+    reason: &'static str,
+    bytes: &[u8],
+) -> Result<T, FormatError> {
+    let text = std::str::from_utf8(bytes).map_err(|_| FormatError::syntax(format))?;
+    let entries = text
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| {
+            line.split_once(separator)
+                .map(|(key, value)| (key.trim(), value.trim()))
+                .ok_or_else(|| FormatError::syntax(format).with_reason(reason))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+
+    T::deserialize(MapDeserializer::<_, ValueError>::new(entries.into_iter()))
+        .map_err(|_| FormatError::data(format))
 }
 
 /// `key:value` lines, claiming `.pairs` and also `.lines` after [`Lines`] in a set, so a test
@@ -44,22 +59,11 @@ pub(crate) struct Pairs;
 impl Format for Pairs {
     const ID: FormatId = FormatId::new("pairs");
     const EXTENSIONS: &'static [&'static str] = &["pairs", "lines"];
+}
 
-    fn parse(text: &str) -> Result<ConfigValue, ParseError> {
-        let mut entries = Vec::new();
-
-        for line in text.lines().filter(|line| !line.trim().is_empty()) {
-            let Some((key, value)) = line.split_once(':') else {
-                return Err(ParseErrorKind::Message("a line without ':'".to_string()).into());
-            };
-
-            entries.push((
-                key.trim().to_string(),
-                ConfigValue::parsed_str(value.trim())?,
-            ));
-        }
-
-        Ok(ConfigValue::Table(entries))
+impl<T: DeserializeOwned> Decode<T> for Pairs {
+    fn decode(bytes: &[u8]) -> Result<T, FormatError> {
+        decode_lines(Self::ID, ':', "a line without ':'", bytes)
     }
 }
 

@@ -2,7 +2,7 @@
 
 use std::error::Error;
 
-use crate::format::{FormatId, SyntaxError};
+use crate::format::{FormatError, FormatId};
 use crate::{ConfigStr, ParseError, ParseErrorKind, TemplateError, TemplateErrorKind};
 
 #[test]
@@ -14,8 +14,8 @@ fn an_unterminated_placeholder_keeps_its_kind_and_message() {
 
     assert!(
         matches!(
-            error,
-            TemplateError::Bare(TemplateErrorKind::UnterminatedPlaceholder)
+            &error,
+            TemplateError::Bare(kind) if matches!(**kind, TemplateErrorKind::UnterminatedPlaceholder)
         ),
         "{error:?}"
     );
@@ -28,23 +28,37 @@ fn an_unterminated_placeholder_keeps_its_kind_and_message() {
 
 #[test]
 fn a_syntax_error_keeps_its_kind_message_and_source() {
-    let syntax = SyntaxError::new(FormatId::new("fmt"));
-    let parsed = ParseError::from(ParseErrorKind::Syntax(syntax.clone()));
+    let syntax = FormatError::syntax(FormatId::new("fmt"));
+    let parsed = ParseError::from(ParseErrorKind::Syntax(syntax));
     let message = parsed.to_string();
 
     let error = TemplateError::from(parsed);
 
     assert!(
-        matches!(&error, TemplateError::Bare(TemplateErrorKind::Syntax(kept)) if *kept == syntax),
+        matches!(&error, TemplateError::Bare(kind) if matches!(&**kind, TemplateErrorKind::Syntax(kept) if kept.format() == FormatId::new("fmt"))),
         "{error:?}"
     );
     assert_eq!(error.to_string(), message);
     assert_eq!(
         error
             .source()
-            .and_then(|source| source.downcast_ref::<SyntaxError>()),
-        Some(&syntax)
+            .and_then(|source| source.downcast_ref::<FormatError>())
+            .map(ToString::to_string),
+        Some(message)
     );
+}
+
+/// A parser's error quotes the document, so the chain of a template error ends at the format's.
+#[test]
+fn a_syntax_error_of_a_format_has_no_source_below_it() {
+    let quoting = std::io::Error::other("hunter2");
+    let format_error = FormatError::syntax(FormatId::new("fmt")).with_source(quoting);
+
+    let error = TemplateError::from(ParseError::from(format_error));
+
+    let source = error.source().expect("the format's error is the source");
+    assert!(source.source().is_none());
+    assert!(!format!("{error:?}").contains("hunter2"), "{error:?}");
 }
 
 #[test]
@@ -54,7 +68,7 @@ fn a_message_keeps_its_kind_and_text() {
     let error = TemplateError::from(parsed);
 
     assert!(
-        matches!(&error, TemplateError::Bare(TemplateErrorKind::Message(text)) if text == "no such number"),
+        matches!(&error, TemplateError::Bare(kind) if matches!(&**kind, TemplateErrorKind::Message(text) if text == "no such number")),
         "{error:?}"
     );
     assert_eq!(error.to_string(), "no such number");
@@ -63,16 +77,16 @@ fn a_message_keeps_its_kind_and_text() {
 #[cfg(feature = "toml")]
 #[test]
 fn a_keyed_parse_error_is_located_at_its_key() {
-    use crate::format::{Format, Toml};
+    use crate::format::{Toml, parse};
 
-    let parsed = Toml::parse("[db]\nurl = \"${a\"").expect_err("the placeholder is unterminated");
+    let parsed = parse::<Toml>("[db]\nurl = \"${a\"").expect_err("the placeholder is unterminated");
 
     let error = TemplateError::from(parsed);
 
     assert!(
         matches!(
             &error,
-            TemplateError::At { path, kind: TemplateErrorKind::UnterminatedPlaceholder } if path == "db.url"
+            TemplateError::At { path, kind } if path == "db.url" && matches!(**kind, TemplateErrorKind::UnterminatedPlaceholder)
         ),
         "{error:?}"
     );
