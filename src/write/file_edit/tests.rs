@@ -287,6 +287,8 @@ fn a_target_whose_format_is_not_in_the_set_is_refused() {
 
 #[cfg(feature = "toml")]
 mod toml {
+    //! A file edit of TOML.
+
     use super::*;
     use crate::Toml;
     use crate::format::{RenderErrorKind, parse};

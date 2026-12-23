@@ -31,6 +31,8 @@ const JSON: &str = r#"{"app": {"port": 8080, "ratio": 0.5, "on": true, "none": n
 
 #[cfg(feature = "json")]
 mod json {
+    //! Reading JSON.
+
     use super::*;
     use crate::format::Json;
 
@@ -57,6 +59,8 @@ mod json {
 
 #[cfg(feature = "json5")]
 mod json5 {
+    //! Reading JSON5.
+
     use super::*;
     use crate::format::Json5;
 
@@ -86,6 +90,8 @@ mod json5 {
 
 #[cfg(feature = "ron")]
 mod ron {
+    //! Reading RON.
+
     use super::*;
     use crate::format::Ron;
 
@@ -127,6 +133,8 @@ mod ron {
 
 #[cfg(feature = "sonic-rs")]
 mod sonic {
+    //! Reading JSON through `sonic-rs`.
+
     use super::*;
     use crate::format::SonicJson;
 

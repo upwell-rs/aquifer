@@ -11,6 +11,7 @@ use crate::format::FormatError;
 /// could not read, and, for a string leaf of a parsed tree, the dotted key of that leaf. Like
 /// every error here, it never quotes the text, which may hold credentials.
 #[derive(Debug)]
+#[must_use]
 pub struct ParseError {
     kind: Box<ParseErrorKind>,
     key: Option<String>,
@@ -38,7 +39,6 @@ impl ParseError {
 /// Keying an error while a format walks its tree, from the leaf up.
 impl ParseError {
     /// The error as seen from the table entry `key`, the error's key nested under it.
-    #[must_use]
     pub(crate) fn under_key(self, key: &str) -> Self {
         let key = match self.key.as_deref() {
             None => key.to_string(),
@@ -50,7 +50,6 @@ impl ParseError {
     }
 
     /// The error as seen from the array element `index`, the error's key nested under it.
-    #[must_use]
     pub(crate) fn under_index(self, index: usize) -> Self {
         let key = match self.key.as_deref() {
             None => format!("[{index}]"),
@@ -108,6 +107,7 @@ impl Error for ParseError {
 /// The ways text can fail to parse.
 #[derive(Debug, Error)]
 #[non_exhaustive]
+#[must_use]
 pub enum ParseErrorKind {
     /// A `${` with no `}` closing it.
     #[error("unterminated placeholder: expected '}}' to close '${{'")]

@@ -32,14 +32,14 @@ fn parse_reports_origin() {
     let error = Defaults::parse::<crate::Toml>("defaults.toml", "a = ")
         .expect_err("the document does not parse");
 
+    let ConfigErrorKind::Parse { origin, source } = error.kind() else {
+        panic!("expected a parse error, got {error:?}");
+    };
+    assert_eq!(*origin, Origin::Memory("defaults.toml".into()));
+    assert!(matches!(source, TemplateError::Bare(_)), "{source:?}");
     assert!(
-        matches!(
-            error.kind(),
-            ConfigErrorKind::Parse { origin, source: TemplateError::Bare(kind) }
-                if *origin == Origin::Memory("defaults.toml".into())
-                    && matches!(**kind, TemplateErrorKind::Syntax(_))
-        ),
-        "{error:?}"
+        matches!(source.kind(), TemplateErrorKind::Syntax(_)),
+        "{source:?}"
     );
 }
 
@@ -52,14 +52,14 @@ fn non_table_root_is_rejected() {
     let error = Defaults::parse::<crate::Json>("defaults.json", "[1]")
         .expect_err("an array root is not a base");
 
+    let ConfigErrorKind::Parse { origin, source } = error.kind() else {
+        panic!("expected a parse error, got {error:?}");
+    };
+    assert_eq!(*origin, Origin::Memory("defaults.json".into()));
+    assert!(matches!(source, TemplateError::Bare(_)), "{source:?}");
     assert!(
-        matches!(
-            error.kind(),
-            ConfigErrorKind::Parse { origin, source: TemplateError::Bare(kind) }
-                if *origin == Origin::Memory("defaults.json".into())
-                    && matches!(**kind, TemplateErrorKind::Message(_))
-        ),
-        "{error:?}"
+        matches!(source.kind(), TemplateErrorKind::Message(_)),
+        "{source:?}"
     );
     assert!(!error.to_string().contains('1'), "{error}");
 }

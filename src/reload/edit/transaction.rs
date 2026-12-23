@@ -166,7 +166,7 @@ fn secret_paths<S>(manager: &ConfigManager<S>, state: &State) -> SecretPaths {
 }
 
 /// Applies `edits` to `text` with the target's format and verifies the result: parsed again
-/// by the format that reads the file, it must be `expected`, or nothing is written
+/// by the target's format, it must be `expected`, or nothing is written
 /// ([`Verify`](WriteErrorKind::Verify)). Returns the edited text and the tree it reads as.
 fn edited<S: EditSet + ConfigFormats>(
     target: &WriteTarget,

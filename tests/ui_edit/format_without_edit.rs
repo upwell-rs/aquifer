@@ -1,3 +1,5 @@
+//! A set with a format that has no `Edit` is not an `EditSet`.
+
 use aquifer::format::{Cons, Decode, EditSet, Format, FormatError, FormatId, Nil};
 use serde::de::DeserializeOwned;
 

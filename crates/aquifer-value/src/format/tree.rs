@@ -18,6 +18,7 @@ const TOML_DATETIME: &str = "$__toml_private_datetime";
 
 /// A parsed document before its string leaves are parsed for placeholders.
 #[derive(Debug, PartialEq)]
+#[non_exhaustive]
 pub enum Raw {
     Null,
     Bool(bool),

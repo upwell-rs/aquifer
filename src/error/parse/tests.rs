@@ -12,11 +12,9 @@ fn an_unterminated_placeholder_keeps_its_kind_and_message() {
 
     let error = TemplateError::from(parsed);
 
+    assert!(matches!(error, TemplateError::Bare(_)), "{error:?}");
     assert!(
-        matches!(
-            &error,
-            TemplateError::Bare(kind) if matches!(**kind, TemplateErrorKind::UnterminatedPlaceholder)
-        ),
+        matches!(error.kind(), TemplateErrorKind::UnterminatedPlaceholder),
         "{error:?}"
     );
     assert_eq!(error.to_string(), message);
@@ -34,8 +32,9 @@ fn a_syntax_error_keeps_its_kind_message_and_source() {
 
     let error = TemplateError::from(parsed);
 
+    assert!(matches!(error, TemplateError::Bare(_)), "{error:?}");
     assert!(
-        matches!(&error, TemplateError::Bare(kind) if matches!(&**kind, TemplateErrorKind::Syntax(kept) if kept.format() == FormatId::new("fmt"))),
+        matches!(error.kind(), TemplateErrorKind::Syntax(kept) if kept.format() == FormatId::new("fmt")),
         "{error:?}"
     );
     assert_eq!(error.to_string(), message);
@@ -67,8 +66,9 @@ fn a_message_keeps_its_kind_and_text() {
 
     let error = TemplateError::from(parsed);
 
+    assert!(matches!(error, TemplateError::Bare(_)), "{error:?}");
     assert!(
-        matches!(&error, TemplateError::Bare(kind) if matches!(&**kind, TemplateErrorKind::Message(text) if text == "no such number")),
+        matches!(error.kind(), TemplateErrorKind::Message(text) if text == "no such number"),
         "{error:?}"
     );
     assert_eq!(error.to_string(), "no such number");
@@ -84,10 +84,11 @@ fn a_keyed_parse_error_is_located_at_its_key() {
     let error = TemplateError::from(parsed);
 
     assert!(
-        matches!(
-            &error,
-            TemplateError::At { path, kind } if path == "db.url" && matches!(**kind, TemplateErrorKind::UnterminatedPlaceholder)
-        ),
+        matches!(&error, TemplateError::At { path, .. } if path == "db.url"),
+        "{error:?}"
+    );
+    assert!(
+        matches!(error.kind(), TemplateErrorKind::UnterminatedPlaceholder),
         "{error:?}"
     );
     assert_eq!(

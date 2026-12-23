@@ -3,6 +3,8 @@
 
 #[cfg(feature = "toml")]
 mod toml {
+    //! Rendering TOML.
+
     use super::super::fixtures::{
         Refused, assert_refuses, assert_round_trips, common, duplicate_key, infinities,
         int_out_of_range, integral_floats, null_in_a_table, sorted, str, table,
@@ -61,6 +63,8 @@ mod toml {
 
 #[cfg(feature = "yaml")]
 mod yaml {
+    //! Rendering YAML.
+
     use super::super::fixtures::{
         assert_refuses, assert_round_trips, common, duplicate_key, infinities, int_out_of_range,
         integral_floats, nulls, roots, u64_ints,
@@ -150,6 +154,8 @@ mod json {
 
 #[cfg(feature = "json5")]
 mod json5 {
+    //! Rendering JSON5.
+
     use super::super::fixtures::{
         Refused, assert_refuses, assert_round_trips, common, duplicate_key, infinities,
         int_out_of_range, nulls, roots, table, u64_ints,
@@ -197,6 +203,8 @@ mod json5 {
 
 #[cfg(feature = "ron")]
 mod ron {
+    //! Rendering RON.
+
     use super::super::fixtures::{
         assert_refuses, assert_round_trips, common, duplicate_key, infinities, int_out_of_range,
         integral_floats, nulls, roots, u64_ints,

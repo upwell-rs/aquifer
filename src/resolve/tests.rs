@@ -115,12 +115,8 @@ fn a_provider_error_does_not_fall_back_to_the_inline_default() {
 
     let error = render("${DB_PASSWORD:fallback}", &chain).expect_err("provider error propagates");
 
-    let kind: &TemplateErrorKind = match &error {
-        TemplateError::Bare(kind) => kind,
-        TemplateError::At { kind, .. } => kind,
-    };
     assert!(
-        matches!(kind, TemplateErrorKind::Provider { key, .. } if key == "DB_PASSWORD"),
+        matches!(error.kind(), TemplateErrorKind::Provider { key, .. } if key == "DB_PASSWORD"),
         "{error:?}"
     );
     assert!(matches!(

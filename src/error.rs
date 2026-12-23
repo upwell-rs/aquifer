@@ -1,3 +1,5 @@
+//! Errors of parsing, placeholder resolution and typed reads.
+
 mod parse;
 
 use serde::de::{Expected, Unexpected};
@@ -12,6 +14,8 @@ use crate::provider::ProviderError;
 /// reads like `at 'server.port': cannot parse resolved value as u16`. Failures that occur
 /// before a node path is known (template parsing) surface the bare [`TemplateErrorKind`].
 #[derive(Debug, Error)]
+#[non_exhaustive]
+#[must_use]
 pub enum TemplateError {
     #[error("at '{path}': {kind}")]
     At {
@@ -38,6 +42,14 @@ impl TemplateError {
         TemplateError::At {
             path: path.into(),
             kind: Box::new(kind),
+        }
+    }
+
+    /// What went wrong, with or without a node path.
+    #[must_use]
+    pub fn kind(&self) -> &TemplateErrorKind {
+        match self {
+            Self::At { kind, .. } | Self::Bare(kind) => kind,
         }
     }
 }
@@ -103,6 +115,8 @@ fn unexpected_kind(unexpected: &Unexpected<'_>) -> &'static str {
 /// The specific failure, kept separate from path context so the same kind can be
 /// reported with or without a node path.
 #[derive(Debug, Error)]
+#[non_exhaustive]
+#[must_use]
 pub enum TemplateErrorKind {
     #[error("unterminated placeholder: expected '}}' to close '${{'")]
     UnterminatedPlaceholder,

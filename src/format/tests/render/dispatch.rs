@@ -101,7 +101,7 @@ fn a_set_of_built_in_formats_renders_with_the_claimant() {
     assert!(parse::<Toml>(&yml).is_err(), "{yml}");
 }
 
-/// With both JSON features on, `.json` renders with `sonic-rs`, as it parses: a tree neither can
+/// With both JSON features on, `.json` renders with `sonic-rs`: a tree neither can
 /// write is refused by `SonicJson`. Naming `Json` first prefers `serde_json`.
 #[cfg(all(feature = "json", feature = "sonic-rs"))]
 #[test]

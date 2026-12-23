@@ -38,6 +38,7 @@ pub fn claims<S: FormatSet>(extension: &str) -> bool {
 /// Parses `text` with the format of `S` that reads `extension` files, or `None` when none
 /// claims it. That is the first [lenient](Format::LENIENT) claimant, or else the first one: with
 /// `Json5` in the set, it reads `.json` files too.
+#[must_use = "the document may not have parsed"]
 pub fn parse_by_extension<S: ConfigFormats>(
     extension: &str,
     text: &str,
@@ -46,12 +47,14 @@ pub fn parse_by_extension<S: ConfigFormats>(
 }
 
 /// Parses `text` with the first format of `S`, or `None` when the set is empty.
+#[must_use = "the document may not have parsed"]
 pub fn parse_first<S: ConfigFormats>(text: &str) -> Option<Result<ConfigValue, ParseError>> {
     S::id(0).map(|_| parse_at::<S>(0, text))
 }
 
 /// Parses `text` with the first format of `S` whose id is `id`, or `None` when no format of the
 /// set has it.
+#[must_use = "the document may not have parsed"]
 pub fn parse_by_id<S: ConfigFormats>(
     id: FormatId,
     text: &str,

@@ -1,6 +1,5 @@
 //! Static edit sets: a [`FormatSet`] whose formats all [`Edit`]. Editing recurses through the
-//! list's types and compares format ids, as parsing compares extensions, so it dispatches
-//! statically too.
+//! list's types and compares format ids, so it dispatches statically.
 
 use super::{Edit, Edits};
 use crate::format::{Cons, FormatId, FormatSet, Nil};
@@ -19,6 +18,7 @@ use crate::write::WriteError;
 pub trait EditSet: FormatSet {
     /// Applies `edits` to `text` with the format of the set whose id is `format`, or `None`
     /// when no format of the set has that id.
+    #[must_use = "the edits may have been refused"]
     fn edit(format: FormatId, text: &str, edits: &Edits) -> Option<Result<String, WriteError>>;
 }
 

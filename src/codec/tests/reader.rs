@@ -5,13 +5,6 @@ use super::{arr, int, read, s, table};
 use crate::{Codec, ResolverChain};
 use crate::{ConfigValue, NodeKind, TemplateError, TemplateErrorKind};
 
-fn kind(error: &TemplateError) -> &TemplateErrorKind {
-    match error {
-        TemplateError::Bare(kind) => kind,
-        TemplateError::At { kind, .. } => kind,
-    }
-}
-
 fn path(error: &TemplateError) -> Option<&str> {
     match error {
         TemplateError::At { path, .. } => Some(path),
@@ -55,7 +48,7 @@ fn a_full_placeholder_takes_the_type_the_accessor_asks_for() {
     assert_eq!(as_str.expect("a string"), "8080");
     let error = as_bool.expect_err("not a bool");
     assert!(
-        matches!(kind(&error), TemplateErrorKind::ParseAs { target: "bool" }),
+        matches!(error.kind(), TemplateErrorKind::ParseAs { target: "bool" }),
         "{error:?}"
     );
 }
@@ -71,7 +64,7 @@ fn a_templated_leaf_reads_only_as_a_string() {
     let error = as_int.expect_err("templated text is not an integer");
     assert!(
         matches!(
-            kind(&error),
+            error.kind(),
             TemplateErrorKind::PartialInNonString { target: "u64" }
         ),
         "{error:?}"
@@ -84,7 +77,7 @@ fn int_narrows_and_names_the_target_type() {
 
     let error = narrowed.expect_err("300 is out of range for u8");
     assert!(
-        matches!(kind(&error), TemplateErrorKind::OutOfRange { target: "u8" }),
+        matches!(error.kind(), TemplateErrorKind::OutOfRange { target: "u8" }),
         "{error:?}"
     );
 }
@@ -109,7 +102,7 @@ fn get_reads_a_field_or_its_absent_value() {
     assert_eq!(optional.expect("absent Option reads None"), None);
     let error = required.expect_err("an absent u16 is missing");
     assert!(
-        matches!(kind(&error), TemplateErrorKind::Missing),
+        matches!(error.kind(), TemplateErrorKind::Missing),
         "{error:?}"
     );
     assert_eq!(path(&error), Some("outer.absent"));
@@ -124,7 +117,7 @@ fn field_and_get_on_a_node_that_is_not_a_table() {
     let error = get.expect_err("a scalar is not a table");
     assert!(
         matches!(
-            kind(&error),
+            error.kind(),
             TemplateErrorKind::TypeMismatch {
                 expected: "table",
                 found: "integer"
@@ -205,7 +198,7 @@ fn config_value_decodes_the_raw_unresolved_subtree() {
     assert!(resolved.is_empty());
     let error = absent.expect_err("an absent ConfigValue is missing");
     assert!(
-        matches!(kind(&error), TemplateErrorKind::Missing),
+        matches!(error.kind(), TemplateErrorKind::Missing),
         "{error:?}"
     );
 }

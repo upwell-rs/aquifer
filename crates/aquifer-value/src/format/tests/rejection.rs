@@ -34,7 +34,10 @@ impl Format for Nesting {
 
 impl<T: DeserializeOwned> Decode<T> for Nesting {
     fn decode(_bytes: &[u8]) -> Result<T, FormatError> {
-        parse::<OwnReason>("").expect_err("the inner document repeats a key");
+        assert!(
+            parse::<OwnReason>("").is_err(),
+            "the inner document repeats a key"
+        );
 
         Err(FormatError::syntax(Self::ID).with_source(std::io::Error::other(REPEATED)))
     }

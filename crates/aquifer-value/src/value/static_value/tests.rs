@@ -1,3 +1,5 @@
+//! Static trees and their conversion to `ConfigValue`.
+
 use super::*;
 use crate::StrKind;
 

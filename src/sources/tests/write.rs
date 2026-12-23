@@ -15,7 +15,7 @@ use crate::sources::engine::{Run, run_overriding};
 use crate::sources::write::{Candidate, ReadOverride, default_target, targets};
 use crate::sources::{File, Files, Flow, Narrowing, Phase, Plan, Source, WriteTarget};
 
-/// The candidate for `path`, read with `F`.
+/// The candidate for `path`, written with `F`.
 fn candidate<F: Format>(path: impl Into<PathBuf>, present: bool) -> Candidate {
     Candidate {
         target: WriteTarget::new(path, F::ID),

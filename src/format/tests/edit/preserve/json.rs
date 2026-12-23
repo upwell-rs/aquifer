@@ -127,6 +127,8 @@ fn an_empty_text_is_a_new_json_document() {
 
 #[cfg(feature = "json5")]
 mod json5 {
+    //! Preserving edits of JSON5.
+
     use super::*;
     use crate::Json5;
 

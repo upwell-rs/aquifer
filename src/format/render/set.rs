@@ -1,5 +1,6 @@
 //! Static render sets: a [`FormatSet`] whose formats all [`Render`]. Rendering by extension
-//! recurses through the list's types exactly as parsing does, so it dispatches statically too.
+//! recurses through the list's types to the format that writes the extension, so it dispatches
+//! statically.
 
 use super::RenderError;
 use crate::ConfigValue;
@@ -16,6 +17,7 @@ use crate::format::{Cons, FormatSet, Key, Nil, Render};
 pub trait RenderSet: FormatSet {
     /// Renders `value` with the format of the set that writes `extension` files (without the
     /// dot; matched exactly), or `None` when none claims it.
+    #[must_use = "the value may not have rendered"]
     fn render_by_extension(
         extension: &str,
         value: &ConfigValue,

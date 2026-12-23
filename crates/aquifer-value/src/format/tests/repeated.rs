@@ -1,6 +1,8 @@
 //! A table holds a key once, in every format: a repeated key is an error at any depth that names
 //! neither the key nor a value, and so is a null key.
 
+#[cfg(any(feature = "toml", feature = "yaml"))]
+use super::reads;
 use super::syntax::{PLANTED, assert_rejects_without_quoting};
 use super::syntax_error;
 #[cfg(any(feature = "toml", feature = "yaml"))]
@@ -38,24 +40,20 @@ fn assert_repeats<F: Format + ConfigFormats>(
     );
 }
 
-/// The tree of `document`, which repeats no key.
 #[cfg(any(feature = "toml", feature = "yaml"))]
-fn reads<F: Format + ConfigFormats>(document: &str) -> ConfigValue {
-    parse::<F>(document).expect("the document repeats no key")
-}
-
-#[cfg(any(feature = "toml", feature = "yaml"))]
-fn table(entries: &[(&str, ConfigValue)]) -> ConfigValue {
+fn table(entries: Vec<(&str, ConfigValue)>) -> ConfigValue {
     ConfigValue::Table(
         entries
-            .iter()
-            .map(|(key, value)| (key.to_string(), value.clone()))
+            .into_iter()
+            .map(|(key, value)| (key.to_string(), value))
             .collect(),
     )
 }
 
 #[cfg(feature = "toml")]
 mod toml {
+    //! Repeated keys in TOML.
+
     use super::*;
     use crate::format::Toml;
 
@@ -75,16 +73,19 @@ mod toml {
 
         assert_eq!(
             reads::<Toml>("a.b = 1\na.c = 1\n"),
-            table(&[("a", table(&[("b", one.clone()), ("c", one.clone())]))])
+            table(vec![(
+                "a",
+                table(vec![("b", one.clone()), ("c", one.clone())])
+            )])
         );
         assert_eq!(
             reads::<Toml>("[a.b]\nx = 1\n[a]\nc = 1\n[a.d]\nx = 1\n"),
-            table(&[(
+            table(vec![(
                 "a",
-                table(&[
-                    ("b", table(&[("x", one.clone())])),
+                table(vec![
+                    ("b", table(vec![("x", one.clone())])),
                     ("c", one.clone()),
-                    ("d", table(&[("x", one)])),
+                    ("d", table(vec![("x", one)])),
                 ])
             )])
         );
@@ -93,6 +94,8 @@ mod toml {
 
 #[cfg(feature = "yaml")]
 mod yaml {
+    //! Repeated and null keys in YAML.
+
     use super::*;
     use crate::format::Yaml;
 
@@ -119,15 +122,18 @@ mod yaml {
     /// have set.
     #[test]
     fn a_yaml_merge_key_beside_an_override_repeats_no_key() {
-        let base = table(&[("x", ConfigValue::Int(1))]);
+        let base = table(vec![("x", ConfigValue::Int(1))]);
 
         let parsed = reads::<Yaml>("base: &base {x: 1}\nmain:\n  <<: *base\n  x: 2\n");
 
         assert_eq!(
             parsed,
-            table(&[
+            table(vec![
                 ("base", base.clone()),
-                ("main", table(&[("<<", base), ("x", ConfigValue::Int(2))])),
+                (
+                    "main",
+                    table(vec![("<<", base), ("x", ConfigValue::Int(2))])
+                ),
             ])
         );
     }
@@ -167,6 +173,8 @@ fn a_repeated_json5_key_is_an_error() {
 
 #[cfg(feature = "ron")]
 mod ron {
+    //! Repeated and null keys in RON.
+
     use super::*;
     use crate::format::Ron;
 

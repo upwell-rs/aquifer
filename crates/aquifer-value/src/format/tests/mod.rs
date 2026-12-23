@@ -39,6 +39,8 @@ mod repeated;
 ))]
 mod serde_formats;
 mod set;
+#[cfg(any(feature = "toml", feature = "yaml", feature = "ron"))]
+mod shapes;
 #[cfg(any(
     feature = "toml",
     feature = "yaml",
@@ -117,4 +119,10 @@ fn reason_of<F: Format + ConfigFormats>(document: &str) -> Option<&'static str> 
     let error = parse::<F>(document).expect_err("the document does not parse");
 
     syntax_error(&error).reason()
+}
+
+/// The tree of `document`, which `F` reads.
+#[cfg(any(feature = "toml", feature = "yaml"))]
+fn reads<F: Format + ConfigFormats>(document: &str) -> ConfigValue {
+    parse::<F>(document).expect("the document parses")
 }

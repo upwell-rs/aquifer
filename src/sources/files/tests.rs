@@ -1,3 +1,5 @@
+//! Files: searches, exact paths and the format each is read with.
+
 #[cfg(feature = "profiles")]
 mod profile;
 

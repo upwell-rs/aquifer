@@ -57,14 +57,6 @@ fn resolvers(pairs: &[(&str, &str)]) -> ResolverChain {
     ResolverChain(vec![Box::new(MapResolver(map))])
 }
 
-/// The failure kind behind a `TemplateError`, regardless of path context.
-fn kind(error: &TemplateError) -> &TemplateErrorKind {
-    match error {
-        TemplateError::At { kind, .. } => kind,
-        TemplateError::Bare(kind) => kind,
-    }
-}
-
 #[test]
 fn full_placeholder_coerces_to_target_scalar_type() {
     #[derive(Debug, Deserialize)]
@@ -124,7 +116,7 @@ fn partial_placeholder_into_non_string_is_rejected() {
     let error = from_value::<Cfg>(&tree, &chain).unwrap_err();
 
     assert!(matches!(
-        kind(&error),
+        error.kind(),
         TemplateErrorKind::PartialInNonString { target: "u16" }
     ));
 }
@@ -157,7 +149,7 @@ fn missing_placeholder_without_default_errors() {
     let error = from_value::<Cfg>(&tree, &chain).unwrap_err();
 
     assert!(matches!(
-        kind(&error),
+        error.kind(),
         TemplateErrorKind::MissingPlaceholder { key } if key == "NOPE"
     ));
 }
@@ -175,7 +167,7 @@ fn out_of_range_full_placeholder_errors() {
     let error = from_value::<Cfg>(&tree, &chain).unwrap_err();
 
     assert!(matches!(
-        kind(&error),
+        error.kind(),
         TemplateErrorKind::OutOfRange { target: "u8", .. }
     ));
 }
@@ -242,7 +234,7 @@ fn resolution_cycle_is_detected() {
     let error = from_value::<Cfg>(&tree, &chain).unwrap_err();
 
     assert!(matches!(
-        kind(&error),
+        error.kind(),
         TemplateErrorKind::ResolutionCycle { .. }
     ));
 }
@@ -274,7 +266,7 @@ fn long_linear_chain_fails_with_depth_error_not_overflow() {
     let error = from_value::<Cfg>(&owned, &chain).unwrap_err();
 
     assert!(matches!(
-        kind(&error),
+        error.kind(),
         TemplateErrorKind::ResolutionDepthExceeded { .. }
     ));
 }
@@ -300,7 +292,7 @@ fn exponential_fan_out_stops_at_a_deterministic_resource_budget() {
     let error = from_value::<Cfg>(&tree, &resolvers(&[])).unwrap_err();
 
     assert!(matches!(
-        kind(&error),
+        error.kind(),
         TemplateErrorKind::ResolutionBudgetExceeded { .. }
             | TemplateErrorKind::RenderedOutputTooLarge { .. }
     ));
@@ -322,7 +314,7 @@ fn rendered_output_budget_is_aggregate_across_one_typed_binding() {
     let error = from_value::<Cfg>(&tree, &resolvers(&[])).unwrap_err();
 
     assert!(matches!(
-        kind(&error),
+        error.kind(),
         TemplateErrorKind::RenderedOutputTooLarge { .. }
     ));
 }

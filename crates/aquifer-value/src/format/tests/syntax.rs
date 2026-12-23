@@ -94,6 +94,8 @@ fn a_zero_line_or_column_is_no_location() {
 
 #[cfg(feature = "toml")]
 mod toml {
+    //! Syntax errors in TOML.
+
     use super::*;
     use crate::format::Toml;
 
@@ -201,6 +203,8 @@ mod toml {
 
 #[cfg(feature = "yaml")]
 mod yaml {
+    //! Syntax errors in YAML.
+
     use super::*;
     use crate::format::Yaml;
 
@@ -232,6 +236,8 @@ mod yaml {
 
 #[cfg(feature = "json")]
 mod json {
+    //! Syntax errors in JSON.
+
     use super::*;
     use crate::format::Json;
 
@@ -255,6 +261,8 @@ mod json {
 
 #[cfg(feature = "sonic-rs")]
 mod sonic {
+    //! Syntax errors in JSON through `sonic-rs`.
+
     use super::*;
     use crate::format::SonicJson;
 
@@ -290,6 +298,8 @@ fn json_documents() -> [String; 5] {
 
 #[cfg(feature = "json5")]
 mod json5 {
+    //! Syntax errors in JSON5.
+
     use super::*;
     use crate::format::Json5;
 
@@ -320,6 +330,8 @@ mod json5 {
 
 #[cfg(feature = "ron")]
 mod ron {
+    //! Syntax errors in RON.
+
     use super::*;
     use crate::format::Ron;
 

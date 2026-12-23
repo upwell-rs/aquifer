@@ -1,4 +1,4 @@
-//! The serde tree shared by the JSON, JSON5, RON and sonic-rs formats.
+//! The serde tree shared by every format.
 
 use serde::Deserialize;
 use serde::de::IntoDeserializer;
@@ -34,21 +34,21 @@ fn a_repeated_key_is_an_error() {
 }
 
 #[test]
-fn an_integer_past_i128_is_an_error_without_its_value() {
-    let error = Raw::deserialize(U128Deserializer::<ValueError>::new(u128::MAX))
+fn an_integer_past_u64_is_an_error_without_its_value() {
+    let past = u128::from(u64::MAX) + 1;
+
+    let error = Raw::deserialize(U128Deserializer::<ValueError>::new(past))
         .expect_err("the integer does not fit");
 
-    assert!(
-        !error.to_string().contains(&u128::MAX.to_string()),
-        "{error}"
-    );
+    assert!(!error.to_string().contains(&past.to_string()), "{error}");
 }
 
 #[test]
-fn an_integer_within_i128_reads_as_an_integer() {
-    let raw = Raw::deserialize(U128Deserializer::<ValueError>::new(7)).expect("the integer fits");
+fn an_integer_within_u64_reads_as_an_integer() {
+    let raw = Raw::deserialize(U128Deserializer::<ValueError>::new(u128::from(u64::MAX)))
+        .expect("the integer fits");
 
-    assert_eq!(raw, Raw::Int(7));
+    assert_eq!(raw, Raw::Int(i128::from(u64::MAX)));
 }
 
 #[test]

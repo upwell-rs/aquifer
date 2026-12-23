@@ -1,3 +1,5 @@
+//! A reloader whose formats cannot edit has no `edit_file`.
+
 use aquifer::format::{Cons, Decode, Format, FormatError, FormatId, Nil};
 use aquifer::{ConfigManager, Reloader};
 use serde::de::DeserializeOwned;
