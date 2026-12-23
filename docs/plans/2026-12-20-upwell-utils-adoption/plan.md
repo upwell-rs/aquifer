@@ -796,3 +796,6 @@ aquifer:
     ignored. With `json5` on, `.json` files are read as JSON5.
 - **`json5` is the second documented exception in `AGENTS.md` (2026-12-23).** "Features only add
   API" named `serde-blanket` alone, while this plan lets `json5` read `.json` files.
+- **Rejection reasons (2026-12-23, review of T7).** Why the tree refused a document is recorded on
+  the decoding thread (`format/rejection.rs`), not looked for in the parser's text, which can quote
+  the document. A custom format that decodes on another thread gets no reason, only the error.
