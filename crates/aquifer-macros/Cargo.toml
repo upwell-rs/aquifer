@@ -33,6 +33,8 @@ json = ["aquifer-value?/json"]
 json5 = ["aquifer-value?/json5"]
 ron = ["aquifer-value?/ron"]
 sonic-rs = ["aquifer-value?/sonic-rs"]
+# Forwarded by `aquifer`'s `float_roundtrip`: `defaults!` reads a float as `Json` does at runtime.
+float_roundtrip = ["aquifer-value?/float_roundtrip"]
 
 [dependencies]
 aquifer-value = { workspace = true, optional = true }

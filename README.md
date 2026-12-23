@@ -151,6 +151,14 @@ also comments, trailing commas and unquoted keys. They are still written as stri
 `SonicJson` or `Json`, whenever one of those is on. Writing a setting back to such a file keeps
 its comments.
 
+### Exact floats: `float_roundtrip`
+
+Without the `float_roundtrip` feature, `Json` may read a float slightly off, usually by one bit,
+mostly one with 16 or 17 significant digits. Saving such a float to a file `Json` reads is then
+refused with `WriteErrorKind::Verify`, and nothing is written. With the feature, every float
+decodes to the nearest `f64`. It turns on no format. Parsing floats gets slower for every user of
+`serde_json` in the build, since cargo shares its features.
+
 A format of your own needs `Format` and serde decoding, and no aquifer trait:
 
 ```rust,ignore
@@ -329,7 +337,9 @@ if !report.shadowed.is_empty() {
   again).
 - **Checked.** A path through a non-table, a field a bound type declares as `Secret<T>`, a
   `${…}` template in the file (unless the edit calls `replace_templates()`), and a value the
-  format cannot write are refused. The written text must read back as the edit.
+  format cannot write are refused. The written text must read back as the edit (`Verify`
+  otherwise; see [`float_roundtrip`](#exact-floats-float_roundtrip) for long decimals in
+  JSON).
 - **In place.** Every built-in format keeps the file's comments and layout around the change. A
   format of your own is written back once it implements `Edit`, for example with `Rewrite`, which
   writes the whole file anew.
@@ -347,6 +357,7 @@ if !report.shadowed.is_empty() {
 | `json5` | no | `format::json5` and `Json5` (`.json5`, `json5`), which joins the `Enabled` format set and takes over reading `.json` files from `Json` and `SonicJson`, so they may use JSON5 syntax. `.json` files are still written as strict JSON when `json` or `sonic-rs` is on. |
 | `ron` | no | `format::ron` and `Ron` (`.ron`, `ron`), which joins the `Enabled` format set. |
 | `sonic-rs` | no | `format::sonic` and `SonicJson` (`.json`, `sonic-rs`), which joins the `Enabled` format set ahead of `Json`: with both on, `.json` files parse with `sonic-rs`. With `json5` on, `Json5` reads them, and `sonic-rs` still writes them. |
+| `float_roundtrip` | no | `Json` decodes every float to the nearest `f64` (`serde_json`'s `float_roundtrip`). Turns on no format. See [Exact floats](#exact-floats-float_roundtrip). |
 | `profiles` | no | `ProfilePlan`, `Select` and `Selector`: a root file, optionally chosen by an environment such as `APP_ENV`, then the profiles selected beside it (CLI, environment variable, or a key in the root file), and the files each one includes. |
 | `watch` | no | `watch::NotifyWatcher` and `Reloader::watch()`: reload when a config file changes (`notify`), with no async runtime. |
 | `tokio` | no | `aquifer::tokio`: `ReloadDriver` on a tokio runtime and a `SIGHUP` trigger (`tokio`). |

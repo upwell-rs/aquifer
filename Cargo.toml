@@ -71,6 +71,10 @@ json5 = ["aquifer-value/json5", "aquifer-macros?/json5", "upwell-format/json5"]
 ron = ["aquifer-value/ron", "aquifer-macros?/ron", "upwell-format/ron"]
 # `format::sonic` and `SonicJson` (`.json`, ahead of `Json`), via `sonic-rs`.
 sonic-rs = ["aquifer-value/sonic-rs", "aquifer-macros?/sonic-rs", "upwell-format/sonic-rs"]
+# `Json` decodes every float to the nearest `f64`, via `serde_json`'s feature of the same name,
+# which cargo shares with the whole build and which makes parsing floats slower. Turns on no
+# format.
+float_roundtrip = ["aquifer-value/float_roundtrip", "aquifer-macros?/float_roundtrip", "upwell-format/float_roundtrip"]
 # `ProfilePlan`, `Select` and `Selector`: a root file chosen by an environment, then the
 # profiles selected beside it.
 profiles = []
@@ -110,7 +114,7 @@ zeroize = ["dep:zeroize", "upwell-secret/zeroize"]
 [package.metadata.docs.rs]
 # Every feature but `serde-blanket`, which takes the built-in `Codec` impls away (the gates'
 # `cargo lint`, `just test` and `just doc` use the same list).
-features = ["toml", "yaml", "json", "json5", "ron", "sonic-rs", "profiles", "watch", "tokio", "dirs", "serde", "derive", "embed", "validate", "write", "zeroize"]
+features = ["toml", "yaml", "json", "json5", "ron", "sonic-rs", "float_roundtrip", "profiles", "watch", "tokio", "dirs", "serde", "derive", "embed", "validate", "write", "zeroize"]
 
 [dependencies]
 aquifer-macros = { workspace = true, optional = true }

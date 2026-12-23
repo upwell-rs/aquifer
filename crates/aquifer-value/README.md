@@ -9,6 +9,10 @@ trait and the static `FormatSet`s are those of
 [upwell-format](https://crates.io/crates/upwell-format), re-exported here. Any type that implements
 its `Format` and `Decode<T>` for every `T: DeserializeOwned` loads as a config format.
 
+The `float_roundtrip` feature, off by default and adding no format, makes `Json` decode every float
+to the nearest `f64`, at the cost of slower float parsing for every user of `serde_json` in the
+build.
+
 A table holds each key once, in every format: a repeated key is an error, and so is a null one. An
 error never holds the document's text, nor the parser's own error, which quotes it.
 

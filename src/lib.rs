@@ -25,6 +25,12 @@
 //! key once, so a repeated key is an error, and with the `json5` feature `.json` files are read
 //! by `Json5`. A format of your own implements [`Format`] and [`Decode`].
 //!
+//! The `float_roundtrip` feature, off by default and adding no format, makes `Json` decode every
+//! float to the nearest `f64`. Without it, a float with many digits may read slightly off, and
+//! saving one to a file `Json` reads is refused with `WriteErrorKind::Verify`, with nothing
+//! written. With it, parsing floats is slower for every user of `serde_json` in the build, since
+//! cargo shares its features.
+//!
 //! The parser's substitution failure type is [`TemplateError`]; loading and reading report
 //! [`ConfigError`]; reloads report [`ReloadError`]; writing a tree back to text with a
 //! [`Render`] format reports [`RenderError`]. With the `write` feature, writing settings back

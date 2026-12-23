@@ -11,6 +11,8 @@ mod edit;
     feature = "sonic-rs"
 ))]
 mod empty;
+#[cfg(feature = "json")]
+mod floats;
 #[cfg(any(
     feature = "toml",
     feature = "yaml",

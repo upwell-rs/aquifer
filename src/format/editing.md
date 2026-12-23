@@ -6,6 +6,12 @@ file through its format's [`Edit`], which opens the text as a [`Document`]. The 
 keep a file's comments and layout; their editors are `upwell-format`'s, re-exported here. A set
 whose formats all edit is an [`EditSet`].
 
+The written text must read back as the edit, or nothing is written and the edit fails with
+[`WriteErrorKind::Verify`](crate::WriteErrorKind::Verify). Without the `float_roundtrip` feature,
+`Json` may read a float with many digits slightly off, so saving one to a file it reads fails this
+way. The feature makes `Json` decode every float to the nearest `f64`; parsing floats then gets
+slower for every user of `serde_json` in the build, since cargo shares its features.
+
 A format of your own implements [`Edit`] to be written back. [`Rewrite`] is a ready document that
 decodes the file, changes the tree and encodes it again, so it loses comments and layout. It needs
 [`Encode<Value>`](Encode) for the writer, which is `Rewrite`'s second parameter: name the format
