@@ -66,3 +66,20 @@ fn an_edit_that_does_not_read_back_as_recorded_is_not_written() {
         "old"
     );
 }
+
+#[cfg(feature = "ron")]
+#[test]
+fn a_string_set_over_a_ron_unit_variant_is_not_written() {
+    let document = "(\n    mode: Dark,\n)\n";
+    let dir = TempDir::new().expect("create a temp dir");
+    let path = write(dir.path(), "config.ron", document);
+    let reloader = reloader::<crate::Ron>(File::new(&path, crate::Ron).writable());
+
+    let failed = reloader.edit_file(|file| file.set("mode", "Light"));
+
+    assert!(matches!(
+        failed.expect_err("a variant stays a variant").kind(),
+        WriteErrorKind::Verify { target } if target.path == path
+    ));
+    assert_eq!(text(&path), document);
+}
