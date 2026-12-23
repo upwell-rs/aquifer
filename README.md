@@ -340,7 +340,7 @@ if !report.shadowed.is_empty() {
 | `toml` | yes | `format::toml` and `Toml`, which joins the `Enabled` format set. |
 | `yaml` | no | `format::yaml` and `Yaml` (`serde_yaml_ng`), which joins the `Enabled` format set. |
 | `json` | no | `format::json` and `Json` (`.json`, `serde_json`), which joins the `Enabled` format set. |
-| `json5` | no | `format::json5` and `Json5` (`.json5`, `json5`), which joins the `Enabled` format set and also reads `.json` files. |
+| `json5` | no | `format::json5` and `Json5` (`.json5`, `json5`), which joins the `Enabled` format set and takes over reading `.json` files from `Json` and `SonicJson`, so they may use JSON5 syntax. `.json` files are still written as strict JSON when `json` or `sonic-rs` is on. |
 | `ron` | no | `format::ron` and `Ron` (`.ron`, `ron`), which joins the `Enabled` format set. |
 | `sonic-rs` | no | `format::sonic` and `SonicJson` (`.json`, `sonic-rs`), which joins the `Enabled` format set ahead of `Json`: with both on, `.json` files parse with `sonic-rs`. With `json5` on, `Json5` reads them, and `sonic-rs` still writes them. |
 | `profiles` | no | `ProfilePlan`, `Select` and `Selector`: a root file, optionally chosen by an environment such as `APP_ENV`, then the profiles selected beside it (CLI, environment variable, or a key in the root file), and the files each one includes. |
