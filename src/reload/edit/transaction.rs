@@ -134,7 +134,9 @@ fn candidate<'c>(
 }
 
 /// The file's own tree: `text` read as the file is loaded, or an empty table for an
-/// absent file, which the edit creates.
+/// absent file, which the edit creates. A file that reads as null, such as an empty YAML file,
+/// is an empty table too: its editor takes it as a new document, and refuses to set a key in one
+/// that spells out `null`.
 fn parse<S: EditSet + ConfigFormats>(
     candidate: &Candidate,
     text: Option<&str>,
@@ -144,6 +146,7 @@ fn parse<S: EditSet + ConfigFormats>(
     };
 
     match read_as::<S>(candidate, text) {
+        Some(Ok(ConfigValue::Null)) => Ok(ConfigValue::Table(Vec::new())),
         Some(Ok(tree)) => Ok(tree),
         Some(Err(source)) => Err(WriteErrorKind::Parse {
             path: candidate.target.path.clone(),

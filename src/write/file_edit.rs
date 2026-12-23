@@ -103,17 +103,19 @@ impl FileEdit<'_> {
     }
 
     /// Removes `path` from this file. `false` when the file does not hold it. Removing a secret
-    /// or a template is allowed, since it writes neither.
+    /// or a template is allowed, since it writes neither. A removal the file's editor refuses is
+    /// [`Edit`](WriteErrorKind::Edit), and is not recorded.
     pub fn remove(&mut self, path: &str) -> Result<bool, WriteError> {
         let segments = segments(path)?;
 
-        if !tree::remove(&mut self.tree, &segments) {
+        if tree::get(&self.tree, &segments).is_none() {
             return Ok(false);
         }
 
         self.edits.remove(&segments);
+        self.replay_last()?;
 
-        Ok(true)
+        Ok(tree::remove(&mut self.tree, &segments))
     }
 
     /// Lets later `set`s replace a `${…}` template in the file instead of failing with
@@ -140,11 +142,7 @@ impl FileEdit<'_> {
                 path: path.to_string(),
             })?;
 
-        if let Err(error) = self.replay() {
-            self.edits.undo();
-
-            return Err(error);
-        }
+        self.replay_last()?;
 
         tree::set(&mut self.tree, segments, value)
             .map_err(|depth| not_a_table(path, segments, depth).into())
@@ -188,10 +186,19 @@ impl FileEdit<'_> {
         Ok(())
     }
 
-    /// Replays every recorded edit with the file's format, so a value the format cannot write
-    /// is refused now, with the format's own [`FormatError`](crate::FormatError).
-    fn replay(&self) -> Result<(), WriteError> {
-        (self.edit)(self.target, self.text, &self.edits).map(drop)
+    /// Replays every recorded edit with the file's format, so an operation the format cannot
+    /// write is refused now, with the format's own [`FormatError`](crate::FormatError). The last
+    /// edit, the only one not yet checked, is then taken back.
+    fn replay_last(&mut self) -> Result<(), WriteError> {
+        let replayed = (self.edit)(self.target, self.text, &self.edits);
+
+        if let Err(error) = replayed {
+            self.edits.undo();
+
+            return Err(error);
+        }
+
+        Ok(())
     }
 }
 
