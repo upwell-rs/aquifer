@@ -8,7 +8,8 @@ mod error;
     feature = "json",
     feature = "json5",
     feature = "ron",
-    feature = "sonic-rs"
+    feature = "sonic-rs",
+    feature = "write"
 ))]
 pub(super) mod limits;
 #[cfg(any(
@@ -32,5 +33,7 @@ mod set;
 ))]
 pub(super) mod writer;
 
+#[cfg(feature = "write")]
+pub(crate) use error::REPEATED_KEY;
 pub use error::{RenderError, RenderErrorKind};
 pub use set::RenderSet;

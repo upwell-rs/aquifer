@@ -104,6 +104,10 @@ pub use aquifer_value::format::{
 };
 pub use aquifer_value::{ParseError, ParseErrorKind};
 #[cfg(feature = "write")]
+pub(crate) use render::REPEATED_KEY;
+#[cfg(feature = "write")]
+pub(crate) use render::limits::check_at;
+#[cfg(feature = "write")]
 pub(crate) use render::node::Node;
 pub use render::{RenderError, RenderErrorKind, RenderSet};
 #[cfg(all(

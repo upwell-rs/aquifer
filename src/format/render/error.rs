@@ -48,6 +48,9 @@ impl RenderError {
     }
 }
 
+/// The reason for a table that holds a key twice.
+pub(crate) const REPEATED_KEY: &str = "the table repeats this key";
+
 /// Why a format cannot write a node, the reason of a [`RenderError`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
 #[non_exhaustive]
@@ -72,7 +75,7 @@ pub enum RenderErrorKind {
     RootNotTable,
 
     /// The table holds this key twice, which a document cannot express.
-    #[error("the table repeats this key")]
+    #[error("{}", REPEATED_KEY)]
     DuplicateKey,
 
     /// Any other reason, as a fixed description, so it can never carry a value.

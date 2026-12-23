@@ -89,28 +89,6 @@ pub(super) fn remove(root: &mut ConfigValue, path: &[&str]) -> bool {
     entries.len() != before
 }
 
-/// The path of the first key that a table in `value`, the node at `path`, holds twice: dotted
-/// keys, with `[index]` for array items.
-pub(super) fn repeated_key(path: &str, value: &ConfigValue) -> Option<String> {
-    match value {
-        ConfigValue::Table(entries) => entries.iter().enumerate().find_map(|(index, entry)| {
-            let (key, item) = entry;
-            let path = format!("{path}.{key}");
-
-            if entries[..index].iter().any(|(earlier, _)| earlier == key) {
-                return Some(path);
-            }
-
-            repeated_key(&path, item)
-        }),
-        ConfigValue::Array(items) => items
-            .iter()
-            .enumerate()
-            .find_map(|(index, item)| repeated_key(&format!("{path}[{index}]"), item)),
-        _ => None,
-    }
-}
-
 fn entry<'a>(entries: &'a [(String, ConfigValue)], segment: &str) -> Option<&'a ConfigValue> {
     entries
         .iter()

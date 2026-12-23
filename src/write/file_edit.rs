@@ -7,12 +7,9 @@ use serde::Serialize;
 use super::editor::EditFn;
 use super::{SecretPaths, WriteError, WriteErrorKind, tree};
 use crate::ConfigValue;
-use crate::format::{Edits, FormatError, Node};
+use crate::format::{Edits, FormatError, Limits, Node, REPEATED_KEY, check_at};
 use crate::managed::is_property_path;
 use crate::sources::WriteTarget;
-
-/// The reason for a value with a table that no document can hold.
-const REPEATED_KEY: &str = "the table repeats this key";
 
 /// The edits to one config file, checked as they are recorded against the file's own tree.
 ///
@@ -175,15 +172,14 @@ impl FileEdit<'_> {
             });
         }
 
-        if let Some(repeated) = tree::repeated_key(path, value) {
-            return Err(WriteErrorKind::Edit(
+        // Limits that allow everything leave the walk one thing to refuse: a repeated key.
+        check_at(Limits::ANY, self.target.format, path, value).map_err(|repeated| {
+            WriteErrorKind::Edit(
                 FormatError::data(self.target.format)
-                    .with_path(repeated)
+                    .with_path(repeated.path())
                     .with_reason(REPEATED_KEY),
-            ));
-        }
-
-        Ok(())
+            )
+        })
     }
 
     /// Replays every recorded edit with the file's format, so an operation the format cannot
