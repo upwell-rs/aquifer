@@ -96,35 +96,32 @@ fn a_secret_describes_its_inner_value() {
     assert!(matches!(schema, ValueSchema::Integer { signed: false }));
 }
 
-#[cfg(feature = "zeroize")]
-mod zeroize {
-    /// `Zeroizing<T>` is `Deserialize` but has no `Codec` of its own, so it binds through
-    /// serde.
-    #[cfg(feature = "serde")]
-    mod through_serde {
-        use ::zeroize::{ZeroizeOnDrop, Zeroizing};
+/// The serde path of a `Zeroizing` secret: a struct read through serde binds
+/// `Secret<Zeroizing<String>>`.
+#[cfg(all(feature = "zeroize", feature = "serde"))]
+mod zeroizing_through_serde {
+    use ::zeroize::{ZeroizeOnDrop, Zeroizing};
 
-        use super::super::*;
+    use super::*;
 
-        #[derive(Debug, serde::Deserialize)]
-        struct Wiped {
-            password: Secret<Zeroizing<String>>,
-        }
+    #[derive(Debug, serde::Deserialize)]
+    struct Wiped {
+        password: Secret<Zeroizing<String>>,
+    }
 
-        crate::codec_via_serde!(Wiped);
+    crate::codec_via_serde!(Wiped);
 
-        fn assert_zeroize_on_drop<T: ZeroizeOnDrop>() {}
+    fn assert_zeroize_on_drop<T: ZeroizeOnDrop>() {}
 
-        #[test]
-        fn a_zeroizing_secret_binds_from_a_placeholder_and_wipes_on_drop() {
-            let tree = ConfigValue::Table(vec![("password".to_string(), leaf("${DB_PASSWORD}"))]);
-            let resolvers = resolvers(&[("DB_PASSWORD", "hunter2")]);
+    #[test]
+    fn a_zeroizing_secret_binds_from_a_placeholder_and_wipes_on_drop() {
+        let tree = ConfigValue::Table(vec![("password".to_string(), leaf("${DB_PASSWORD}"))]);
+        let resolvers = resolvers(&[("DB_PASSWORD", "hunter2")]);
 
-            let wiped: Wiped = decode(&tree, &resolvers).expect("binds");
+        let wiped: Wiped = decode(&tree, &resolvers).expect("binds");
 
-            assert_eq!(wiped.password.expose().as_str(), "hunter2");
-            assert_eq!(format!("{wiped:?}"), "Wiped { password: Secret(..) }");
-            assert_zeroize_on_drop::<Secret<Zeroizing<String>>>();
-        }
+        assert_eq!(wiped.password.expose().as_str(), "hunter2");
+        assert_eq!(format!("{wiped:?}"), "Wiped { password: Secret(..) }");
+        assert_zeroize_on_drop::<Secret<Zeroizing<String>>>();
     }
 }

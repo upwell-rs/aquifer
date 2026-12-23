@@ -119,6 +119,9 @@ impl<T: Config> Binding for TypedBinding<T> {
 
 impl<T: Config> TypedBinding<T> {
     /// Stages `record` with the step that publishes it into this binding's cell.
+    ///
+    /// The step ignores whether the cell stored the record: one older than the cell's
+    /// generation is dropped on purpose.
     fn staged(&self, record: Arc<Published<T>>, changed: bool) -> StagedValue {
         let target = self.cell.clone();
         let published = Arc::clone(&record);
@@ -129,7 +132,6 @@ impl<T: Config> TypedBinding<T> {
             changed,
             publish: Box::new(move || {
                 if let Some(publisher) = target.upgrade() {
-                    // A record older than the cell's generation is dropped on purpose.
                     let _stored = publisher.publish(published);
                 }
             }),
