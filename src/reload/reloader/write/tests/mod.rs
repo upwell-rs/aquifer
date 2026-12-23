@@ -18,16 +18,36 @@ mod section;
 mod targets;
 mod verify;
 
+use std::path::Path;
 #[cfg(feature = "toml")]
 use std::path::PathBuf;
 
 #[cfg(feature = "toml")]
 use tempfile::TempDir;
 
+use crate::format::{ConfigFormats, EditSet};
 #[cfg(feature = "toml")]
 use crate::sources::Env;
+use crate::sources::Source;
+use crate::{ConfigManager, Reloader};
 #[cfg(feature = "toml")]
-use crate::{ConfigManager, Files, Reloader, Toml};
+use crate::{Files, Toml};
+
+/// A reloader of the set `S` over the one `source`.
+fn reloader<S: EditSet + ConfigFormats>(source: impl Source + Clone) -> Reloader<S> {
+    let manager = ConfigManager::builder()
+        .formats::<S>()
+        .source(source)
+        .load()
+        .expect("the load succeeds");
+
+    Reloader::new(manager)
+}
+
+/// The text of the file at `path`.
+fn text(path: &Path) -> String {
+    std::fs::read_to_string(path).expect("read the file")
+}
 
 /// A config directory whose writable `config.toml` a TOML reloader reads, under the
 /// environment layer `vars` (prefix `APP_`).

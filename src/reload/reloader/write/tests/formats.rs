@@ -6,41 +6,26 @@ use std::collections::BTreeMap;
 
 use tempfile::TempDir;
 
+use super::{reloader, text};
 use crate::format::{ConfigFormats, EditSet, Format};
 use crate::sources::File;
 use crate::sources::tests::write;
 use crate::write::WriteErrorKind;
-use crate::{ConfigManager, Reloader};
 
-/// A file of the format `F` holding `text`, and a reloader that may write it.
-fn reloader<F: Format + EditSet + ConfigFormats>(
-    dir: &TempDir,
-    format: F,
-    text: &str,
-) -> Reloader<F> {
-    let path = write(dir.path(), "config", text);
-    let manager = ConfigManager::builder()
-        .formats::<F>()
-        .source(File::new(path, format).writable())
-        .load()
-        .expect("the load succeeds");
-
-    Reloader::new(manager)
-}
-
-/// Edits `text` in the format `F` and checks what the file then holds. `text` has a comment
-/// (`comment`, when the format has them), a string `name`, a template `theme` and a table
+/// Edits `document` in the format `F` and checks what the file then holds. `document` has a line
+/// the edit does not touch (`kept`: a comment, or an oddly laid out line in a format without
+/// them), a string `name`, a template `theme` and a table
 /// `server` of `host`, `port` and the table `tls` of `cert` and `key`.
 fn assert_format<F: Format + EditSet + ConfigFormats + Copy>(
     format: F,
-    text: &str,
-    comment: Option<&str>,
+    document: &str,
+    kept: &str,
 ) {
-    assert_empty_strings(format, text);
+    assert_empty_strings(format, document);
 
     let dir = TempDir::new().expect("create a temp dir");
-    let path = dir.path().join("config");
-    let reloader = reloader(&dir, format, text);
+    let path = write(dir.path(), "config", document);
+    let reloader = reloader::<F>(File::new(&path, format).writable());
     let server = BTreeMap::from([("host", "new")]);
 
     reloader
@@ -50,7 +35,7 @@ fn assert_format<F: Format + EditSet + ConfigFormats + Copy>(
         })
         .expect("the edit commits");
 
-    let written = std::fs::read_to_string(&path).expect("read the file");
+    let written = text(&path);
     let get = |path: &str| reloader.get::<String>(path).ok();
 
     assert_eq!(
@@ -68,9 +53,7 @@ fn assert_format<F: Format + EditSet + ConfigFormats + Copy>(
         "{written}"
     );
 
-    if let Some(comment) = comment {
-        assert!(written.contains(comment), "{written}");
-    }
+    assert!(written.contains(kept), "{written}");
 
     std::fs::write(&path, "\u{1}hunter2 = [(\"").expect("break the file");
 
@@ -87,12 +70,12 @@ fn assert_format<F: Format + EditSet + ConfigFormats + Copy>(
     assert!(!shown.contains("hunter2"), "{shown}");
 }
 
-/// Sets empty strings in `text` (as [`assert_format`] takes it): over a value, as a new key,
+/// Sets empty strings in `document` (as [`assert_format`] takes it): over a value, as a new key,
 /// inside a table and inside an array, each in an edit of its own.
-fn assert_empty_strings<F: Format + EditSet + ConfigFormats + Copy>(format: F, text: &str) {
+fn assert_empty_strings<F: Format + EditSet + ConfigFormats + Copy>(format: F, document: &str) {
     let dir = TempDir::new().expect("create a temp dir");
-    let path = dir.path().join("config");
-    let reloader = reloader(&dir, format, text);
+    let path = write(dir.path(), "config", document);
+    let reloader = reloader::<F>(File::new(&path, format).writable());
     let server = BTreeMap::from([("host", "")]);
     let list = ["", "b", ""];
 
@@ -109,7 +92,7 @@ fn assert_empty_strings<F: Format + EditSet + ConfigFormats + Copy>(format: F, t
         .edit_file(|file| file.set("list", &list))
         .expect("the array commits");
 
-    let written = std::fs::read_to_string(&path).expect("read the file");
+    let written = text(&path);
 
     for key in ["name", "added", "server.host"] {
         assert_eq!(
@@ -128,11 +111,15 @@ fn assert_empty_strings<F: Format + EditSet + ConfigFormats + Copy>(format: F, t
     );
 }
 
+/// The line of [`JSON`] that only an editor which keeps the layout leaves as it is.
+#[cfg(any(feature = "json", feature = "sonic-rs"))]
+const ODD_LINE: &str = r#""theme" :    "${THEME:light}","#;
+
 /// The document of every JSON format, with no comment.
 #[cfg(any(feature = "json", feature = "sonic-rs"))]
 const JSON: &str = r#"{
   "name": "app",
-  "theme": "${THEME:light}",
+  "theme" :    "${THEME:light}",
   "server": {"host": "h", "port": 1, "tls": {"cert": "c", "key": "k"}}
 }
 "#;
@@ -143,7 +130,7 @@ fn a_toml_file_is_edited_in_place() {
     assert_format(
         crate::Toml,
         "# Settings\nname = \"app\"\ntheme = \"${THEME:light}\"\n\n[server]\nhost = \"h\"\nport = 1\n\n[server.tls]\ncert = \"c\"\nkey = \"k\"\n",
-        Some("# Settings"),
+        "# Settings",
     );
 }
 
@@ -153,20 +140,20 @@ fn a_yaml_file_is_edited_in_place() {
     assert_format(
         crate::Yaml,
         "# Settings\nname: app\ntheme: \"${THEME:light}\"\nserver:\n  host: h\n  port: 1\n  tls:\n    cert: c\n    key: k\n",
-        Some("# Settings"),
+        "# Settings",
     );
 }
 
 #[cfg(feature = "json")]
 #[test]
 fn a_json_file_is_edited_in_place() {
-    assert_format(crate::Json, JSON, None);
+    assert_format(crate::Json, JSON, ODD_LINE);
 }
 
 #[cfg(feature = "sonic-rs")]
 #[test]
 fn a_sonic_json_file_is_edited_in_place() {
-    assert_format(crate::SonicJson, JSON, None);
+    assert_format(crate::SonicJson, JSON, ODD_LINE);
 }
 
 #[cfg(feature = "json5")]
@@ -175,7 +162,7 @@ fn a_json5_file_is_edited_in_place() {
     assert_format(
         crate::Json5,
         "// Settings\n{\n  name: 'app',\n  theme: '${THEME:light}',\n  server: {host: 'h', port: 1, tls: {cert: 'c', key: 'k'}},\n}\n",
-        Some("// Settings"),
+        "// Settings",
     );
 }
 
@@ -185,6 +172,6 @@ fn a_ron_file_is_edited_in_place() {
     assert_format(
         crate::Ron,
         "// Settings\n(\n    name: \"app\",\n    theme: \"${THEME:light}\",\n    server: (host: \"h\", port: 1, tls: (cert: \"c\", key: \"k\")),\n)\n",
-        Some("// Settings"),
+        "// Settings",
     );
 }

@@ -1,32 +1,16 @@
 //! A `.json` file that `Json5` reads and `Json` writes: an edit reads the file as its source
 //! does, so its comments load and stay, and only strict values are written.
 
-use std::path::Path;
-
 use tempfile::TempDir;
 
-use crate::format::{ConfigFormats, EditSet};
+use super::{reloader, text};
+use crate::sources::File;
 use crate::sources::tests::write;
-use crate::sources::{File, Source};
 use crate::write::WriteErrorKind;
-use crate::{ConfigManager, Json, Json5, Reloader};
+use crate::{Json, Json5};
 
 /// A `.json` file only a JSON5 reader reads.
 const COMMENTED: &str = "// Settings\n{\n  \"mode\": \"light\", // the mode\n  \"size\": 1,\n}\n";
-
-fn reloader<S: EditSet + ConfigFormats>(source: impl Source + Clone) -> Reloader<S> {
-    let manager = ConfigManager::builder()
-        .formats::<S>()
-        .source(source)
-        .load()
-        .expect("the load succeeds");
-
-    Reloader::new(manager)
-}
-
-fn text(path: &Path) -> String {
-    std::fs::read_to_string(path).expect("read the file")
-}
 
 #[test]
 fn an_edit_keeps_the_comments_and_writes_strict_values() {
