@@ -589,7 +589,7 @@ aquifer:
 - [x] **T6 — the RON editor** — tier: standard; depends on: T5; branch `feat/format/523/ron-editor` in upwell-utils; files: new `crates/format/src/edit/ron/**`, `crates/format/src/edit/mod.rs` (module line);
   copy: aquifer `src/format/ron/edit/**` and its tests, moved with `&Value` in place of `&ConfigValue` and `FormatError` (path, reason, no source) in place of aquifer's errors; done when: `just check` and `cargo nextest run -p upwell-format --features edit,ron`
 - [ ] **T7 — aquifer parses through upwell-format** — tier: senior; depends on: T1, T6; branch `refactor/format/523/parse`; starts once `upwell-format` 0.2.0 is on crates.io; done when: `just check` passes
-  - [ ] **T7.1 — aquifer-value on upwell-format** — tier: senior (a cross-module change of public types, and the security rule on errors); files: `crates/aquifer-value/**`, workspace `Cargo.toml` (`upwell-format = "0.2"`);
+  - [x] **T7.1 — aquifer-value on upwell-format** — tier: senior (a cross-module change of public types, and the security rule on errors); files: `crates/aquifer-value/**`, workspace `Cargo.toml` (`upwell-format = "0.2"`);
     adds:
     - Approach → Parsing for aquifer-value: `Raw` extended, `ConfigFormats`, the free set functions (reading through `find_reader`, `writer_by_extension` through `find_writer`), the aquifer `Enabled`, and `ParseErrorKind::Syntax(FormatError)` through one redacting conversion;
     - the format files deleted;
@@ -764,3 +764,11 @@ aquifer:
   - JSON5 nested deeper than 128 levels is an error. RON's sequence and map keys name the path
     instead of a line, and its byte strings are data errors.
   - A table whose only entry is `$__toml_private_datetime` with a string reads as that string.
+- **T7.1 as built (2026-12-23).**
+  - TOML tables stay sorted by key, as today. "Accepted changes" expected document order, but
+    `toml` sorts unless its `preserve_order` feature is on, and it stays off.
+  - A repeated key has a location in TOML, RON and YAML (YAML: the start of the table), and none
+    in JSON, sonic-json and JSON5, whose data errors carry none in upwell-format.
+  - `ConfigFormats` has a second bound, `DecodeSet<Narrow>`: the tree with `i64` integers, used
+    for formats whose `LIMITS` hold no larger ones. Serde formats meet it by themselves.
+  - `ParseError` boxes its kind, to keep `Result` small.
