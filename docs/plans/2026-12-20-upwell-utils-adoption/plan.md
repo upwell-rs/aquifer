@@ -812,7 +812,7 @@ aquifer:
     and after the change, with that format, or with the writer when the reloader's set lacks it.
   - A `set` of a table that repeats a key is refused at the key; `Edits` would keep the last one.
   - `WriteErrorKind::Render` stays, as "Accepted changes" says, but no edit fails with it any more.
-  - Layout: TOML keeps CRLF, RON writes a new table or document as a struct, and a YAML map emptied
+  - Layout: TOML keeps the CRLF of existing lines (a new line ends in `\n`, upwell-utils#18), RON writes a new table or document as a struct, and a YAML map emptied
     and filled again in one edit becomes flow style.
   - Newly accepted: JSON5 floats with no fraction, and removing an integer key in YAML. Newly
     refused: a string set over a bare RON unit variant, which would not read back.
@@ -828,3 +828,14 @@ aquifer:
   format, before this plan too: `ConfigStr::parse("")` had no segment where `ConfigStr::literal("")`
   has one, so the two never compared equal. `crates/aquifer-value/src/parse.rs` changes with it,
   outside T8's files. The same round does the tidying T7's gate deferred (F38, F39).
+- **T8's review round (2026-12-23).** The review found faults that were there before this plan too;
+  the branch fixes them, outside T8's files where needed.
+  - A source whose whole document reads as null, such as an empty or commented-out YAML file, wiped
+    every layer below it. It now adds nothing, for profile selection too. A null below a key still
+    replaces.
+  - Such a file could not be edited; it is now edited like a new one. A file that spells out `null`
+    is refused with `WriteErrorKind::Edit`, where it was `NotATable`.
+  - `FileEdit::remove` checks the removal at once; a refused one used to fail the next `set`.
+  - New opt-in feature `float_roundtrip`, an owner decision (Q53): `Json` reads every float exactly.
+    Without it, saving some long decimals is refused with `Verify` and the file stays as it was. It
+    is the third documented exception in `AGENTS.md`.
