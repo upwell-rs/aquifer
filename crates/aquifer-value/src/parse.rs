@@ -1,3 +1,5 @@
+//! The `${key}` placeholder grammar: parsing a string into segments, and rendering them back.
+
 use std::iter::Peekable;
 use std::str::Chars;
 

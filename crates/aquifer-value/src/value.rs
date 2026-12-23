@@ -1,3 +1,5 @@
+//! The config value tree, the form every source format is read into, and its string leaves.
+
 use crate::error::ParseError;
 use crate::parse;
 

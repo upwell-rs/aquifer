@@ -51,6 +51,12 @@ impl Encode<Value> for Lines {
                 return Err(refused().with_path(key.clone()));
             };
 
+            if key.contains(['=', '\n', '\r']) || item.contains(['\n', '\r']) {
+                let split = refused().with_reason("a line cannot hold this entry");
+
+                return Err(split.with_path(key.clone()));
+            }
+
             text.push_str(&format!("{key}={item}\n"));
         }
 
@@ -82,7 +88,8 @@ reloader.edit_file(|file| file.set("mode", "dark"))?;
 assert_eq!(std::fs::read_to_string(&path)?, "mode=dark\nhome=${HOME:/root}\n");
 assert_eq!(reloader.get::<String>("mode")?, "dark");
 
-let refused = reloader.edit_file(|file| file.set("size", &1)).unwrap_err();
+let refused = reloader.edit_file(|file| file.set("size", &1))
+    .expect_err("the format holds only strings");
 
 assert_eq!(
     refused.to_string(),

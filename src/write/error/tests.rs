@@ -1,3 +1,5 @@
+//! What a write error shows, and that it never has a source that could quote the file.
+
 use std::error::Error;
 use std::mem::size_of;
 

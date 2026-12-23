@@ -1,3 +1,5 @@
+//! How a secret is read, and that nothing formats its value.
+
 use std::collections::HashMap;
 
 use super::*;
