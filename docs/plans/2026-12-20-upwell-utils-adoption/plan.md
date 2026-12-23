@@ -688,7 +688,8 @@ aquifer:
   offset + 1 (`Location::of_offset` counts text). Xml writes under a fixed `<root>` element so
   a map root encodes, decodes into typed targets only, and ignores content after the root;
   Form writes flat maps only; Cbor reports a misplaced break or reserved simple value as Data
-  (the last three are documented, with code fixes in the follow-up issue).
+  (the last three are documented; the Xml and Cbor fixes are in upwell-rs/upwell-utils#18, and
+  Form's limit is by design).
 - **T5 editing (owner answers 2026-12-21).** `Rewrite` gains a writer parameter,
   `Rewrite<F, W = Pretty<F>>`, because a format outside upwell-format cannot implement
   `Encode<Value>` for `Pretty<TheirFormat>` (E0117). `Edits` gains public `set_paths()` and
@@ -726,7 +727,7 @@ aquifer:
 
 - **T6 gate extended (Q26, Q27, 2026-12-21).** After two follow-ups, T6's gate still had B7 (syntax-error locations in files with enum-keyed maps) open, and two related faults: B6 (tables written as maps where the file holds a struct) and B8 (enum variants in new values written as strings). The owner chose to fix all three in one more round and one more follow-up. The RON editor now writes struct syntax and bare variant names wherever the surrounding text shows them, instead of documenting the map form.
 
-- **T6 gate extended again (Q28, Q29, 2026-12-21).** The extra follow-up confirmed B6 to B8 fixed. It also found B9: a table set to the value it already holds lost its comments when it held an enum variant, a regression of that round. The owner allowed one last round for B9, for a new document's root written as a struct (B10), and for three missing tests (M3, added without a further review). Two rare faults, `{}` for empty tables in a struct and a quoted wrong-type key on a whole-map replace, go to the follow-up issue.
+- **T6 gate extended again (Q28, Q29, 2026-12-21).** The extra follow-up confirmed B6 to B8 fixed. It also found B9: a table set to the value it already holds lost its comments when it held an enum variant, a regression of that round. The owner allowed one last round for B9, for a new document's root written as a struct (B10), and for three missing tests (M3, added without a further review). Two rare faults, `{}` for empty tables in a struct and a quoted wrong-type key on a whole-map replace, go to the follow-up issue, upwell-rs/upwell-utils#18.
 
 - **T6 B13 (Q30, 2026-12-22).** The last follow-up confirmed B9 and B10 fixed but found that the RON editor did not recognise tuples, so a tuple holding an enum value was rewritten as a list when set to its own value, losing comments and its type. The owner chose to fix it and have the bug reviewer check it once more.
 
@@ -742,3 +743,9 @@ aquifer:
   (`fix/format/523/editor-review`, upwell-utils#20). YAML edits are now checked by reading the
   result back, and TOML inline tables are edited as text. The whole stack (#9, #10, #13 to #17,
   #20) merged on 2026-12-23. T7 waits for the release of `upwell-format` 0.2.0.
+- **T1 breaking changes (review of 2026-12-23).** Accepted while only `0.1.0-pre.1` is out, and
+  listed in T1's pull request:
+  - `Live::get()` returns a `LiveGuard`; code that needs an `Arc<T>` calls `Live::snapshot()`.
+  - `Secret<T>` implements `Deserialize` only with the `serde` feature on. Before, it always did.
+  - `Live` and `Secret` are the types of `upwell-live` and `upwell-secret`, so a breaking release
+    of either is a breaking change of aquifer's API.
