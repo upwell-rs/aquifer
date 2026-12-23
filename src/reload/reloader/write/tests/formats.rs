@@ -120,7 +120,9 @@ fn assert_empty_strings<F: Format + EditSet + ConfigFormats + Copy>(format: F, t
     }
 
     assert_eq!(
-        reloader.get::<Vec<String>>("list").expect("the list is set"),
+        reloader
+            .get::<Vec<String>>("list")
+            .expect("the list is set"),
         list,
         "{written}"
     );
