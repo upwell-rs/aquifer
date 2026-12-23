@@ -62,6 +62,14 @@ pub(crate) fn ensure_path_mut<'a>(
     Some(current)
 }
 
+/// Merges a source's whole `document` into `base`. A null one, such as an empty YAML file, holds
+/// no setting and leaves `base` as it is; a null below a key still replaces.
+pub(crate) fn merge_document(base: &mut ConfigValue, document: ConfigValue) {
+    if !matches!(document, ConfigValue::Null) {
+        merge_into(base, document);
+    }
+}
+
 /// Deep-merges `overlay` into `base`: tables recurse key-by-key, every other value
 /// (scalar or array) replaces the base value wholesale.
 pub(crate) fn merge_into(base: &mut ConfigValue, overlay: ConfigValue) {
