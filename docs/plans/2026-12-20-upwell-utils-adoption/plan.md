@@ -618,7 +618,7 @@ aquifer:
     - re-exports of `Edit`, `Document`, `Edits`, `EditSet` and `Rewrite` from `upwell_format::edit` at today's paths;
     - an `Enabled: EditSet` compile-time assertion.
     done when: `just check`
-- [ ] **Review** — `workflow:review` passes on the whole change
+- [x] **Review** — `workflow:review` passes on the whole change
 
 ## Deviations
 
