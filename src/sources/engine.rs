@@ -10,7 +10,7 @@ use super::plan::{Context, Flow, Phase, Plan, Probe, Read, Request, Requests, Ro
 use super::source::Source;
 #[cfg(feature = "write")]
 use super::write::{Candidate, ReadOverride};
-use crate::format::FormatSet;
+use crate::format::ConfigFormats;
 use crate::managed::{BaseLayer, ConfigError, ConfigErrorKind, merge_into};
 use crate::{ConfigValue, ResolverChain, WatchHint};
 
@@ -58,7 +58,7 @@ impl From<Failed> for ConfigError {
 /// [`MAX_ROUNDS`] is [`ConfigErrorKind::RoundLimit`], and layering a probe of another run is
 /// [`ConfigErrorKind::UnknownProbe`]. Every error comes as a [`Failed`] with the hints recorded
 /// before it.
-pub(crate) fn run<S: FormatSet, P: Plan<S>>(
+pub(crate) fn run<S: ConfigFormats, P: Plan<S>>(
     plan: P,
     phase: Phase,
     resolvers: &ResolverChain,
@@ -70,7 +70,7 @@ pub(crate) fn run<S: FormatSet, P: Plan<S>>(
 /// Like [`run`], with `staged` in place of the disk for the source whose write target is its
 /// file.
 #[cfg(feature = "write")]
-pub(crate) fn run_overriding<S: FormatSet, P: Plan<S>>(
+pub(crate) fn run_overriding<S: ConfigFormats, P: Plan<S>>(
     plan: P,
     phase: Phase,
     resolvers: &ResolverChain,
@@ -85,7 +85,7 @@ pub(crate) fn run_overriding<S: FormatSet, P: Plan<S>>(
 }
 
 /// Runs `plan` into `layers`.
-fn run_in<S: FormatSet, P: Plan<S>>(
+fn run_in<S: ConfigFormats, P: Plan<S>>(
     mut plan: P,
     phase: Phase,
     resolvers: &ResolverChain,
@@ -110,7 +110,7 @@ fn run_in<S: FormatSet, P: Plan<S>>(
 
 /// Runs `plan`'s rounds into `layers` until it is done. A failing round's own watch hints
 /// are kept; the requests it queued are not handled.
-fn rounds<S: FormatSet, P: Plan<S>>(
+fn rounds<S: ConfigFormats, P: Plan<S>>(
     plan: &mut P,
     layers: &mut Layers,
     phase: Phase,

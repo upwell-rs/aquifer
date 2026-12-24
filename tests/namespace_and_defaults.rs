@@ -53,14 +53,6 @@ fn resolvers(pairs: &[(&str, &str)]) -> ResolverChain {
     ResolverChain(vec![Box::new(MapResolver(map))])
 }
 
-/// The failure kind behind a `TemplateError`, regardless of path context.
-fn kind(error: &TemplateError) -> &TemplateErrorKind {
-    match error {
-        TemplateError::At { kind, .. } => kind,
-        TemplateError::Bare(kind) => kind,
-    }
-}
-
 #[test]
 fn namespace_key_resolves_from_the_resolver_chain() {
     #[derive(Debug, Deserialize)]
@@ -104,7 +96,7 @@ fn unknown_namespace_key_errors() {
     let error = from_value::<Cfg>(&tree, &chain).unwrap_err();
 
     assert!(matches!(
-        kind(&error),
+        error.kind(),
         TemplateErrorKind::UnknownNamespaceKey { key } if key == "@nope"
     ));
 }
@@ -125,7 +117,7 @@ fn namespace_key_never_consults_the_config_tree() {
     let error = from_value::<Cfg>(&tree, &chain).unwrap_err();
 
     assert!(matches!(
-        kind(&error),
+        error.kind(),
         TemplateErrorKind::UnknownNamespaceKey { .. }
     ));
 }

@@ -3,7 +3,7 @@
 use std::marker::PhantomData;
 
 use super::{Document, surgery};
-use crate::format::Render;
+use crate::format::{ConfigFormats, Render, parse};
 use crate::write::{WriteError, WriteErrorKind};
 use crate::{ConfigValue, TemplateError};
 
@@ -17,14 +17,14 @@ pub struct Rewrite<F> {
     format: PhantomData<fn() -> F>,
 }
 
-impl<F: Render> Rewrite<F> {
+impl<F: Render + ConfigFormats> Rewrite<F> {
     /// Opens `text` by parsing it with `F`. A text that is empty or only whitespace is a new,
     /// empty document.
     pub fn open(text: &str) -> Result<Self, TemplateError> {
         let tree = if text.trim().is_empty() {
             ConfigValue::Table(Vec::new())
         } else {
-            F::parse(text)?
+            parse::<F>(text)?
         };
 
         Ok(Self {

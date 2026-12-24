@@ -41,7 +41,7 @@ println!("port {}", server.get().port);
 |---|---|
 | `/` (root) | `aquifer`, the configuration core. |
 | `crates/aquifer-macros` | `#[derive(Config)]` and `defaults!`, re-exported as `aquifer::Config` and `aquifer::defaults!`. |
-| `crates/aquifer-value` | The `ConfigValue` tree, `${…}` templates, `Format`, format sets and the built-in parsers, re-exported by `aquifer` at its own paths. `defaults!` parses with it at compile time. |
+| `crates/aquifer-value` | The `ConfigValue` tree, `${…}` templates and the reading of documents into it with [`upwell-format`](https://crates.io/crates/upwell-format)'s formats and sets, re-exported by `aquifer` at its own paths. `defaults!` parses with it at compile time. |
 | `crates/*` | Companion crates for heavy dependencies, as they are split out (aquifer#11). Formats and profiles are features of `aquifer` instead. |
 
 The root crate holds two layers. The **parser** is the format-agnostic core: a normalized
@@ -138,6 +138,42 @@ A cycle is an error, and a file two profiles include merges again in the later p
 their serde names, types, docs, defaults and declaration positions, so editor tooling can
 offer completions and validation without running the application. `#[config(path = "..")]`
 also declares where the type lives, for `get_declared` and the other `*_declared` APIs.
+
+## Formats
+
+A format is a type from [`upwell-format`](https://crates.io/crates/upwell-format), re-exported by
+aquifer, that decodes text through serde. Every format reads into the same tree, and a table
+holds each key once: a repeated key is an error in every format, and so is a null one. A syntax
+error gives the format, the location and at most a fixed reason, never the file's text.
+
+With the `json5` feature, `.json` files are read by `Json5`, which reads everything JSON does and
+also comments, trailing commas and unquoted keys. They are still written as strict JSON, by
+`SonicJson` or `Json`, whenever one of those is on.
+
+A format of your own needs `Format` and serde decoding, and no aquifer trait:
+
+```rust,ignore
+use aquifer::{ConfigManager, Decode, Format, FormatError, FormatId, Toml};
+use serde::de::DeserializeOwned;
+
+struct Lines;
+
+impl Format for Lines {
+    const ID: FormatId = FormatId::new("lines");
+    const EXTENSIONS: &'static [&'static str] = &["env"];
+}
+
+impl<T: DeserializeOwned> Decode<T> for Lines {
+    fn decode(bytes: &[u8]) -> Result<T, FormatError> {
+        // Drive `T::deserialize` with your parser's serde deserializer.
+    }
+}
+
+let manager = ConfigManager::builder().file("app.toml").formats::<(Toml, Lines)>().load()?;
+```
+
+Aquifer drops the source of every `FormatError`, since a parser's message quotes the document.
+The `aquifer::format` docs have a complete example.
 
 ## Reading values
 
@@ -304,9 +340,9 @@ if !report.shadowed.is_empty() {
 | `toml` | yes | `format::toml` and `Toml`, which joins the `Enabled` format set. |
 | `yaml` | no | `format::yaml` and `Yaml` (`serde_yaml_ng`), which joins the `Enabled` format set. |
 | `json` | no | `format::json` and `Json` (`.json`, `serde_json`), which joins the `Enabled` format set. |
-| `json5` | no | `format::json5` and `Json5` (`.json5`, `json5`), which joins the `Enabled` format set. |
+| `json5` | no | `format::json5` and `Json5` (`.json5`, `json5`), which joins the `Enabled` format set and takes over reading `.json` files from `Json` and `SonicJson`, so they may use JSON5 syntax. `.json` files are still written as strict JSON when `json` or `sonic-rs` is on. |
 | `ron` | no | `format::ron` and `Ron` (`.ron`, `ron`), which joins the `Enabled` format set. |
-| `sonic-rs` | no | `format::sonic` and `SonicJson` (`.json`, `sonic-rs`), which joins the `Enabled` format set ahead of `Json`: with both on, `.json` files parse with `sonic-rs`. |
+| `sonic-rs` | no | `format::sonic` and `SonicJson` (`.json`, `sonic-rs`), which joins the `Enabled` format set ahead of `Json`: with both on, `.json` files parse with `sonic-rs`. With `json5` on, `Json5` reads them, and `sonic-rs` still writes them. |
 | `profiles` | no | `ProfilePlan`, `Select` and `Selector`: a root file, optionally chosen by an environment such as `APP_ENV`, then the profiles selected beside it (CLI, environment variable, or a key in the root file), and the files each one includes. |
 | `watch` | no | `watch::NotifyWatcher` and `Reloader::watch()`: reload when a config file changes (`notify`), with no async runtime. |
 | `tokio` | no | `aquifer::tokio`: `ReloadDriver` on a tokio runtime and a `SIGHUP` trigger (`tokio`). |

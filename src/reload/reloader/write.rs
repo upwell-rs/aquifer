@@ -7,13 +7,13 @@ use serde::Serialize;
 
 use super::Reloader;
 use crate::ConfigPath;
-use crate::format::EditSet;
+use crate::format::{ConfigFormats, EditSet};
 use crate::reload::edit::{self, StagedEdit, WriteReport};
 use crate::sources::WriteTarget;
 use crate::sources::write::{default_target, targets};
 use crate::write::{FileEdit, WriteError};
 
-impl<S: EditSet> Reloader<S> {
+impl<S: EditSet + ConfigFormats> Reloader<S> {
     /// Where an edit without a path writes: the writable file with the highest precedence
     /// that is present, else the first writable file the plan requested. `None` when the
     /// committed run layered no writable file.

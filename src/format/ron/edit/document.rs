@@ -6,7 +6,7 @@ use super::locate::{Malformed, Node, Structure, Table, Value};
 use super::splice::{Layout, Splices};
 use super::{remove, set};
 use crate::error::TemplateErrorKind;
-use crate::format::{Document, Format, Ron, SyntaxError};
+use crate::format::{Document, Format, FormatError, Location, Ron, parse};
 use crate::write::{WriteError, WriteErrorKind};
 use crate::{ConfigValue, TemplateError};
 
@@ -32,7 +32,7 @@ impl RonDocument {
         let tokens = match lex(text) {
             Ok(tokens) => tokens,
             Err(LexError { offset, reason }) => {
-                Ron::parse(text)?;
+                parse::<Ron>(text)?;
 
                 return Err(syntax(text, offset, reason));
             }
@@ -40,7 +40,7 @@ impl RonDocument {
         let root = Structure::new(text, &tokens).root();
 
         if !matches!(root, Ok(None)) {
-            Ron::parse(text)?;
+            parse::<Ron>(text)?;
         }
 
         if root.is_err() {
@@ -146,21 +146,17 @@ fn shape(path: &[&str], reason: &'static str) -> WriteError {
 }
 
 /// The text no longer reads as the RON the editor understands: a gap in the editor, since
-/// [`RonDocument::open`] checked it with `Ron::parse`.
+/// [`RonDocument::open`] checked it with `parse::<Ron>`.
 fn unreadable(path: &[&str]) -> WriteError {
     shape(path, "the RON editor cannot read the document's structure")
 }
 
 /// A syntax error of RON at byte `offset` of `text`, with a fixed `reason`.
 fn syntax(text: &str, offset: usize, reason: &'static str) -> TemplateError {
-    let before = &text[..offset];
-    let line = before.matches('\n').count() + 1;
-    let column = before
-        .rfind('\n')
-        .map_or(before, |newline| &before[newline + 1..])
-        .chars()
-        .count()
-        + 1;
+    let location = Location::of_offset(text.as_bytes(), offset);
+    let error = FormatError::syntax(Ron::ID)
+        .with_location(location)
+        .with_reason(reason);
 
-    TemplateErrorKind::Syntax(SyntaxError::at(Ron::ID, line, column).with_reason(reason)).into()
+    TemplateErrorKind::Syntax(error).into()
 }

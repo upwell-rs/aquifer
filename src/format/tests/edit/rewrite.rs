@@ -2,7 +2,7 @@
 //! whole: the edited text reads back as the file's tree with the edits applied, and nothing else.
 
 use crate::ConfigValue;
-use crate::format::{Edit, EditSet, Edits, Render, surgery};
+use crate::format::{ConfigFormats, Edit, EditSet, Edits, Render, parse, surgery};
 use crate::write::{WriteErrorKind, same_tree};
 
 fn str(raw: &str) -> ConfigValue {
@@ -57,7 +57,7 @@ fn edit(edits: &mut Edits, tree: &mut ConfigValue) {
     edits.remove("name");
 }
 
-fn assert_rewrites<F: Edit + Render>() {
+fn assert_rewrites<F: Edit + Render + ConfigFormats>() {
     let text = F::render(&file()).expect("the format writes the file");
     let mut edits = Edits::new("config");
     let mut expected = file();
@@ -67,7 +67,7 @@ fn assert_rewrites<F: Edit + Render>() {
     let written = F::edit(F::ID, &text, &edits)
         .expect("the format is in its own set")
         .expect("the edit applies");
-    let read = F::parse(&written).expect("the edited text reads back");
+    let read = parse::<F>(&written).expect("the edited text reads back");
 
     assert!(
         same_tree(&read, &expected),
@@ -76,7 +76,7 @@ fn assert_rewrites<F: Edit + Render>() {
     );
 }
 
-fn assert_creates<F: Edit + Render>() {
+fn assert_creates<F: Edit + Render + ConfigFormats>() {
     let mut edits = Edits::new("config");
     let mut expected = ConfigValue::Table(Vec::new());
 
@@ -85,12 +85,12 @@ fn assert_creates<F: Edit + Render>() {
     let written = F::edit(F::ID, " \n", &edits)
         .expect("the format is in its own set")
         .expect("an empty text is a new document");
-    let read = F::parse(&written).expect("the new document reads back");
+    let read = parse::<F>(&written).expect("the new document reads back");
 
     assert!(same_tree(&read, &expected), "{}: {written}", F::ID);
 }
 
-fn assert_refuses_a_path_through_a_scalar<F: Edit + Render>() {
+fn assert_refuses_a_path_through_a_scalar<F: Edit + Render + ConfigFormats>() {
     let text = F::render(&file()).expect("the format writes the file");
     let mut edits = Edits::new("config");
 
@@ -111,7 +111,7 @@ fn assert_refuses_a_path_through_a_scalar<F: Edit + Render>() {
     );
 }
 
-fn assert_format<F: Edit + Render>() {
+fn assert_format<F: Edit + Render + ConfigFormats>() {
     assert_rewrites::<F>();
     assert_creates::<F>();
     assert_refuses_a_path_through_a_scalar::<F>();

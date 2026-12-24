@@ -48,10 +48,11 @@ fn the_lookup_budget_spans_native_and_serde_reads() {
     assert_eq!(native.expect("under budget").native.len(), 3_000);
     assert_eq!(bridged.expect("under budget").bridged.0.len(), 1_100);
     let error = combined.err().expect("the two halves share one budget");
+    assert!(matches!(error, TemplateError::Bare(_)), "{error:?}");
     assert!(
         matches!(
-            error,
-            TemplateError::Bare(TemplateErrorKind::ResolutionBudgetExceeded { limit: 4_096 })
+            error.kind(),
+            TemplateErrorKind::ResolutionBudgetExceeded { limit: 4_096 }
         ),
         "{error:?}"
     );

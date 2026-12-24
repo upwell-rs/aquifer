@@ -12,7 +12,8 @@ use crate::sources::engine::Failed;
 #[cfg(feature = "write")]
 use crate::sources::write::{Candidate, ReadOverride};
 use crate::{
-    Codec, ConfigError, ConfigOverlay, ConfigValue, Enabled, FormatSet, ReloadSummary, WatchHint,
+    Codec, ConfigError, ConfigFormats, ConfigOverlay, ConfigValue, Enabled, ReloadSummary,
+    WatchHint,
 };
 
 /// A binding whose value a staged reload changes.
@@ -45,7 +46,7 @@ struct Entry {
     staged: StagedValue,
 }
 
-impl<S: FormatSet> StagedReload<S> {
+impl<S: ConfigFormats> StagedReload<S> {
     /// Re-reads the configuration and stages every binding. A failure, of the re-read or of a
     /// binding, records the run's hints as the last failed reload's.
     pub(crate) fn prepare(

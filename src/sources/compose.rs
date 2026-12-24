@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use super::plan::{Flow, Nothing, Plan, Read, Requests, Round};
 use super::source::Source;
-use crate::format::{Enabled, FormatSet};
+use crate::format::{ConfigFormats, Enabled};
 use crate::managed::ConfigError;
 
 /// Runs `A` to completion, then `B`, so `B`'s layers win. `B` sees everything `A` merged in
@@ -31,7 +31,7 @@ impl<A, B> Chain<A, B> {
     }
 }
 
-impl<S: FormatSet, A: Plan<S>, B: Plan<S>> Plan<S> for Chain<A, B> {
+impl<S: ConfigFormats, A: Plan<S>, B: Plan<S>> Plan<S> for Chain<A, B> {
     /// A first plan that finishes having requested nothing hands the same round to the second,
     /// so an empty plan costs no round. Otherwise the second starts in the next round, where it
     /// sees those requests merged.
@@ -76,7 +76,7 @@ impl<S: FormatSet, A: Plan<S>, B: Plan<S>> Plan<S> for Chain<A, B> {
 #[derive(Clone, Default)]
 pub struct Sources(pub Vec<Arc<dyn Source>>);
 
-impl<S: FormatSet> Plan<S> for Sources {
+impl<S: ConfigFormats> Plan<S> for Sources {
     fn round(
         &mut self,
         _round: &Round<'_, S>,
@@ -102,14 +102,14 @@ impl fmt::Debug for Sources {
 /// how runtime code builds a list of plans. Only the plan is erased; `S` stays a type.
 pub struct BoxedPlan<S = Enabled>(Box<dyn ErasedPlan<S>>);
 
-impl<S: FormatSet> BoxedPlan<S> {
+impl<S: ConfigFormats> BoxedPlan<S> {
     /// Erases `plan`.
     pub fn new(plan: impl Plan<S>) -> Self {
         Self(Box::new(plan))
     }
 }
 
-impl<S: FormatSet> Clone for BoxedPlan<S> {
+impl<S: ConfigFormats> Clone for BoxedPlan<S> {
     fn clone(&self) -> Self {
         Self(self.0.clone_box())
     }
@@ -121,7 +121,7 @@ impl<S> fmt::Debug for BoxedPlan<S> {
     }
 }
 
-impl<S: FormatSet> Plan<S> for BoxedPlan<S> {
+impl<S: ConfigFormats> Plan<S> for BoxedPlan<S> {
     fn round(
         &mut self,
         round: &Round<'_, S>,
@@ -139,7 +139,7 @@ trait ErasedPlan<S>: Send + Sync {
     fn clone_box(&self) -> Box<dyn ErasedPlan<S>>;
 }
 
-impl<S: FormatSet, P: Plan<S>> ErasedPlan<S> for P {
+impl<S: ConfigFormats, P: Plan<S>> ErasedPlan<S> for P {
     fn round(
         &mut self,
         round: &Round<'_, S>,
@@ -157,7 +157,7 @@ impl<S: FormatSet, P: Plan<S>> ErasedPlan<S> for P {
 /// plan's layers win.
 pub struct Plans<S = Enabled>(pub Vec<BoxedPlan<S>>);
 
-impl<S: FormatSet> Plan<S> for Plans<S> {
+impl<S: ConfigFormats> Plan<S> for Plans<S> {
     /// Runs as a [`Chain`] of its plans. At round 0 the list folds into that chain, which keeps
     /// the progress between rounds that a plain list has no room for; folding it again is a
     /// no-op.
@@ -179,7 +179,7 @@ impl<S: FormatSet> Plan<S> for Plans<S> {
     }
 }
 
-impl<S: FormatSet> Clone for Plans<S> {
+impl<S: ConfigFormats> Clone for Plans<S> {
     fn clone(&self) -> Self {
         Self(self.0.clone())
     }

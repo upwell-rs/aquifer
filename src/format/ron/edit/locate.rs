@@ -1,5 +1,5 @@
 //! The structure of a lexed RON document: its root value, and the tables a path walks through,
-//! classified exactly as `Ron::parse` reads them.
+//! classified exactly as `parse::<Ron>` reads them.
 //!
 //! `ron` reads a map (`{ "key": … }`) and a struct with named fields (`Name(field: …)` or
 //! `(field: …)`) as a table, sees through `Some(…)`, reads a number range as a table of `start`
@@ -41,7 +41,7 @@ pub(super) struct Table {
 }
 
 impl Table {
-    /// The last entry named `name`, the one `Ron::parse` reads when a key repeats.
+    /// The last entry named `name`; a document that opened holds each key once.
     pub(super) fn entry(&self, name: &str) -> Option<&Entry> {
         self.entries.iter().rev().find(|entry| entry.name == name)
     }
@@ -50,7 +50,7 @@ impl Table {
 /// One `key: value` of a table.
 #[derive(Debug)]
 pub(super) struct Entry {
-    /// The key as `Ron::parse` reads it.
+    /// The key as `parse::<Ron>` reads it.
     pub(super) name: String,
     /// Where the key starts.
     pub(super) start: usize,
@@ -72,7 +72,7 @@ impl Entry {
 #[derive(Debug)]
 pub(super) enum Node {
     Table(Table),
-    /// A number range: a table to `Ron::parse`, but not one the editor writes into.
+    /// A number range: a table to `parse::<Ron>`, but not one the editor writes into.
     Range,
     /// Anything that is not a table.
     Other,
@@ -279,7 +279,7 @@ impl<'a> Structure<'a> {
     }
 }
 
-/// A map key as `Ron::parse` reads it: a plain string's text, or, for anything else (escapes,
+/// A map key as `parse::<Ron>` reads it: a plain string's text, or, for anything else (escapes,
 /// raw strings, characters, numbers, booleans), the key `ron` itself reads from a map of one.
 fn map_key(key: &str) -> Result<String, Malformed> {
     if let Some(plain) = key

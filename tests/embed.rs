@@ -119,7 +119,11 @@ mod tree {
 
     /// Asserts `defaults` loads into the same raw tree as `text` read by a `Memory` source of
     /// format `F`.
-    fn assert_same_as_runtime<F: aquifer::Format>(defaults: &Defaults, format: F, text: &str) {
+    fn assert_same_as_runtime<F: aquifer::Format + aquifer::ConfigFormats>(
+        defaults: &Defaults,
+        format: F,
+        text: &str,
+    ) {
         let runtime = ConfigManager::builder()
             .source(Memory::new(format, text))
             .load()

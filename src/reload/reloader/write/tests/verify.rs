@@ -1,12 +1,13 @@
 //! Verification: an editor whose output does not read back as the edit writes nothing.
 
+use serde::de::DeserializeOwned;
 use tempfile::TempDir;
 
-use crate::format::{Document, Edit, Format, FormatId};
+use crate::format::{Decode, Document, Edit, Format, FormatError, FormatId};
 use crate::sources::File;
 use crate::sources::tests::{Lines, write};
 use crate::write::{WriteError, WriteErrorKind};
-use crate::{ConfigManager, ConfigValue, ParseError, Reloader, TemplateError};
+use crate::{ConfigManager, ConfigValue, Reloader, TemplateError};
 
 /// Reads like [`Lines`], but its editor drops every edit and returns the text it opened.
 struct Forgetful;
@@ -14,9 +15,11 @@ struct Forgetful;
 impl Format for Forgetful {
     const ID: FormatId = FormatId::new("forgetful");
     const EXTENSIONS: &'static [&'static str] = &["lines"];
+}
 
-    fn parse(text: &str) -> Result<ConfigValue, ParseError> {
-        Lines::parse(text)
+impl<T: DeserializeOwned> Decode<T> for Forgetful {
+    fn decode(bytes: &[u8]) -> Result<T, FormatError> {
+        Lines::decode(bytes)
     }
 }
 

@@ -1,13 +1,17 @@
 //! Format tests. The test formats below parse any text, and render any tree, to their own id,
 //! so a test can tell which format of a set parsed or rendered a document. The parsing tests
-//! live with the parsers, in `aquifer-value`.
+//! live with the set functions, in `aquifer-value`.
 
 #[cfg(feature = "write")]
 mod edit;
 mod render;
 
-use super::{Format, FormatId, Render, RenderError};
-use crate::{ConfigValue, ParseError};
+use serde::de::DeserializeOwned;
+use serde::de::IntoDeserializer;
+use serde::de::value::{Error as ValueError, StrDeserializer};
+
+use super::{Decode, Format, FormatError, FormatId, Render, RenderError};
+use crate::ConfigValue;
 
 macro_rules! test_format {
     ($name:ident, $id:literal, [$($extension:literal),*]) => {
@@ -17,9 +21,13 @@ macro_rules! test_format {
         impl Format for $name {
             const ID: FormatId = FormatId::new($id);
             const EXTENSIONS: &'static [&'static str] = &[$($extension),*];
+        }
 
-            fn parse(_text: &str) -> Result<ConfigValue, ParseError> {
-                ConfigValue::parsed_str($id)
+        impl<T: DeserializeOwned> Decode<T> for $name {
+            fn decode(_bytes: &[u8]) -> Result<T, FormatError> {
+                let id: StrDeserializer<'_, ValueError> = $id.into_deserializer();
+
+                T::deserialize(id).map_err(|_| FormatError::data(Self::ID))
             }
         }
 

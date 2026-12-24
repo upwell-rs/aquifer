@@ -1,7 +1,7 @@
 error[E0277]: `Cons<NoEdit, Nil>` cannot write settings back
-  --> tests/ui_edit/format_without_edit.rs:20:19
+  --> tests/ui_edit/format_without_edit.rs:24:19
    |
-20 |     writes_back::<Cons<NoEdit, Nil>>();
+24 |     writes_back::<Cons<NoEdit, Nil>>();
    |                   ^^^^^^^^^^^^^^^^^ the trait `EditSet` is not implemented for `Cons<NoEdit, Nil>`
    |
    = note: every format of the set must implement `aquifer::format::Edit`; `type Document = Rewrite<Self>` rewrites whole documents with its `Render` impl
@@ -13,7 +13,7 @@ help: the trait `EditSet` is conditionally implemented for `Cons<H, Tl>`
    |         |
    |         unsatisfied requirement introduced here: `NoEdit: Edit`
 note: required by a bound in `writes_back`
-  --> tests/ui_edit/format_without_edit.rs:17:19
+  --> tests/ui_edit/format_without_edit.rs:21:19
    |
-17 | fn writes_back<S: EditSet>() {}
+21 | fn writes_back<S: EditSet>() {}
    |                   ^^^^^^^ required by this bound in `writes_back`

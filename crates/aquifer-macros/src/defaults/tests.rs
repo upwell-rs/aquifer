@@ -287,8 +287,12 @@ fn unknown_extension_names_features() {
         ("d.yml", "`yaml`", cfg!(feature = "yaml")),
         (
             "d.json",
-            "`sonic-rs` or `json`",
-            cfg!(any(feature = "json", feature = "sonic-rs")),
+            "`sonic-rs` or `json` or `json5`",
+            cfg!(any(
+                feature = "json",
+                feature = "json5",
+                feature = "sonic-rs"
+            )),
         ),
         ("d.json5", "`json5`", cfg!(feature = "json5")),
         ("d.ron", "`ron`", cfg!(feature = "ron")),
@@ -323,6 +327,17 @@ fn format_override() {
         "{a: 1, // a comment\n}",
         quote!(, format = Json5),
     );
+
+    assert!(
+        tokens.contains("(\"a\",::aquifer::StaticValue::Int(1))"),
+        "{tokens}"
+    );
+}
+
+#[cfg(feature = "json5")]
+#[test]
+fn a_json_file_is_read_by_json5() {
+    let tokens = expanded("defaults.json", "{a: 1, // a comment\n}", quote!());
 
     assert!(
         tokens.contains("(\"a\",::aquifer::StaticValue::Int(1))"),

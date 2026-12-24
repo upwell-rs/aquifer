@@ -4,7 +4,7 @@
 //! optional file deleted since is skipped, exactly as a fresh load would.
 
 use super::BaseLayer;
-use crate::format::FormatSet;
+use crate::format::ConfigFormats;
 use crate::sources::engine::{self, Failed, Run};
 #[cfg(feature = "write")]
 use crate::sources::write::{Candidate, ReadOverride};
@@ -37,7 +37,7 @@ impl Discovered {
 
 /// Runs `plan` over `base` with the format set `S` and returns what it read with the plan's
 /// final state. A failed run keeps the hints it reached.
-pub(super) fn read<S: FormatSet, P: Plan<S>>(
+pub(super) fn read<S: ConfigFormats, P: Plan<S>>(
     plan: P,
     phase: Phase,
     resolvers: &ResolverChain,
@@ -49,7 +49,7 @@ pub(super) fn read<S: FormatSet, P: Plan<S>>(
 /// Like [`read`], with `staged` in place of the disk for the source whose write target is
 /// its file.
 #[cfg(feature = "write")]
-pub(super) fn read_overriding<S: FormatSet, P: Plan<S>>(
+pub(super) fn read_overriding<S: ConfigFormats, P: Plan<S>>(
     plan: P,
     phase: Phase,
     resolvers: &ResolverChain,

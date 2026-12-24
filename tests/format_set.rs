@@ -8,8 +8,11 @@ use std::path::Path;
 
 use aquifer::sources::Origin;
 use aquifer::{
-    ConfigManager, ConfigValue, Cons, Enabled, Files, Format, FormatId, ParseError, Reloader,
+    ConfigFormats, ConfigManager, Cons, Decode, Enabled, Files, Format, FormatError, FormatId,
+    Reloader,
 };
+use serde::de::DeserializeOwned;
+use serde::de::value::{Error as ValueError, MapDeserializer};
 use tempfile::TempDir;
 
 /// `key = value` lines, each value a string leaf.
@@ -18,9 +21,11 @@ struct TestFormat;
 impl Format for TestFormat {
     const ID: FormatId = FormatId::new("test");
     const EXTENSIONS: &'static [&'static str] = &["test"];
+}
 
-    fn parse(text: &str) -> Result<ConfigValue, ParseError> {
-        parse_lines(text)
+impl<T: DeserializeOwned> Decode<T> for TestFormat {
+    fn decode(bytes: &[u8]) -> Result<T, FormatError> {
+        decode_lines(Self::ID, bytes)
     }
 }
 
@@ -30,28 +35,30 @@ struct Shadow;
 impl Format for Shadow {
     const ID: FormatId = FormatId::new("shadow");
     const EXTENSIONS: &'static [&'static str] = &["toml"];
+}
 
-    fn parse(text: &str) -> Result<ConfigValue, ParseError> {
-        parse_lines(text)
+impl<T: DeserializeOwned> Decode<T> for Shadow {
+    fn decode(bytes: &[u8]) -> Result<T, FormatError> {
+        decode_lines(Self::ID, bytes)
     }
 }
 
 /// The user's set: the test format ahead of every enabled built-in format.
 type Mine = Cons<TestFormat, Enabled>;
 
-fn parse_lines(text: &str) -> Result<ConfigValue, ParseError> {
-    let mut entries = Vec::new();
+fn decode_lines<T: DeserializeOwned>(format: FormatId, bytes: &[u8]) -> Result<T, FormatError> {
+    let text = std::str::from_utf8(bytes).map_err(|_| FormatError::syntax(format))?;
+    let entries = text
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| {
+            let (key, value) = line.split_once('=').expect("a `key = value` line");
 
-    for line in text.lines().filter(|line| !line.trim().is_empty()) {
-        let (key, value) = line.split_once('=').expect("a `key = value` line");
+            (key.trim(), value.trim())
+        });
 
-        entries.push((
-            key.trim().to_string(),
-            ConfigValue::parsed_str(value.trim())?,
-        ));
-    }
-
-    Ok(ConfigValue::Table(entries))
+    T::deserialize(MapDeserializer::<_, ValueError>::new(entries))
+        .map_err(|_| FormatError::data(format))
 }
 
 fn config_dir(files: &[(&str, &str)]) -> TempDir {
@@ -64,7 +71,7 @@ fn config_dir(files: &[(&str, &str)]) -> TempDir {
     dir
 }
 
-fn load<S: aquifer::FormatSet>(dir: &Path) -> ConfigManager<S> {
+fn load<S: ConfigFormats>(dir: &Path) -> ConfigManager<S> {
     ConfigManager::builder()
         .formats::<S>()
         .plan(Files::new(dir, "application"))

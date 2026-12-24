@@ -2,7 +2,10 @@
 //! format each lookup picks.
 
 use super::{Alpha, Beta, Delta, Epsilon, Gamma, Zeta, claimant, first};
-use crate::format::{Cons, Enabled, Format, FormatId, FormatSet, Nil};
+use crate::format::{
+    Cons, Enabled, Format, FormatId, FormatSet, Nil, extensions, first_id, parse_by_id,
+    writer_by_extension,
+};
 
 #[test]
 fn enabled_searches_the_enabled_formats_toml_first() {
@@ -11,7 +14,7 @@ fn enabled_searches_the_enabled_formats_toml_first() {
         (cfg!(feature = "yaml"), &["yaml", "yml"]),
         (cfg!(feature = "sonic-rs"), &["json"]),
         (cfg!(feature = "json"), &["json"]),
-        (cfg!(feature = "json5"), &["json5"]),
+        (cfg!(feature = "json5"), &["json5", "json"]),
         (cfg!(feature = "ron"), &["ron"]),
     ];
     let mut expected: Vec<&str> = Vec::new();
@@ -25,7 +28,7 @@ fn enabled_searches_the_enabled_formats_toml_first() {
         }
     }
 
-    assert_eq!(Enabled::extensions(), expected);
+    assert_eq!(extensions::<Enabled>(), expected);
     assert_eq!(
         Enabled::LEN,
         formats.iter().filter(|(enabled, _)| *enabled).count()
@@ -54,50 +57,50 @@ fn enabled_with_one_format_feature_is_that_format() {
 #[test]
 fn the_empty_set_claims_nothing() {
     assert_eq!(Nil::LEN, 0);
-    assert!(Nil::extensions().is_empty());
+    assert!(extensions::<Nil>().is_empty());
 }
 
 #[test]
 fn a_single_format_is_a_set_of_one() {
     assert_eq!(Alpha::LEN, 1);
-    assert_eq!(Alpha::extensions(), ["a", "shared"]);
+    assert_eq!(extensions::<Alpha>(), ["a", "shared"]);
 }
 
 #[test]
 fn a_cons_list_searches_its_head_first() {
     assert_eq!(<Cons<Gamma, Cons<Delta, Nil>>>::LEN, 2);
-    assert_eq!(<Cons<Gamma, Cons<Delta, Nil>>>::extensions(), ["c", "d"]);
+    assert_eq!(extensions::<Cons<Gamma, Cons<Delta, Nil>>>(), ["c", "d"]);
 }
 
 #[test]
 fn an_extension_already_claimed_is_searched_once() {
-    assert_eq!(<(Alpha, Beta)>::extensions(), ["a", "shared", "b"]);
-    assert_eq!(<(Beta, Alpha)>::extensions(), ["b", "shared", "a"]);
+    assert_eq!(extensions::<(Alpha, Beta)>(), ["a", "shared", "b"]);
+    assert_eq!(extensions::<(Beta, Alpha)>(), ["b", "shared", "a"]);
 }
 
 #[test]
 fn a_format_listed_twice_is_searched_once() {
     assert_eq!(
-        <Cons<Alpha, (Gamma, Alpha)>>::extensions(),
+        extensions::<Cons<Alpha, (Gamma, Alpha)>>(),
         ["a", "shared", "c"]
     );
 }
 
 #[test]
 fn a_tuple_searches_its_formats_in_order() {
-    assert_eq!(<(Alpha,)>::extensions(), ["a", "shared"]);
-    assert_eq!(<(Gamma, Delta)>::extensions(), ["c", "d"]);
-    assert_eq!(<(Gamma, Delta, Epsilon)>::extensions(), ["c", "d", "e"]);
+    assert_eq!(extensions::<(Alpha,)>(), ["a", "shared"]);
+    assert_eq!(extensions::<(Gamma, Delta)>(), ["c", "d"]);
+    assert_eq!(extensions::<(Gamma, Delta, Epsilon)>(), ["c", "d", "e"]);
     assert_eq!(
-        <(Gamma, Delta, Epsilon, Zeta)>::extensions(),
+        extensions::<(Gamma, Delta, Epsilon, Zeta)>(),
         ["c", "d", "e", "z"]
     );
     assert_eq!(
-        <(Gamma, Delta, Epsilon, Zeta, Alpha)>::extensions(),
+        extensions::<(Gamma, Delta, Epsilon, Zeta, Alpha)>(),
         ["c", "d", "e", "z", "a", "shared"]
     );
     assert_eq!(
-        <(Zeta, Epsilon, Delta, Gamma, Beta, Alpha)>::extensions(),
+        extensions::<(Zeta, Epsilon, Delta, Gamma, Beta, Alpha)>(),
         ["z", "e", "d", "c", "b", "shared", "a"]
     );
     assert_eq!(<(Zeta, Epsilon, Delta, Gamma, Beta, Alpha)>::LEN, 6);
@@ -107,13 +110,13 @@ fn a_tuple_searches_its_formats_in_order() {
 fn a_set_nests_inside_a_cons_list() {
     assert_eq!(<Cons<Gamma, (Delta, Epsilon)>>::LEN, 3);
     assert_eq!(
-        <Cons<Gamma, (Delta, Epsilon)>>::extensions(),
+        extensions::<Cons<Gamma, (Delta, Epsilon)>>(),
         ["c", "d", "e"]
     );
 }
 
 #[test]
-fn id_by_extension_names_the_format_that_parses_the_extension() {
+fn writer_by_extension_names_the_claimant_of_the_extension() {
     let cases: [(&str, Option<FormatId>, Option<String>); 4] = [
         ("a", Some(Alpha::ID), claimant::<(Alpha, Beta)>("a")),
         ("b", Some(Beta::ID), claimant::<(Alpha, Beta)>("b")),
@@ -126,7 +129,7 @@ fn id_by_extension_names_the_format_that_parses_the_extension() {
     ];
 
     for (extension, expected, parsed_by) in cases {
-        assert_eq!(<(Alpha, Beta)>::id_by_extension(extension), expected);
+        assert_eq!(writer_by_extension::<(Alpha, Beta)>(extension), expected);
         assert_eq!(
             parsed_by,
             expected.map(|id| id.as_str().to_string()),
@@ -134,31 +137,34 @@ fn id_by_extension_names_the_format_that_parses_the_extension() {
         );
     }
 
-    assert_eq!(<(Beta, Alpha)>::id_by_extension("shared"), Some(Beta::ID));
+    assert_eq!(
+        writer_by_extension::<(Beta, Alpha)>("shared"),
+        Some(Beta::ID)
+    );
 }
 
 #[test]
-fn id_by_extension_recurses_through_every_shape_of_set() {
-    assert_eq!(Nil::id_by_extension("a"), None);
-    assert_eq!(Alpha::id_by_extension("shared"), Some(Alpha::ID));
-    assert_eq!(Alpha::id_by_extension("c"), None);
+fn writer_by_extension_searches_every_shape_of_set() {
+    assert_eq!(writer_by_extension::<Nil>("a"), None);
+    assert_eq!(writer_by_extension::<Alpha>("shared"), Some(Alpha::ID));
+    assert_eq!(writer_by_extension::<Alpha>("c"), None);
     assert_eq!(
-        <Cons<Gamma, (Delta, Epsilon)>>::id_by_extension("e"),
+        writer_by_extension::<Cons<Gamma, (Delta, Epsilon)>>("e"),
         Some(Epsilon::ID)
     );
     assert_eq!(
-        <(Zeta, Epsilon, Delta, Gamma, Beta, Alpha)>::id_by_extension("a"),
+        writer_by_extension::<(Zeta, Epsilon, Delta, Gamma, Beta, Alpha)>("a"),
         Some(Alpha::ID)
     );
 }
 
 #[test]
 fn first_id_names_the_format_that_parses_first() {
-    assert_eq!(Nil::first_id(), None);
+    assert_eq!(first_id::<Nil>(), None);
     assert_eq!(first::<Nil>(), None);
-    assert_eq!(Alpha::first_id(), Some(Alpha::ID));
-    assert_eq!(<Cons<Gamma, (Delta, Epsilon)>>::first_id(), Some(Gamma::ID));
-    assert_eq!(<(Zeta, Alpha)>::first_id(), Some(Zeta::ID));
+    assert_eq!(first_id::<Alpha>(), Some(Alpha::ID));
+    assert_eq!(first_id::<Cons<Gamma, (Delta, Epsilon)>>(), Some(Gamma::ID));
+    assert_eq!(first_id::<(Zeta, Alpha)>(), Some(Zeta::ID));
     assert_eq!(first::<(Zeta, Alpha)>().as_deref(), Some("zeta"));
 }
 
@@ -166,14 +172,14 @@ fn first_id_names_the_format_that_parses_first() {
 fn parse_by_id_parses_with_the_format_of_that_id_in_every_shape_of_set() {
     let parsed = |parsed: Option<Result<_, _>>| parsed.map(super::parsed_id);
 
-    assert_eq!(parsed(Nil::parse_by_id(Alpha::ID, "")), None);
+    assert_eq!(parsed(parse_by_id::<Nil>(Alpha::ID, "")), None);
     assert_eq!(
-        parsed(Alpha::parse_by_id(Alpha::ID, "")).as_deref(),
+        parsed(parse_by_id::<Alpha>(Alpha::ID, "")).as_deref(),
         Some("alpha")
     );
-    assert_eq!(parsed(Alpha::parse_by_id(Beta::ID, "")), None);
+    assert_eq!(parsed(parse_by_id::<Alpha>(Beta::ID, "")), None);
     assert_eq!(
-        parsed(<Cons<Gamma, (Delta, Epsilon)>>::parse_by_id(
+        parsed(parse_by_id::<Cons<Gamma, (Delta, Epsilon)>>(
             Epsilon::ID,
             ""
         ))
@@ -181,12 +187,12 @@ fn parse_by_id_parses_with_the_format_of_that_id_in_every_shape_of_set() {
         Some("epsilon")
     );
     assert_eq!(
-        parsed(<(Zeta, Epsilon, Delta, Gamma, Beta, Alpha)>::parse_by_id(
+        parsed(parse_by_id::<(Zeta, Epsilon, Delta, Gamma, Beta, Alpha)>(
             Alpha::ID,
             ""
         ))
         .as_deref(),
         Some("alpha")
     );
-    assert_eq!(parsed(<(Alpha, Beta)>::parse_by_id(Zeta::ID, "")), None);
+    assert_eq!(parsed(parse_by_id::<(Alpha, Beta)>(Zeta::ID, "")), None);
 }

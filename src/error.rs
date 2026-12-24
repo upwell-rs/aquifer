@@ -1,9 +1,11 @@
+//! Errors of parsing, placeholder resolution and typed reads.
+
 mod parse;
 
 use serde::de::{Expected, Unexpected};
 use thiserror::Error;
 
-use crate::format::SyntaxError;
+use crate::format::FormatError;
 use crate::provider::ProviderError;
 
 /// An error from config parsing, placeholder resolution, or typed deserialization.
@@ -12,16 +14,26 @@ use crate::provider::ProviderError;
 /// reads like `at 'server.port': cannot parse resolved value as u16`. Failures that occur
 /// before a node path is known (template parsing) surface the bare [`TemplateErrorKind`].
 #[derive(Debug, Error)]
+#[non_exhaustive]
+#[must_use]
 pub enum TemplateError {
     #[error("at '{path}': {kind}")]
     At {
         path: String,
+        /// Boxed to keep a `Result` of this error small.
         #[source]
-        kind: TemplateErrorKind,
+        kind: Box<TemplateErrorKind>,
     },
 
+    /// Boxed to keep a `Result` of this error small.
     #[error(transparent)]
-    Bare(#[from] TemplateErrorKind),
+    Bare(Box<TemplateErrorKind>),
+}
+
+impl From<TemplateErrorKind> for TemplateError {
+    fn from(kind: TemplateErrorKind) -> Self {
+        TemplateError::Bare(Box::new(kind))
+    }
 }
 
 impl TemplateError {
@@ -29,7 +41,15 @@ impl TemplateError {
     pub fn at(path: impl Into<String>, kind: TemplateErrorKind) -> Self {
         TemplateError::At {
             path: path.into(),
-            kind,
+            kind: Box::new(kind),
+        }
+    }
+
+    /// What went wrong, with or without a node path.
+    #[must_use]
+    pub fn kind(&self) -> &TemplateErrorKind {
+        match self {
+            Self::At { kind, .. } | Self::Bare(kind) => kind,
         }
     }
 }
@@ -40,7 +60,7 @@ impl TemplateError {
 /// [`custom`](serde::de::Error::custom) itself is beyond aquifer's reach.
 impl serde::de::Error for TemplateError {
     fn custom<T: std::fmt::Display>(msg: T) -> Self {
-        TemplateError::Bare(TemplateErrorKind::Message(msg.to_string()))
+        TemplateErrorKind::Message(msg.to_string()).into()
     }
 
     fn invalid_type(unexpected: Unexpected<'_>, expected: &dyn Expected) -> Self {
@@ -95,6 +115,8 @@ fn unexpected_kind(unexpected: &Unexpected<'_>) -> &'static str {
 /// The specific failure, kept separate from path context so the same kind can be
 /// reported with or without a node path.
 #[derive(Debug, Error)]
+#[non_exhaustive]
+#[must_use]
 pub enum TemplateErrorKind {
     #[error("unterminated placeholder: expected '}}' to close '${{'")]
     UnterminatedPlaceholder,
@@ -162,10 +184,10 @@ pub enum TemplateErrorKind {
     },
 
     /// A format parser rejected the source text: where, and a fixed description when the
-    /// format has one, never the text itself. The [`SyntaxError`] is also the source, so a
+    /// format has one, never the text itself. The [`FormatError`] is also the source, so a
     /// caller walking the chain finds it.
     #[error("{0}")]
-    Syntax(#[source] SyntaxError),
+    Syntax(#[source] FormatError),
 
     #[error("{0}")]
     Message(String),

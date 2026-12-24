@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use tempfile::TempDir;
 
 use super::Reloader;
-use crate::format::FormatSet;
+use crate::format::ConfigFormats;
 use crate::managed::{ConfigError, ConfigErrorKind};
 use crate::reload::ReloadError;
 use crate::sources::tests::{Lines, write};
@@ -43,7 +43,7 @@ impl Resolver for Extra {
 struct Including(PathBuf);
 
 /// Its files name their format, so it runs under any set.
-impl<S: FormatSet> Plan<S> for Including {
+impl<S: ConfigFormats> Plan<S> for Including {
     fn round(
         &mut self,
         round: &Round<'_, S>,

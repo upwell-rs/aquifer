@@ -9,13 +9,13 @@ use tempfile::TempDir;
 use super::engine::{load, scripted};
 use super::{Lines, Pairs, table, write};
 use crate::ResolverChain;
-use crate::format::{Format, FormatSet, Nil};
+use crate::format::{ConfigFormats, Format, Nil};
 use crate::managed::{ConfigError, ConfigErrorKind};
 use crate::sources::engine::{Run, run_overriding};
 use crate::sources::write::{Candidate, ReadOverride, default_target, targets};
 use crate::sources::{File, Files, Flow, Narrowing, Phase, Plan, Source, WriteTarget};
 
-/// The candidate for `path`, read with `F`.
+/// The candidate for `path`, written with `F`.
 fn candidate<F: Format>(path: impl Into<PathBuf>, present: bool) -> Candidate {
     Candidate {
         target: WriteTarget::new(path, F::ID),
@@ -24,7 +24,7 @@ fn candidate<F: Format>(path: impl Into<PathBuf>, present: bool) -> Candidate {
 }
 
 /// The write target of each file `files` tries in a run that reads with `S`.
-fn file_targets<S: FormatSet, N: Narrowing>(files: &Files<N>) -> Vec<Option<WriteTarget>> {
+fn file_targets<S: ConfigFormats, N: Narrowing>(files: &Files<N>) -> Vec<Option<WriteTarget>> {
     files
         .files::<S>()
         .expect("the files resolve")
@@ -262,4 +262,18 @@ fn a_read_override_creates_a_missing_file() {
     ));
     assert_eq!(run.root, table(&[("a", "1")]));
     assert_eq!(run.writable, [candidate::<Lines>(&user, true)]);
+}
+
+/// `Json5` reads `.json` files, but a write to one is strict JSON, so the target names `Json`.
+#[cfg(all(feature = "json", feature = "json5"))]
+#[test]
+fn a_json_file_targets_its_writer_rather_than_its_lenient_reader() {
+    use crate::{Json, Json5};
+
+    let target = File::<(Json5, Json)>::by_extension("app.json")
+        .expect("both claim `.json`")
+        .writable()
+        .write_target();
+
+    assert_eq!(target, Some(WriteTarget::new("app.json", Json::ID)));
 }

@@ -1,7 +1,7 @@
 //! Static dispatch: which format of a set parses a file of a given extension.
 
 use super::{Alpha, Beta, Delta, Gamma, claimant, first};
-use crate::format::{Cons, FormatSet, Nil};
+use crate::format::{Cons, Nil, claims};
 
 #[test]
 fn the_first_claimant_of_a_shared_extension_parses_it() {
@@ -45,17 +45,17 @@ fn a_nested_set_dispatches_after_the_head() {
 #[test]
 fn an_unclaimed_extension_is_not_parsed() {
     assert_eq!(claimant::<(Alpha, Beta)>("c"), None);
-    assert!(!<(Alpha, Beta)>::claims("c"));
+    assert!(!claims::<(Alpha, Beta)>("c"));
     assert_eq!(claimant::<Nil>("a"), None);
-    assert!(!Nil::claims("a"));
+    assert!(!claims::<Nil>("a"));
 }
 
 #[test]
 fn extensions_match_exactly() {
-    assert!(Alpha::claims("a"));
-    assert!(!Alpha::claims("A"));
-    assert!(!Alpha::claims(".a"));
-    assert!(!Alpha::claims(""));
+    assert!(claims::<Alpha>("a"));
+    assert!(!claims::<Alpha>("A"));
+    assert!(!claims::<Alpha>(".a"));
+    assert!(!claims::<Alpha>(""));
     assert_eq!(claimant::<Alpha>("A"), None);
 }
 

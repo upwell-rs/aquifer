@@ -13,7 +13,7 @@ use super::super::origin::Origin;
 use super::super::pattern::FilePattern;
 use super::super::plan::{Probe, Read, Requests, Round};
 use crate::ConfigValue;
-use crate::format::FormatSet;
+use crate::format::ConfigFormats;
 use crate::managed::{ConfigError, ConfigErrorKind, IncludeError};
 
 /// The most distinct files one run may include.
@@ -75,7 +75,7 @@ struct Listed {
 
 impl Graph {
     /// A graph of `root` alone, its candidates probed for a run that reads with `S`.
-    pub(super) fn new<S: FormatSet, N: Narrowing>(
+    pub(super) fn new<S: ConfigFormats, N: Narrowing>(
         root: &Files<N>,
         requests: &mut Requests,
     ) -> Result<Self, ConfigError> {
@@ -87,7 +87,7 @@ impl Graph {
     }
 
     /// Adds a group for the file stem of `files`, probing it unless it is already a node.
-    pub(super) fn head<S: FormatSet, N: Narrowing>(
+    pub(super) fn head<S: ConfigFormats, N: Narrowing>(
         &mut self,
         files: Files<N>,
         requests: &mut Requests,
@@ -108,7 +108,7 @@ impl Graph {
     }
 
     /// Takes in what the last round probed, returning the node of each read.
-    pub(super) fn record<S: FormatSet>(&mut self, round: &Round<'_, S>) -> Vec<usize> {
+    pub(super) fn record<S: ConfigFormats>(&mut self, round: &Round<'_, S>) -> Vec<usize> {
         let ids = mem::take(&mut self.pending);
 
         for (read, &id) in round.previous().iter().zip(&ids) {
@@ -124,7 +124,7 @@ impl Graph {
 
     /// Probes the includes that the reads `ids` list, in declaration order; a node with
     /// several candidates lists theirs in search order.
-    pub(super) fn follow<S: FormatSet, N: Narrowing>(
+    pub(super) fn follow<S: ConfigFormats, N: Narrowing>(
         &mut self,
         round: &Round<'_, S>,
         ids: Vec<usize>,
@@ -170,7 +170,7 @@ impl Graph {
     }
 
     /// The node `entry` names, added and probed when new.
-    fn include<S: FormatSet, N: Narrowing>(
+    fn include<S: ConfigFormats, N: Narrowing>(
         &mut self,
         includer: usize,
         entry: Listed,
@@ -218,7 +218,7 @@ impl Graph {
         self.add::<S, N>(files, depth, Some((entry.origin, entry.name)), requests)
     }
 
-    fn add<S: FormatSet, N: Narrowing>(
+    fn add<S: ConfigFormats, N: Narrowing>(
         &mut self,
         files: Files<N>,
         depth: usize,
@@ -360,7 +360,7 @@ fn stem<N: Narrowing>(files: &Files<N>) -> PathBuf {
 
 /// The include names `read` lists under `key`: a name or an array of names, placeholders
 /// resolved against the file and the resolver chain.
-fn include_names<S: FormatSet>(
+fn include_names<S: ConfigFormats>(
     round: &Round<'_, S>,
     read: &Read,
     key: &str,

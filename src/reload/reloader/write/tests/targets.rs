@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use tempfile::TempDir;
 
-use crate::format::{Format, FormatSet};
+use crate::format::{ConfigFormats, Format};
 use crate::managed::ConfigError;
 use crate::reload::StagedReload;
 use crate::sources::tests::{Lines, Pairs, table, write};
@@ -22,7 +22,7 @@ type Both = (Lines, Pairs);
 #[derive(Clone)]
 struct Named(PathBuf, Arc<Mutex<Vec<&'static str>>>);
 
-impl<S: FormatSet> Plan<S> for Named {
+impl<S: ConfigFormats> Plan<S> for Named {
     fn round(
         &mut self,
         _round: &Round<'_, S>,

@@ -8,7 +8,7 @@ use super::atomic;
 use super::lock::EditGuard;
 use super::report::Written;
 use super::staged::StagedEdit;
-use crate::format::{EditSet, Edits};
+use crate::format::{ConfigFormats, EditSet, Edits, parse_by_id};
 use crate::managed::ConfigManager;
 use crate::reload::Reloader;
 use crate::reload::StagedReload;
@@ -27,7 +27,7 @@ pub(crate) fn stage<S, E, F>(
     edit: F,
 ) -> Result<StagedEdit<S>, E>
 where
-    S: EditSet,
+    S: EditSet + ConfigFormats,
     E: From<WriteError>,
     F: FnOnce(&mut FileEdit<'_>) -> Result<(), E>,
 {
@@ -75,7 +75,7 @@ struct Recorded {
 /// Stages the reload that reads the `recorded` edit: the disk with the target read as the
 /// edited tree, or the disk alone for an edit that changes nothing. A failure is the edit's
 /// [`Rejected`](WriteErrorKind::Rejected).
-fn staged<S: EditSet>(
+fn staged<S: EditSet + ConfigFormats>(
     reloader: &Reloader<S>,
     recorded: Recorded,
 ) -> Result<StagedEdit<S>, WriteError> {
@@ -130,12 +130,15 @@ fn target(candidates: &[Candidate], path: Option<&Path>) -> Result<WriteTarget, 
 
 /// The file's own tree: `text` parsed with the target's format, or an empty table for an
 /// absent file, which the edit creates.
-fn parse<S: EditSet>(target: &WriteTarget, text: Option<&str>) -> Result<ConfigValue, WriteError> {
+fn parse<S: EditSet + ConfigFormats>(
+    target: &WriteTarget,
+    text: Option<&str>,
+) -> Result<ConfigValue, WriteError> {
     let Some(text) = text else {
         return Ok(ConfigValue::Table(Vec::new()));
     };
 
-    match S::parse_by_id(target.format, text) {
+    match parse_by_id::<S>(target.format, text) {
         Some(Ok(tree)) => Ok(tree),
         Some(Err(source)) => Err(WriteErrorKind::Parse {
             path: target.path.clone(),
@@ -163,16 +166,16 @@ fn secret_paths<S>(manager: &ConfigManager<S>, state: &State) -> SecretPaths {
 }
 
 /// Applies `edits` to `text` with the target's format and verifies the result: parsed again
-/// by the format that reads the file, it must be `expected`, or nothing is written
+/// by the target's format, it must be `expected`, or nothing is written
 /// ([`Verify`](WriteErrorKind::Verify)). Returns the edited text and the tree it reads as.
-fn edited<S: EditSet>(
+fn edited<S: EditSet + ConfigFormats>(
     target: &WriteTarget,
     text: &str,
     edits: &Edits,
     expected: &ConfigValue,
 ) -> Result<(String, ConfigValue), WriteError> {
     let edited = S::edit(target.format, text, edits).ok_or_else(|| not_in_set(target))??;
-    let read = S::parse_by_id(target.format, &edited)
+    let read = parse_by_id::<S>(target.format, &edited)
         .and_then(Result::ok)
         .filter(|read| same_tree(read, expected));
     let Some(read) = read else {

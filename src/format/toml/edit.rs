@@ -11,7 +11,7 @@ use super::{LIMITS, Toml};
 use crate::ConfigValue;
 use crate::error::{TemplateError, TemplateErrorKind};
 use crate::format::{
-    Document, Format, Location, RenderError, RenderErrorKind, SyntaxError, surgery,
+    Document, Format, FormatError, Location, RenderError, RenderErrorKind, surgery,
 };
 use crate::write::{WriteError, WriteErrorKind};
 
@@ -32,10 +32,10 @@ impl TomlDocument {
     /// Parses `text` with `toml_edit`. An empty text is a new, empty document.
     pub(super) fn open(text: &str) -> Result<Self, TemplateError> {
         let document = text.parse::<DocumentMut>().map_err(|error| {
-            let mut syntax = SyntaxError::new(Toml::ID);
+            let mut syntax = FormatError::syntax(Toml::ID);
 
             if let Some(span) = error.span() {
-                syntax = syntax.with_location(Location::of_offset(text, span.start));
+                syntax = syntax.with_location(Location::of_offset(text.as_bytes(), span.start));
             }
 
             TemplateErrorKind::Syntax(syntax)

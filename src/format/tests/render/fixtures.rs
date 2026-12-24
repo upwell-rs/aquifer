@@ -3,7 +3,7 @@
 #![allow(dead_code)]
 
 use crate::ConfigValue;
-use crate::format::{Render, RenderErrorKind};
+use crate::format::{ConfigFormats, Render, RenderErrorKind, parse};
 
 /// A named tree a format should write and read back.
 pub(super) type Case = (&'static str, ConfigValue);
@@ -250,20 +250,20 @@ pub(super) fn sorted(tree: ConfigValue) -> ConfigValue {
 }
 
 /// Asserts each case renders with `F` and parses back to `expected(tree)`.
-pub(super) fn assert_round_trips<F: Render>(
+pub(super) fn assert_round_trips<F: Render + ConfigFormats>(
     cases: Vec<Case>,
     expected: impl Fn(ConfigValue) -> ConfigValue,
 ) {
     for (name, tree) in cases {
         let rendered = F::render(&tree).unwrap_or_else(|e| panic!("{}: {name}: {e}", F::ID));
-        let parsed = F::parse(&rendered).unwrap_or_else(|e| panic!("{name}: {e}\n{rendered}"));
+        let parsed = parse::<F>(&rendered).unwrap_or_else(|e| panic!("{name}: {e}\n{rendered}"));
 
         assert_eq!(parsed, expected(tree), "{}: {name}\n{rendered}", F::ID);
     }
 }
 
 /// Asserts `F` refuses each tree at its path, for its reason, without showing its value.
-pub(super) fn assert_refuses<F: Render>(cases: Vec<Refused>) {
+pub(super) fn assert_refuses<F: Render + ConfigFormats>(cases: Vec<Refused>) {
     for case in cases {
         let error = F::render(&case.tree).expect_err(case.name);
         let message = error.to_string();

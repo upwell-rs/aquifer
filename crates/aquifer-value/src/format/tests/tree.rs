@@ -1,4 +1,4 @@
-//! The serde tree shared by the JSON, JSON5, RON and sonic-rs formats.
+//! The serde tree shared by every format.
 
 use serde::Deserialize;
 use serde::de::IntoDeserializer;
@@ -8,8 +8,8 @@ use crate::format::tree::Raw;
 use crate::{ConfigValue, ParseErrorKind};
 
 #[test]
-fn a_repeated_key_keeps_its_first_position_and_last_value() {
-    let entries = vec![("a", 1_i64), ("b", 2), ("a", 3)];
+fn a_table_keeps_its_keys_in_document_order() {
+    let entries = vec![("b", 1_i64), ("a", 2)];
 
     let raw = Raw::deserialize(MapDeserializer::<_, ValueError>::new(entries.into_iter()))
         .expect("a map reads");
@@ -17,28 +17,38 @@ fn a_repeated_key_keeps_its_first_position_and_last_value() {
     assert_eq!(
         raw,
         Raw::Table(vec![
-            ("a".to_string(), Raw::Int(3)),
-            ("b".to_string(), Raw::Int(2)),
+            ("b".to_string(), Raw::Int(1)),
+            ("a".to_string(), Raw::Int(2)),
         ])
     );
 }
 
 #[test]
-fn an_integer_past_i128_is_an_error_without_its_value() {
-    let error = Raw::deserialize(U128Deserializer::<ValueError>::new(u128::MAX))
-        .expect_err("the integer does not fit");
+fn a_repeated_key_is_an_error() {
+    let entries = vec![("a", 1_i64), ("b", 2), ("a", 3)];
 
-    assert!(
-        !error.to_string().contains(&u128::MAX.to_string()),
-        "{error}"
-    );
+    let error = Raw::deserialize(MapDeserializer::<_, ValueError>::new(entries.into_iter()))
+        .expect_err("`a` is repeated");
+
+    assert_eq!(error.to_string(), "a table key is repeated");
 }
 
 #[test]
-fn an_integer_within_i128_reads_as_an_integer() {
-    let raw = Raw::deserialize(U128Deserializer::<ValueError>::new(7)).expect("the integer fits");
+fn an_integer_past_u64_is_an_error_without_its_value() {
+    let past = u128::from(u64::MAX) + 1;
 
-    assert_eq!(raw, Raw::Int(7));
+    let error = Raw::deserialize(U128Deserializer::<ValueError>::new(past))
+        .expect_err("the integer does not fit");
+
+    assert!(!error.to_string().contains(&past.to_string()), "{error}");
+}
+
+#[test]
+fn an_integer_within_u64_reads_as_an_integer() {
+    let raw = Raw::deserialize(U128Deserializer::<ValueError>::new(u128::from(u64::MAX)))
+        .expect("the integer fits");
+
+    assert_eq!(raw, Raw::Int(i128::from(u64::MAX)));
 }
 
 #[test]

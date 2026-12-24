@@ -64,14 +64,9 @@ dependencies = [
 name = "aquifer-value"
 version = "0.1.0-pre.1"
 dependencies = [
- "json5",
- "ron",
  "serde",
- "serde_json",
- "serde_yaml_ng",
- "sonic-rs",
  "thiserror",
- "toml",
+ "upwell-format",
 ]
 
 [[package]]
@@ -951,6 +946,21 @@ name = "unsafe-libyaml"
 version = "0.2.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "673aac59facbab8a9007c7f6108d11f63b603f7cabff99fabf650fea5c32b861"
+
+[[package]]
+name = "upwell-format"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6d876d919cfe671aa515f7700c1c0c8be5c95cdef5deb8f4e426dfd09e72f175"
+dependencies = [
+ "json5",
+ "ron",
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
+ "sonic-rs",
+ "toml",
+]
 
 [[package]]
 name = "upwell-live"

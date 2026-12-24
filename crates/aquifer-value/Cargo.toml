@@ -15,17 +15,17 @@ workspace = true
 
 [features]
 # `format::Toml` (`.toml`), via `toml`.
-toml = ["dep:toml"]
+toml = ["upwell-format/toml"]
 # `format::Yaml` (`.yaml`, `.yml`), via `serde_yaml_ng`.
-yaml = ["dep:serde_yaml_ng"]
+yaml = ["upwell-format/yaml"]
 # `format::Json` (`.json`), via `serde_json`.
-json = ["dep:serde_json"]
-# `format::Json5` (`.json5`), via `json5`.
-json5 = ["dep:json5"]
+json = ["upwell-format/json"]
+# `format::Json5` (`.json5`, and reading `.json`), via `json5`.
+json5 = ["upwell-format/json5"]
 # `format::Ron` (`.ron`), via `ron`.
-ron = ["dep:ron"]
+ron = ["upwell-format/ron"]
 # `format::SonicJson` (`.json`), via `sonic-rs`.
-sonic-rs = ["dep:sonic-rs"]
+sonic-rs = ["upwell-format/sonic-rs"]
 
 [package.metadata.docs.rs]
 features = ["toml", "yaml", "json", "json5", "ron", "sonic-rs"]
@@ -33,9 +33,4 @@ features = ["toml", "yaml", "json", "json5", "ron", "sonic-rs"]
 [dependencies]
 serde = { workspace = true }
 thiserror = { workspace = true }
-toml = { workspace = true, optional = true }
-serde_yaml_ng = { workspace = true, optional = true }
-serde_json = { workspace = true, optional = true }
-json5 = { workspace = true, optional = true }
-ron = { workspace = true, optional = true }
-sonic-rs = { workspace = true, optional = true }
+upwell-format = { workspace = true, features = ["serde"] }

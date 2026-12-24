@@ -36,6 +36,7 @@ toml = "1.1"
 toml_edit = "0.25"
 tracing = "0.1"
 trybuild = "1"
+upwell-format = { version = "0.2", default-features = false }
 upwell-live = "0.1"
 upwell-secret = "0.1"
 # The runtime crate only: aquifer's own derive expands the rules through `vetter-macros-core`.
@@ -73,7 +74,7 @@ toml = ["dep:toml", "aquifer-value/toml", "aquifer-macros?/toml"]
 yaml = ["dep:serde_yaml_ng", "aquifer-value/yaml", "aquifer-macros?/yaml"]
 # `format::json` and `Json` (`.json`), via `serde_json`.
 json = ["dep:serde_json", "aquifer-value/json", "aquifer-macros?/json"]
-# `format::json5` and `Json5` (`.json5`), via `json5`.
+# `format::json5` and `Json5` (`.json5`, and reading `.json`), via `json5`.
 json5 = ["dep:json5", "aquifer-value/json5", "aquifer-macros?/json5"]
 # `format::ron` and `Ron` (`.ron`), via `ron`.
 ron = ["dep:ron", "aquifer-value/ron", "aquifer-macros?/ron"]

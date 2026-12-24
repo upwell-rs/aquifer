@@ -4,7 +4,7 @@ use std::borrow::Cow;
 
 use super::super::plan::Round;
 use crate::ConfigValue;
-use crate::format::FormatSet;
+use crate::format::ConfigFormats;
 use crate::managed::{ConfigError, ConfigErrorKind, SelectionError};
 
 /// The key that reports a [`Selector::Given`] list in an error.
@@ -79,7 +79,7 @@ impl Select {
     }
 
     /// The selected names in merge order. `root` is the root file's own tree.
-    pub(super) fn names<S: FormatSet>(
+    pub(super) fn names<S: ConfigFormats>(
         &self,
         round: &Round<'_, S>,
         root: &ConfigValue,
@@ -115,7 +115,7 @@ impl Select {
 }
 
 impl Selector {
-    fn names<S: FormatSet>(
+    fn names<S: ConfigFormats>(
         &self,
         round: &Round<'_, S>,
         root: &ConfigValue,
@@ -148,7 +148,7 @@ pub(super) fn invalid(key: &str, reason: SelectionError) -> ConfigError {
 }
 
 /// Reads `key` from the root's own tree: a comma-separated string or an array of strings.
-fn base_key<S: FormatSet>(
+fn base_key<S: ConfigFormats>(
     round: &Round<'_, S>,
     root: &ConfigValue,
     key: Cow<'static, str>,

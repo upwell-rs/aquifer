@@ -7,7 +7,7 @@ use std::fs;
 
 use super::super::ConfigManager;
 use crate::Toml;
-use crate::format::{Location, SyntaxError};
+use crate::format::{FormatError, Location};
 use crate::managed::{ConfigError, ConfigErrorKind};
 use crate::{Files, MapResolver, ProviderError, Resolver, ResolverChain};
 use tempfile::Builder;
@@ -89,7 +89,7 @@ fn a_failing_resolver_fails_get_with_a_substitution_error_naming_the_variant() {
     }
 }
 
-/// The whole chain a caller would log (#58): a typed `SyntaxError` with the location, and no
+/// The whole chain a caller would log (#58): a typed `FormatError` with the location, and no
 /// link that quotes the file, whose broken line holds a secret.
 #[test]
 fn a_toml_syntax_error_reaches_the_caller_without_quoting_the_file() {
@@ -104,7 +104,8 @@ fn a_toml_syntax_error_reaches_the_caller_without_quoting_the_file() {
         "{error:?}"
     );
 
-    let syntax = find_source::<SyntaxError>(&error).expect("a SyntaxError in the chain");
+    let syntax = find_source::<FormatError>(&error).expect("a FormatError in the chain");
+    assert!(syntax.source().is_none());
     assert_eq!(
         syntax.location(),
         Some(Location {

@@ -1,7 +1,7 @@
 //! Config types that declare their own property path, and the path-free APIs that read it.
 
 use super::{Config, ConfigBinding, ConfigError, ConfigManager};
-use crate::{FormatSet, Live, Reloader};
+use crate::{ConfigFormats, Live, Reloader};
 
 /// A config type with a declared default property path.
 ///
@@ -38,7 +38,7 @@ impl<S> ConfigManager<S> {
     }
 }
 
-impl<S: FormatSet> Reloader<S> {
+impl<S: ConfigFormats> Reloader<S> {
     /// Binds `T` at its declared [`PATH`](ConfigPath::PATH), like [`bind`](Self::bind) at
     /// that path.
     pub fn bind_declared<T: ConfigPath>(&self) -> Result<Live<T>, ConfigError> {

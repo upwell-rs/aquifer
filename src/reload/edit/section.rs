@@ -3,7 +3,7 @@
 use aquifer_value::to_value;
 use serde::Serialize;
 
-use crate::format::EditSet;
+use crate::format::{ConfigFormats, EditSet};
 use crate::reload::Reloader;
 use crate::write::{FileEdit, WriteError, WriteErrorKind, same_tree};
 use crate::{ConfigPath, ConfigValue};
@@ -23,7 +23,7 @@ pub(crate) fn serialized<T: ConfigPath + Serialize>(value: &T) -> Result<ConfigV
 /// be read or serialized, so every leaf of the new value is written.
 ///
 /// [`ConfigManager::get_config`]: crate::ConfigManager::get_config
-pub(crate) fn committed<S: EditSet, T: ConfigPath + Serialize>(
+pub(crate) fn committed<S: EditSet + ConfigFormats, T: ConfigPath + Serialize>(
     reloader: &Reloader<S>,
 ) -> Option<ConfigValue> {
     let state = reloader.shared.state.load();

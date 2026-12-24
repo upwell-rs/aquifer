@@ -14,7 +14,7 @@ use super::state::{Bound, State};
 use crate::managed::config_with_snapshot;
 use crate::sources::Origin;
 use crate::{
-    Codec, Config, ConfigError, ConfigManager, ConfigOverlay, Enabled, FormatSet, ReloadCause,
+    Codec, Config, ConfigError, ConfigFormats, ConfigManager, ConfigOverlay, Enabled, ReloadCause,
     ReloadSummary, ReloadTarget, WatchHint,
 };
 
@@ -60,7 +60,7 @@ impl<S> Shared<S> {
     }
 }
 
-impl<S: FormatSet> Reloader<S> {
+impl<S: ConfigFormats> Reloader<S> {
     /// Takes over a loaded manager. Its merged tree becomes generation `0`.
     pub fn new(manager: ConfigManager<S>) -> Self {
         let state = State {
@@ -177,7 +177,7 @@ impl<S: FormatSet> Reloader<S> {
     }
 }
 
-impl<S: FormatSet> ReloadTarget for Reloader<S> {
+impl<S: ConfigFormats> ReloadTarget for Reloader<S> {
     type Error = ReloadError;
 
     fn watch_hints(&self) -> Vec<WatchHint> {

@@ -9,7 +9,7 @@ mod set;
 mod splice;
 
 use crate::ConfigValue;
-use crate::format::{Document, Edit, Format, Ron, surgery};
+use crate::format::{Document, Edit, Ron, parse, surgery};
 use crate::write::same_tree;
 
 /// One edit at a dotted path.
@@ -35,9 +35,9 @@ fn table(entries: Vec<(&str, ConfigValue)>) -> ConfigValue {
     )
 }
 
-/// The tree `Ron::parse` reads from `text`, or an empty table for a text with no value.
+/// The tree `parse::<Ron>` reads from `text`, or an empty table for a text with no value.
 fn tree(text: &str) -> ConfigValue {
-    Ron::parse(text).unwrap_or_else(|_| ConfigValue::Table(Vec::new()))
+    parse::<Ron>(text).unwrap_or_else(|_| ConfigValue::Table(Vec::new()))
 }
 
 /// `text` with `ops` applied by the editor, after checking that it reads back as the file's
@@ -64,7 +64,7 @@ fn edit(text: &str, ops: &[Op<'_>]) -> String {
     }
 
     let written = document.finish().expect("the edited text");
-    let read = Ron::parse(&written).expect("the edited text reads back");
+    let read = parse::<Ron>(&written).expect("the edited text reads back");
 
     assert!(
         same_tree(&read, &expected),

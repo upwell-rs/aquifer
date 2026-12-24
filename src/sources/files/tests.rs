@@ -1,17 +1,20 @@
+//! Files: searches, exact paths and the format each is read with.
+
 #[cfg(feature = "profiles")]
 mod profile;
 
 use std::path::{Path, PathBuf};
 
+use serde::de::DeserializeOwned;
 use tempfile::TempDir;
 
 use super::{Files, Narrowing};
-use crate::format::{Format, FormatId};
+use crate::format::{Decode, Format, FormatError, FormatId};
 use crate::managed::{ConfigError, ConfigErrorKind};
 use crate::sources::engine::{Run, run};
 use crate::sources::tests::{Lines, table, write};
 use crate::sources::{FilePattern, Phase};
-use crate::{ConfigValue, ParseError, ResolverChain};
+use crate::{ConfigValue, ResolverChain};
 
 /// A second format with the `Lines` syntax, so a search has two extensions.
 struct Other;
@@ -19,9 +22,11 @@ struct Other;
 impl Format for Other {
     const ID: FormatId = FormatId::new("other");
     const EXTENSIONS: &'static [&'static str] = &["other"];
+}
 
-    fn parse(text: &str) -> Result<ConfigValue, ParseError> {
-        Lines::parse(text)
+impl<T: DeserializeOwned> Decode<T> for Other {
+    fn decode(bytes: &[u8]) -> Result<T, FormatError> {
+        Lines::decode(bytes)
     }
 }
 

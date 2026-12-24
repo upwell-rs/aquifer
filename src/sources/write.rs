@@ -7,18 +7,19 @@ use super::source::Source;
 use crate::ConfigValue;
 use crate::format::FormatId;
 
-/// A file an application may write settings back to, and the format it is read with.
+/// A file an application may write settings back to, and the format it is written with.
+/// Its source may read it with a more lenient one, such as `Json5` for a `.json` file.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct WriteTarget {
     /// The file, as the plan names it.
     pub path: PathBuf,
-    /// The format its source reads it with.
+    /// The format it is written with.
     pub format: FormatId,
 }
 
 impl WriteTarget {
-    /// The file at `path`, read with the format `format`.
+    /// The file at `path`, written with the format `format`.
     pub fn new(path: impl Into<PathBuf>, format: FormatId) -> Self {
         Self {
             path: path.into(),

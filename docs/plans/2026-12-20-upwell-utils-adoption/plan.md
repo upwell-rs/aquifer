@@ -588,8 +588,8 @@ aquifer:
     done when: `cargo nextest run -p upwell-format --features edit,yaml`
 - [x] **T6 — the RON editor** — tier: standard; depends on: T5; branch `feat/format/523/ron-editor` in upwell-utils; files: new `crates/format/src/edit/ron/**`, `crates/format/src/edit/mod.rs` (module line);
   copy: aquifer `src/format/ron/edit/**` and its tests, moved with `&Value` in place of `&ConfigValue` and `FormatError` (path, reason, no source) in place of aquifer's errors; done when: `just check` and `cargo nextest run -p upwell-format --features edit,ron`
-- [ ] **T7 — aquifer parses through upwell-format** — tier: senior; depends on: T1, T6; branch `refactor/format/523/parse`; starts once `upwell-format` 0.2.0 is on crates.io; done when: `just check` passes
-  - [ ] **T7.1 — aquifer-value on upwell-format** — tier: senior (a cross-module change of public types, and the security rule on errors); files: `crates/aquifer-value/**`, workspace `Cargo.toml` (`upwell-format = "0.2"`);
+- [x] **T7 — aquifer parses through upwell-format** — tier: senior; depends on: T1, T6; branch `refactor/format/523/parse`; starts once `upwell-format` 0.2.0 is on crates.io; done when: `just check` passes
+  - [x] **T7.1 — aquifer-value on upwell-format** — tier: senior (a cross-module change of public types, and the security rule on errors); files: `crates/aquifer-value/**`, workspace `Cargo.toml` (`upwell-format = "0.2"`);
     adds:
     - Approach → Parsing for aquifer-value: `Raw` extended, `ConfigFormats`, the free set functions (reading through `find_reader`, `writer_by_extension` through `find_writer`), the aquifer `Enabled`, and `ParseErrorKind::Syntax(FormatError)` through one redacting conversion;
     - the format files deleted;
@@ -598,7 +598,7 @@ aquifer:
     - a test with a custom format defined in the test (a unit type with `upwell_format::Format` plus serde `Decode`) loading through `parse_by_extension`.
     Keep the existing aquifer-value tests passing, changing only what Accepted changes lists.
     done when: `cargo nextest run -p aquifer-value --all-features` and `cargo test --doc -p aquifer-value --all-features`
-  - [ ] **T7.2 — root crate and macros follow** — tier: standard; depends on: T7.1; files: `Cargo.toml` (feature forwarding), `src/**` outside `src/format`, `src/format/mod.rs`, `crates/aquifer-macros/**`, `tests/**`;
+  - [x] **T7.2 — root crate and macros follow** — tier: standard; depends on: T7.1; files: `Cargo.toml` (feature forwarding), `src/**` outside `src/format`, `src/format/mod.rs`, `crates/aquifer-macros/**`, `tests/**`;
     adds:
     - `S: FormatSet` → `S: ConfigFormats` on every bound;
     - `TemplateErrorKind::Syntax(FormatError)`;
@@ -749,3 +749,53 @@ aquifer:
   - `Secret<T>` implements `Deserialize` only with the `serde` feature on. Before, it always did.
   - `Live` and `Secret` are the types of `upwell-live` and `upwell-secret`, so a breaking release
     of either is a breaking change of aquifer's API.
+- **T7.1 differences beyond "Accepted changes" (Q49 to Q51, 2026-12-23).** Found by running the
+  old and new parsers on 904 documents in all six formats.
+  - **Repeated keys are an error in every format.** YAML and TOML refused them already; JSON,
+    JSON5 and RON took the last value. Two keys with the same text, such as `1` and `"1"`, count
+    as repeated. The error names neither the key nor a value.
+  - **Null keys are an error in every format.** This replaces the Approach's rule that a null key
+    becomes `null`, which would also have turned RON's `{Foo: 1}` into a key named `null`.
+  - TOML integers above `i64::MAX` stay an error, since TOML cannot write them back.
+  - Syntax errors read `toml: syntax error at line 2, column 10: …`, upwell-format's wording.
+  - JSON columns count characters, and some errors gain or correct their location.
+  - YAML float keys are named as upwell-format's editor names them (`1.0` is `1`), and a tagged
+    scalar key by its content.
+  - JSON5 nested deeper than 128 levels is an error. RON's sequence and map keys name the path
+    instead of a line, and its byte strings are data errors.
+  - A table whose only entry is `$__toml_private_datetime` with a string reads as that string.
+- **T7.1 as built (2026-12-23).**
+  - TOML tables stay sorted by key, as today. "Accepted changes" expected document order, but
+    `toml` sorts unless its `preserve_order` feature is on, and it stays off.
+  - A repeated key has a location in TOML, RON and YAML (YAML: the start of the table), and none
+    in JSON, sonic-json and JSON5, whose data errors carry none in upwell-format.
+  - `ConfigFormats` has a second bound, `DecodeSet<Narrow>`: the tree with `i64` integers, used
+    for formats whose `LIMITS` hold no larger ones. Serde formats meet it by themselves.
+  - `ParseError` boxes its kind, to keep `Result` small.
+- **T7.2 as built (2026-12-23).**
+  - `TemplateError` boxes its `TemplateErrorKind` in both variants, as `ParseError` does, to keep
+    `Result` small. Code that matches on the variants reaches the kind through the `Box`;
+    `From<TemplateErrorKind>` still works.
+  - `render_by_extension` and write targets use the format that writes an extension, so `Json5`
+    does not write `.json` while `Json` or `SonicJson` is on.
+  - Until T8, an edit of a `.json` file that uses JSON5 syntax is refused with a parse error,
+    since the transaction still reads with the writer. Before T7 such a file did not load.
+- **T7's breaking changes and how to migrate (2026-12-23).** Accepted while only a pre-release is
+  out; the pull request lists them too.
+  - `F::parse(text)` is `parse::<F>(text)`, and the lookup methods of `FormatSet` are functions of
+    `aquifer::format`: `S::parse_by_extension(..)` is `parse_by_extension::<S>(..)`, and
+    `S::id_by_extension(..)` is `writer_by_extension::<S>(..)`.
+  - `SyntaxError` is `FormatError`, which is neither `Clone` nor `PartialEq`: compare its format,
+    location and reason.
+  - Code generic over the formats it reads with is bounded by `ConfigFormats`, not `FormatSet`.
+  - A custom format implements `Format` for its id and extensions, and serde's side as
+    `impl<T: DeserializeOwned> Decode<T>`, in place of `Format::parse`.
+  - `TemplateError` boxes its kind and is `#[non_exhaustive]`, as is `TemplateErrorKind`: read the
+    kind with `TemplateError::kind()`, and add a wildcard arm to a `match`.
+  - Files: a repeated or null key is refused in every format, so remove the entry that was
+    ignored. With `json5` on, `.json` files are read as JSON5.
+- **`json5` is the second documented exception in `AGENTS.md` (2026-12-23).** "Features only add
+  API" named `serde-blanket` alone, while this plan lets `json5` read `.json` files.
+- **Rejection reasons (2026-12-23, review of T7).** Why the tree refused a document is recorded on
+  the decoding thread (`format/rejection.rs`), not looked for in the parser's text, which can quote
+  the document. A custom format that decodes on another thread gets no reason, only the error.

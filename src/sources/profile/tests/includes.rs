@@ -6,15 +6,18 @@ mod errors;
 use std::cell::Cell;
 use std::path::Path;
 
+use serde::de::value::{Error as ValueError, MapDeserializer, SeqDeserializer};
+use serde::de::{DeserializeOwned, Deserializer, IntoDeserializer, Visitor};
+use serde::forward_to_deserialize_any;
 use tempfile::TempDir;
 
 use super::{Fixed, names};
-use crate::format::{Format, FormatId};
+use crate::format::{Decode, Format, FormatError, FormatId};
 use crate::managed::{ConfigError, ConfigErrorKind};
 use crate::sources::engine::{Run, run};
 use crate::sources::tests::write;
 use crate::sources::{FilePattern, Files, Origin, Phase, ProfilePlan, Select};
-use crate::{ConfigValue, ParseError, ResolverChain, WatchHint};
+use crate::{ConfigValue, ResolverChain, WatchHint};
 
 thread_local! {
     /// How many documents `Lists` parsed on this thread.
@@ -28,39 +31,80 @@ struct Lists;
 impl Format for Lists {
     const ID: FormatId = FormatId::new("lists");
     const EXTENSIONS: &'static [&'static str] = &["lists", "more"];
+}
 
-    fn parse(text: &str) -> Result<ConfigValue, ParseError> {
+impl<T: DeserializeOwned> Decode<T> for Lists {
+    fn decode(bytes: &[u8]) -> Result<T, FormatError> {
         PARSED.set(PARSED.get() + 1);
 
-        let mut entries = Vec::new();
+        let text = std::str::from_utf8(bytes).map_err(|_| FormatError::syntax(Self::ID))?;
+        let entries = text
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .map(|line| {
+                let (key, value) = line.split_once('=').expect("a test line has '='");
 
-        for line in text.lines().filter(|line| !line.trim().is_empty()) {
-            let (key, value) = line.split_once('=').expect("a test line has '='");
+                (key.trim(), Item::of(value.trim()))
+            });
 
-            entries.push((key.trim().to_string(), value_of(value.trim())?));
-        }
-
-        Ok(ConfigValue::Table(entries))
+        T::deserialize(MapDeserializer::<_, ValueError>::new(entries))
+            .map_err(|_| FormatError::data(Self::ID))
     }
 }
 
-fn value_of(text: &str) -> Result<ConfigValue, ParseError> {
-    if text == "true" {
-        return Ok(ConfigValue::Bool(true));
+/// One value of a [`Lists`] line, read as a serde document.
+enum Item<'a> {
+    Bool(bool),
+    Str(&'a str),
+    List(Vec<Item<'a>>),
+}
+
+impl<'a> Item<'a> {
+    fn of(text: &'a str) -> Self {
+        if text == "true" {
+            return Self::Bool(true);
+        }
+
+        match text
+            .strip_prefix('[')
+            .and_then(|text| text.strip_suffix(']'))
+        {
+            Some(items) => Self::List(
+                items
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|item| !item.is_empty())
+                    .map(Self::of)
+                    .collect(),
+            ),
+            None => Self::Str(text),
+        }
+    }
+}
+
+impl<'de> IntoDeserializer<'de, ValueError> for Item<'_> {
+    type Deserializer = Self;
+
+    fn into_deserializer(self) -> Self {
+        self
+    }
+}
+
+impl<'de> Deserializer<'de> for Item<'_> {
+    type Error = ValueError;
+
+    fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ValueError> {
+        match self {
+            Self::Bool(value) => visitor.visit_bool(value),
+            Self::Str(text) => visitor.visit_str(text),
+            Self::List(items) => visitor.visit_seq(SeqDeserializer::new(items.into_iter())),
+        }
     }
 
-    match text
-        .strip_prefix('[')
-        .and_then(|text| text.strip_suffix(']'))
-    {
-        Some(items) => items
-            .split(',')
-            .map(str::trim)
-            .filter(|item| !item.is_empty())
-            .map(value_of)
-            .collect::<Result<_, _>>()
-            .map(ConfigValue::Array),
-        None => ConfigValue::parsed_str(text),
+    forward_to_deserialize_any! {
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf
+        option unit unit_struct newtype_struct seq tuple tuple_struct map struct enum identifier
+        ignored_any
     }
 }
 

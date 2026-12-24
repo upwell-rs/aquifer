@@ -16,7 +16,7 @@ use super::files::{Files, Inherit, Narrowing};
 use super::pattern::FilePattern;
 use super::plan::{Flow, Phase, Plan, Read, Requests, Round};
 use crate::ConfigValue;
-use crate::format::FormatSet;
+use crate::format::ConfigFormats;
 use crate::managed::{ConfigError, SelectionError, merge_into};
 
 pub use self::select::{Select, Selector};
@@ -166,7 +166,7 @@ impl<N: Narrowing> ProfilePlan<N> {
 
     /// Round 0: selects, then pushes the root and the profiles when nothing needs reading
     /// first. Otherwise it probes them, and later rounds follow what they include.
-    fn start<S: FormatSet>(
+    fn start<S: ConfigFormats>(
         &mut self,
         round: &Round<'_, S>,
         requests: &mut Requests,
@@ -208,7 +208,7 @@ impl<N: Narrowing> ProfilePlan<N> {
 
     /// Rounds 1 and up: take in what the last round probed and probe what it includes. Once
     /// nothing new is listed, layer every file in order.
-    fn follow<S: FormatSet>(
+    fn follow<S: ConfigFormats>(
         &mut self,
         round: &Round<'_, S>,
         requests: &mut Requests,
@@ -265,7 +265,7 @@ impl<N: Narrowing> ProfilePlan<N> {
     }
 
     /// The environment, then the profiles unless a base key must wait for the root.
-    fn select<S: FormatSet>(&self, round: &Round<'_, S>) -> Result<Chosen, ConfigError> {
+    fn select<S: ConfigFormats>(&self, round: &Round<'_, S>) -> Result<Chosen, ConfigError> {
         let unread = ConfigValue::Table(Vec::new());
 
         if let Some(key) = self.environment.base_key() {
@@ -364,7 +364,7 @@ impl<N> fmt::Debug for ProfilePlan<N> {
     }
 }
 
-impl<S: FormatSet, N: Narrowing> Plan<S> for ProfilePlan<N> {
+impl<S: ConfigFormats, N: Narrowing> Plan<S> for ProfilePlan<N> {
     fn round(
         &mut self,
         round: &Round<'_, S>,

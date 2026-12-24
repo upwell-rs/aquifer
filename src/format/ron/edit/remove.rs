@@ -7,8 +7,8 @@ use crate::write::WriteError;
 
 /// The splices that remove the walk's path, or `None` when the document does not hold it.
 ///
-/// A repeated key loses every entry, since `Ron::parse` reads the last one. A struct that loses
-/// its every field becomes the empty map `{}`, because `ron` reads `()` as a unit and `Name()`
+/// `parse` refuses a repeated key, so a document that opened holds each key once. A struct that
+/// loses its every field becomes the empty map `{}`, because `ron` reads `()` as a unit and `Name()`
 /// as an empty sequence, never as an empty table.
 pub(super) fn plan(walk: &Walk<'_>) -> Result<Option<Splices>, WriteError> {
     let Some((last, parents)) = walk.path.split_last() else {

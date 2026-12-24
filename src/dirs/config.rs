@@ -2,7 +2,7 @@
 //! builder.
 
 use super::{Directories, Layout};
-use crate::{ConfigManager, ConfigManagerBuilder, DirectoriesResolver, FormatSet};
+use crate::{ConfigFormats, ConfigManager, ConfigManagerBuilder, DirectoriesResolver};
 
 impl<L: Layout> From<&Directories<L>> for DirectoriesResolver {
     fn from(directories: &Directories<L>) -> Self {
@@ -20,7 +20,7 @@ impl<S> ConfigManager<S> {
     }
 }
 
-impl<P, S: FormatSet> ConfigManagerBuilder<P, S> {
+impl<P, S: ConfigFormats> ConfigManagerBuilder<P, S> {
     /// Registers the `${@<label>}` namespace for `directories`, for the load and the manager,
     /// as [`ConfigManager::with_directories`] does. It is consulted after the resolvers
     /// already registered.

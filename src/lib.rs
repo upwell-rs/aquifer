@@ -21,6 +21,10 @@
 //! `aquifer::tokio` with a driver for a tokio runtime and a `SIGHUP` trigger. Without those
 //! features aquifer depends on no runtime.
 //!
+//! Files are read by the formats of [`format`](mod@format), which are `upwell-format`'s. A table holds each
+//! key once, so a repeated key is an error, and with the `json5` feature `.json` files are read
+//! by `Json5`. A format of your own implements [`Format`] and [`Decode`].
+//!
 //! The parser's substitution failure type is [`TemplateError`]; loading and reading report
 //! [`ConfigError`]; reloads report [`ReloadError`]; writing a tree back to text with a
 //! [`Render`] format reports [`RenderError`]. With the `write` feature, writing settings back
@@ -380,8 +384,8 @@ pub use format::Toml;
 #[cfg(feature = "yaml")]
 pub use format::Yaml;
 pub use format::{
-    Cons, Enabled, Format, FormatId, FormatSet, Nil, Render, RenderError, RenderErrorKind,
-    RenderSet, SyntaxError,
+    ConfigFormats, Cons, Decode, Enabled, Format, FormatError, FormatErrorKind, FormatId,
+    FormatSet, Nil, Render, RenderError, RenderErrorKind, RenderSet,
 };
 #[cfg(feature = "write")]
 pub use format::{Edit, EditSet};
