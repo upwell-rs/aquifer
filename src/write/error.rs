@@ -4,7 +4,7 @@ use std::error;
 use std::fmt;
 use std::path::PathBuf;
 
-use crate::format::{FormatId, RenderError};
+use crate::format::{FormatError, FormatId, RenderError};
 use crate::sources::WriteTarget;
 use crate::{ReloadError, TemplateError};
 
@@ -14,6 +14,7 @@ use crate::{ReloadError, TemplateError};
 /// stays cheap to return and a caller's error can hold one by value. The detail is a
 /// [`WriteErrorKind`], read with [`kind`](WriteError::kind) or taken with
 /// [`into_kind`](WriteError::into_kind).
+#[must_use]
 pub struct WriteError(Box<WriteErrorKind>);
 
 impl WriteError {
@@ -56,6 +57,7 @@ impl error::Error for WriteError {
 /// formats, never a value.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
+#[must_use]
 pub enum WriteErrorKind {
     /// The configuration marks no file as writable.
     #[error("the configuration has no writable file")]
@@ -90,13 +92,18 @@ pub enum WriteErrorKind {
     #[error("cannot serialize the value for '{path}'")]
     Serialize { path: String },
 
-    /// The format cannot represent the value.
+    /// The format's editor refused the change: the format cannot hold the value, or the editor
+    /// cannot make the change without changing what else the file means. The [`FormatError`] has
+    /// the key [`path`](FormatError::path) and a fixed [`reason`](FormatError::reason), and no
+    /// source, since an editor's own error may quote the file.
+    #[error("{0}")]
+    Edit(FormatError),
+
+    /// A tree could not be rendered. An edit never fails with it (see
+    /// [`Edit`](WriteErrorKind::Edit)); it lets a caller that renders text itself report the
+    /// failure as a [`WriteError`].
     #[error(transparent)]
     Render(#[from] RenderError),
-
-    /// The format's editor cannot make the change without changing what else the file means.
-    #[error("cannot edit '{path}' in place: {reason}")]
-    Shape { path: String, reason: &'static str },
 
     /// The file is not valid in its format, so nothing can edit it.
     #[error("failed to parse '{}'", .path.display())]

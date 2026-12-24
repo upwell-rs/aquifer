@@ -106,6 +106,11 @@ fn parsed_id(parsed: Result<ConfigValue, ParseError>) -> String {
     }
 }
 
+/// The string leaf `raw` parses into.
+fn string(raw: &str) -> ConfigValue {
+    ConfigValue::parsed_str(raw).expect("a valid template")
+}
+
 /// The syntax error `error` holds; fails when it is any other error.
 fn syntax_error(error: &ParseError) -> &FormatError {
     match error.kind() {

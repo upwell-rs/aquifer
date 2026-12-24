@@ -17,7 +17,7 @@ use super::pattern::FilePattern;
 use super::plan::{Flow, Phase, Plan, Read, Requests, Round};
 use crate::ConfigValue;
 use crate::format::ConfigFormats;
-use crate::managed::{ConfigError, SelectionError, merge_into};
+use crate::managed::{ConfigError, SelectionError, merge_document};
 
 pub use self::select::{Select, Selector};
 
@@ -382,7 +382,7 @@ fn own_tree(reads: &[Read]) -> ConfigValue {
     let mut tree = ConfigValue::Table(Vec::new());
 
     for value in reads.iter().filter_map(Read::value) {
-        merge_into(&mut tree, value.clone());
+        merge_document(&mut tree, value.clone());
     }
 
     tree

@@ -1,73 +1,20 @@
-//! What a built-in format can write, checked over the whole tree before its serializer runs, so
-//! an unrepresentable node is reported with its path instead of being changed (`serde_json`
-//! writes NaN as `null`) or rejected without one.
+//! Checking a tree against what a built-in format can write, its [`Format::LIMITS`], before its
+//! serializer runs, so an unrepresentable node is reported with its path instead of being changed
+//! (`serde_json` writes NaN as `null`) or rejected without one. A file edit runs the same walk
+//! for the keys a table repeats, which no document holds.
+//!
+//! [`Format::LIMITS`]: crate::format::Format::LIMITS
+
+use upwell_format::Limits;
 
 use super::{RenderError, RenderErrorKind};
 use crate::ConfigValue;
-use crate::format::FormatId;
-
-/// The values a format can write and read back unchanged.
-pub(in crate::format) struct Limits {
-    /// Whether the format has a null.
-    pub(in crate::format) null: bool,
-    /// The integers the format reads back as integers.
-    pub(in crate::format) ints: Ints,
-    /// Whether the format writes infinite and NaN floats.
-    pub(in crate::format) non_finite: bool,
-    /// Whether the writer keeps a float with no fraction, such as `1.0`, a float. The `json5`
-    /// writer prints it as `1`, which reads back as an integer.
-    pub(in crate::format) integral_floats: bool,
-    /// Whether the document root must be a table.
-    pub(in crate::format) root_table: bool,
-}
+use crate::format::{FormatId, IntRange};
 
 /// The reason for a float with no fraction, under a writer that prints it as an integer.
 pub(in crate::format) const INTEGRAL_FLOAT: RenderErrorKind = RenderErrorKind::Unsupported(
     "the format's writer turns a float with no fraction into an integer",
 );
-
-/// An integer range a format reads back as integers.
-#[derive(Clone, Copy)]
-#[cfg_attr(
-    not(all(
-        feature = "toml",
-        any(
-            feature = "yaml",
-            feature = "json",
-            feature = "json5",
-            feature = "ron",
-            feature = "sonic-rs"
-        )
-    )),
-    allow(
-        dead_code,
-        reason = "each range is used only when a format with it is on"
-    )
-)]
-pub(in crate::format) enum Ints {
-    /// `i64` only, as TOML.
-    I64,
-    /// `i64` and `u64`, as the JSON and YAML parsers.
-    I64OrU64,
-}
-
-impl Ints {
-    fn contains(self, int: i128) -> bool {
-        let fits_i64 = i64::try_from(int).is_ok();
-
-        match self {
-            Self::I64 => fits_i64,
-            Self::I64OrU64 => fits_i64 || u64::try_from(int).is_ok(),
-        }
-    }
-
-    fn name(self) -> &'static str {
-        match self {
-            Self::I64 => "i64",
-            Self::I64OrU64 => "i64 or u64",
-        }
-    }
-}
 
 /// One step of a path: a table key or an array index.
 enum Step<'a> {
@@ -75,110 +22,126 @@ enum Step<'a> {
     Index(usize),
 }
 
-impl Limits {
-    /// Checks that format `format` can write every node of `value`.
-    pub(in crate::format) fn check(
-        &self,
-        format: FormatId,
-        value: &ConfigValue,
-    ) -> Result<(), RenderError> {
-        let mut path = Vec::new();
-
-        if self.root_table && !matches!(value, ConfigValue::Table(_)) {
-            return Err(RenderError::new(format, "", RenderErrorKind::RootNotTable));
-        }
-
-        self.check_node(value, &mut path)
-            .map_err(|kind| RenderError::new(format, dotted(&path), kind))
+/// Checks that format `format` can write every node of `value`, a document's root, within
+/// `limits`.
+#[cfg(any(
+    feature = "toml",
+    feature = "yaml",
+    feature = "json",
+    feature = "json5",
+    feature = "ron",
+    feature = "sonic-rs"
+))]
+pub(in crate::format) fn check(
+    limits: Limits,
+    format: FormatId,
+    value: &ConfigValue,
+) -> Result<(), RenderError> {
+    if limits.root_map && !matches!(value, ConfigValue::Table(_)) {
+        return Err(RenderError::new(format, "", RenderErrorKind::RootNotTable));
     }
 
-    /// Checks that format `format` can write `value` as the node at the key path `at`, naming
-    /// an offending node by its path from the document root.
-    #[cfg(all(
-        feature = "write",
-        any(
-            feature = "toml",
-            feature = "yaml",
-            feature = "json",
-            feature = "json5",
-            feature = "sonic-rs"
-        )
-    ))]
-    pub(in crate::format) fn check_at<'a>(
-        &self,
-        format: FormatId,
-        at: &[&'a str],
-        value: &'a ConfigValue,
-    ) -> Result<(), RenderError> {
-        let mut path: Vec<Step<'a>> = at.iter().map(|segment| Step::Key(segment)).collect();
+    walk(limits, format, Vec::new(), value)
+}
 
-        self.check_node(value, &mut path)
-            .map_err(|kind| RenderError::new(format, dotted(&path), kind))
+/// [`check`] for `value`, the node at the dotted path `at` of a document, which the path of an
+/// error starts with.
+#[cfg(feature = "write")]
+pub(crate) fn check_at(
+    limits: Limits,
+    format: FormatId,
+    at: &str,
+    value: &ConfigValue,
+) -> Result<(), RenderError> {
+    walk(limits, format, vec![Step::Key(at)], value)
+}
+
+/// Checks `value`, the node at `path`.
+fn walk<'a>(
+    limits: Limits,
+    format: FormatId,
+    mut path: Vec<Step<'a>>,
+    value: &'a ConfigValue,
+) -> Result<(), RenderError> {
+    check_node(limits, value, &mut path)
+        .map_err(|kind| RenderError::new(format, dotted(&path), kind))
+}
+
+/// Checks `value` and its children, leaving `path` at the offending node on an error.
+fn check_node<'a>(
+    limits: Limits,
+    value: &'a ConfigValue,
+    path: &mut Vec<Step<'a>>,
+) -> Result<(), RenderErrorKind> {
+    match value {
+        ConfigValue::Null if !limits.null => Err(RenderErrorKind::Null),
+        ConfigValue::Int(int) => check_int(limits.ints, *int),
+        ConfigValue::Float(float) => check_float(limits, *float),
+        ConfigValue::Array(items) => check_items(limits, items, path),
+        ConfigValue::Table(entries) => check_entries(limits, entries, path),
+        _ => Ok(()),
+    }
+}
+
+fn check_float(limits: Limits, float: f64) -> Result<(), RenderErrorKind> {
+    if !float.is_finite() && !limits.non_finite {
+        return Err(RenderErrorKind::NonFiniteFloat);
     }
 
-    /// Checks `value` and its children, leaving `path` at the offending node on an error.
-    fn check_node<'a>(
-        &self,
-        value: &'a ConfigValue,
-        path: &mut Vec<Step<'a>>,
-    ) -> Result<(), RenderErrorKind> {
-        match value {
-            ConfigValue::Null if !self.null => Err(RenderErrorKind::Null),
-            ConfigValue::Int(int) if !self.ints.contains(*int) => {
-                Err(RenderErrorKind::IntOutOfRange {
-                    range: self.ints.name(),
-                })
-            }
-            ConfigValue::Float(float) => self.check_float(*float),
-            ConfigValue::Array(items) => self.check_items(items, path),
-            ConfigValue::Table(entries) => self.check_entries(entries, path),
-            _ => Ok(()),
-        }
+    if float.is_finite() && !limits.integral_floats && float.fract() == 0.0 {
+        return Err(INTEGRAL_FLOAT);
     }
 
-    fn check_float(&self, float: f64) -> Result<(), RenderErrorKind> {
-        if !float.is_finite() && !self.non_finite {
-            return Err(RenderErrorKind::NonFiniteFloat);
+    Ok(())
+}
+
+fn check_items<'a>(
+    limits: Limits,
+    items: &'a [ConfigValue],
+    path: &mut Vec<Step<'a>>,
+) -> Result<(), RenderErrorKind> {
+    for (index, item) in items.iter().enumerate() {
+        path.push(Step::Index(index));
+        check_node(limits, item, path)?;
+        path.pop();
+    }
+
+    Ok(())
+}
+
+fn check_entries<'a>(
+    limits: Limits,
+    entries: &'a [(String, ConfigValue)],
+    path: &mut Vec<Step<'a>>,
+) -> Result<(), RenderErrorKind> {
+    for (index, (key, item)) in entries.iter().enumerate() {
+        path.push(Step::Key(key));
+
+        if entries[..index].iter().any(|(earlier, _)| earlier == key) {
+            return Err(RenderErrorKind::DuplicateKey);
         }
 
-        if float.is_finite() && !self.integral_floats && float.fract() == 0.0 {
-            return Err(INTEGRAL_FLOAT);
-        }
+        check_node(limits, item, path)?;
+        path.pop();
+    }
 
+    Ok(())
+}
+
+/// Checks that `int` is within `range`. A range aquifer does not know is taken as the narrowest,
+/// so an integer is refused rather than possibly changed.
+fn check_int(range: IntRange, int: i128) -> Result<(), RenderErrorKind> {
+    let fits_i64 = i64::try_from(int).is_ok();
+    let (fits, range) = match range {
+        IntRange::I128 => return Ok(()),
+        IntRange::I64OrU64 => (fits_i64 || u64::try_from(int).is_ok(), "i64 or u64"),
+        _ => (fits_i64, "i64"),
+    };
+
+    if fits {
         Ok(())
-    }
-
-    fn check_items<'a>(
-        &self,
-        items: &'a [ConfigValue],
-        path: &mut Vec<Step<'a>>,
-    ) -> Result<(), RenderErrorKind> {
-        for (index, item) in items.iter().enumerate() {
-            path.push(Step::Index(index));
-            self.check_node(item, path)?;
-            path.pop();
-        }
-
-        Ok(())
-    }
-
-    fn check_entries<'a>(
-        &self,
-        entries: &'a [(String, ConfigValue)],
-        path: &mut Vec<Step<'a>>,
-    ) -> Result<(), RenderErrorKind> {
-        for (index, (key, item)) in entries.iter().enumerate() {
-            path.push(Step::Key(key));
-
-            if entries[..index].iter().any(|(earlier, _)| earlier == key) {
-                return Err(RenderErrorKind::DuplicateKey);
-            }
-
-            self.check_node(item, path)?;
-            path.pop();
-        }
-
-        Ok(())
+    } else {
+        Err(RenderErrorKind::IntOutOfRange { range })
     }
 }
 

@@ -13,7 +13,7 @@ use crate::{ConfigValue, Resolver, ResolverChain, WatchHint};
 
 use super::{BaseLayer, ConfigBinding};
 
-pub(crate) use tree::{ensure_path_mut, merge_into};
+pub(crate) use tree::{ensure_path_mut, merge_document, merge_into};
 
 /// The merged configuration tree, read with the formats of the set `S`.
 ///
@@ -42,7 +42,8 @@ let manager = ConfigManager::load(Files::new("config", "app"))?;
 ///
 /// A **layer** is one source that was read and merged. A later layer deep-merges over every
 /// earlier one: tables merge key by key, and a scalar or an array replaces whatever is below
-/// it. Layers are ordered as follows:
+/// it. A source whose whole document reads as null, such as an empty YAML file, sets nothing and
+/// leaves every layer below it in place. Layers are ordered as follows:
 ///
 /// 1. Chained plans run in builder order: with `.plan(a).plan(b)`, `b` wins.
 /// 2. Within a plan, rounds run in order.

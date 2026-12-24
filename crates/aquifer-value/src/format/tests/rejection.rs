@@ -43,6 +43,23 @@ impl<T: DeserializeOwned> Decode<T> for Nesting {
     }
 }
 
+/// Asserts `F` rejects each document of `cases` for the reason beside it.
+#[cfg(any(
+    feature = "toml",
+    feature = "yaml",
+    feature = "json",
+    feature = "json5",
+    feature = "ron",
+    feature = "sonic-rs"
+))]
+fn assert_reasons<'a, F: Format + crate::format::ConfigFormats>(
+    cases: impl IntoIterator<Item = (&'a str, Option<&'static str>)>,
+) {
+    for (document, reason) in cases {
+        assert_eq!(reason_of::<F>(document), reason, "{document}");
+    }
+}
+
 /// A table with the key `a` twice, read into a `T`.
 fn repeated<T: DeserializeOwned>() -> Result<T, FormatError> {
     let entries = [("a", 1_i64), ("a", 2)].into_iter();
@@ -66,7 +83,7 @@ fn a_rejection_does_not_reach_another_parse() {
 fn toml_text_does_not_decide_the_reason() {
     use crate::format::Toml;
 
-    for (document, reason) in [
+    assert_reasons::<Toml>([
         (
             "a = \"a table key is repeated\" x",
             Some("unexpected key or value"),
@@ -84,9 +101,7 @@ fn toml_text_does_not_decide_the_reason() {
             None,
         ),
         ("\"a table key is null\" = 99999999999999999999999", None),
-    ] {
-        assert_eq!(reason_of::<Toml>(document), reason, "{document}");
-    }
+    ]);
 }
 
 #[cfg(feature = "toml")]
@@ -105,7 +120,7 @@ fn a_toml_integer_past_i64_has_the_trees_reason() {
 fn yaml_text_does_not_decide_the_reason() {
     use crate::format::Yaml;
 
-    for (document, reason) in [
+    assert_reasons::<Yaml>([
         ("a table key is repeated: !!int x", None),
         ("a: !!int 'a table key is null'", None),
         ("a: |\n  a table key is null\nb: *missing", None),
@@ -118,9 +133,7 @@ fn yaml_text_does_not_decide_the_reason() {
             "a table key is null: 99999999999999999999",
             Some("an integer is too large"),
         ),
-    ] {
-        assert_eq!(reason_of::<Yaml>(document), reason, "{document}");
-    }
+    ]);
 }
 
 /// Documents both JSON parsers and JSON5 reject, and the reason of each.
@@ -138,25 +151,13 @@ const JSON: [(&str, Option<&str>); 4] = [
 #[cfg(feature = "json")]
 #[test]
 fn json_text_does_not_decide_the_reason() {
-    for (document, reason) in JSON {
-        assert_eq!(
-            reason_of::<crate::format::Json>(document),
-            reason,
-            "{document}"
-        );
-    }
+    assert_reasons::<crate::format::Json>(JSON);
 }
 
 #[cfg(feature = "sonic-rs")]
 #[test]
 fn sonic_json_text_does_not_decide_the_reason() {
-    for (document, reason) in JSON {
-        assert_eq!(
-            reason_of::<crate::format::SonicJson>(document),
-            reason,
-            "{document}"
-        );
-    }
+    assert_reasons::<crate::format::SonicJson>(JSON);
 }
 
 #[cfg(feature = "json5")]
@@ -164,19 +165,13 @@ fn sonic_json_text_does_not_decide_the_reason() {
 fn json5_text_does_not_decide_the_reason() {
     let multi_line = ("{a: 'x\\\na table key is null' x}", None);
 
-    for (document, reason) in JSON.into_iter().chain([multi_line]) {
-        assert_eq!(
-            reason_of::<crate::format::Json5>(document),
-            reason,
-            "{document}"
-        );
-    }
+    assert_reasons::<crate::format::Json5>(JSON.into_iter().chain([multi_line]));
 }
 
 #[cfg(feature = "ron")]
 #[test]
 fn ron_text_does_not_decide_the_reason() {
-    for (document, reason) in [
+    assert_reasons::<crate::format::Ron>([
         ("(a: \"a table key is repeated\" x)", None),
         ("(a: \"\na table key is null\n\", b 1)", None),
         ("(r#a table key is null: 1)", None),
@@ -185,11 +180,5 @@ fn ron_text_does_not_decide_the_reason() {
             "{\"a table key is null\": 1, \"a table key is null\": 2}",
             Some(REPEATED),
         ),
-    ] {
-        assert_eq!(
-            reason_of::<crate::format::Ron>(document),
-            reason,
-            "{document}"
-        );
-    }
+    ]);
 }

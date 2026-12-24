@@ -4,6 +4,8 @@
 #[cfg(any(feature = "toml", feature = "yaml"))]
 use super::reads;
 #[cfg(feature = "toml")]
+use super::string;
+#[cfg(feature = "toml")]
 use crate::ConfigValue;
 
 /// Asserts `F` rejects `document`, whose table at `t.inner` has a key holding a planted value,
@@ -21,11 +23,6 @@ fn assert_names_the_table<F: crate::format::Format + crate::format::ConfigFormat
         "at 't.inner': a table key is a sequence or a map, not a scalar"
     );
     assert!(!format!("{error:?}").contains(PLANTED), "{error:?}");
-}
-
-#[cfg(feature = "toml")]
-fn string(text: &str) -> ConfigValue {
-    ConfigValue::parsed_str(text).expect("a literal")
 }
 
 #[cfg(feature = "yaml")]

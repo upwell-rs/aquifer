@@ -65,6 +65,35 @@ fn an_edit_writes_the_file_and_updates_a_live_value_before_it_returns() {
 }
 
 #[test]
+fn an_edit_keeps_the_crlf_line_endings_of_the_file() {
+    let document = "# Settings\r\n[server]\r\nport = 8080\r\n";
+    let replaced = "# Settings\r\n[server]\r\nport = 9090\r\n";
+    let fixture = Fixture::new(Some(document));
+
+    fixture
+        .reloader
+        .edit_file(|file| file.set("server.port", &9090))
+        .expect("the value is replaced");
+    let after_replacing = fixture.text();
+    // upwell-format 0.2.0 ends an added line in `\n`, so only the lines already there are compared.
+    fixture
+        .reloader
+        .edit_file(|file| file.set("server.host", "localhost"))
+        .expect("the key is added");
+    let after_adding = fixture.text().expect("the file exists");
+
+    assert_eq!(after_replacing.as_deref(), Some(replaced));
+    assert!(after_adding.starts_with(replaced), "{after_adding:?}");
+    assert_eq!(
+        fixture
+            .reloader
+            .get::<String>("server.host")
+            .expect("the added key reads back"),
+        "localhost"
+    );
+}
+
+#[test]
 fn an_edit_creates_an_absent_target_with_only_the_keys_it_sets() {
     let fixture = Fixture::with_env(None, &[("APP_APPEARANCE__THEME", "frappe")]);
 

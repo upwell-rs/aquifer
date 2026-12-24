@@ -57,7 +57,7 @@ impl<T: Config> ConfigDefaults for T {
     }
 }
 pub use source::ConfigManager;
-pub(crate) use source::merge_into;
+pub(crate) use source::merge_document;
 
 /// A config type: a [`Codec`] with a display name, compile-time defaults and a schema, which
 /// the manager binds at a property path.

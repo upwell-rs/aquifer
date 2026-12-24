@@ -17,23 +17,15 @@ aquifer-macros = { version = "=0.1.0-pre.1", path = "crates/aquifer-macros" }
 aquifer-value = { version = "=0.1.0-pre.1", path = "crates/aquifer-value" }
 arc-swap = "1.9.1"
 etcetera = "0.11"
-json5 = "1.3"
-jsonc-parser = { version = "0.34", features = ["cst"] }
 libc = "0.2"
 notify = "6"
 proc-macro2 = "1.0.107"
 quote = "1.0.47"
-ron = "0.12"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1.0.140"
-serde_yaml_ng = "0.10"
-sonic-rs = "0.5"
 syn = { version = "3.0.10", features = ["full"] }
 tempfile = "3"
 thiserror = "2"
 tokio = "1"
-toml = "1.1"
-toml_edit = "0.25"
 tracing = "0.1"
 trybuild = "1"
 upwell-format = { version = "0.2", default-features = false }
@@ -43,7 +35,6 @@ upwell-secret = "0.1"
 vetter = { version = "0.1", default-features = false }
 vetter-macros-core = "0.1"
 windows-sys = "0.61"
-yaml-edit = { version = "0.3", default-features = false }
 zeroize = "1.8"
 
 [workspace.lints.rust]
@@ -70,16 +61,20 @@ workspace = true
 
 [features]
 default = ["toml", "dirs", "derive", "serde"]
-toml = ["dep:toml", "aquifer-value/toml", "aquifer-macros?/toml"]
-yaml = ["dep:serde_yaml_ng", "aquifer-value/yaml", "aquifer-macros?/yaml"]
+toml = ["aquifer-value/toml", "aquifer-macros?/toml", "upwell-format/toml"]
+yaml = ["aquifer-value/yaml", "aquifer-macros?/yaml", "upwell-format/yaml"]
 # `format::json` and `Json` (`.json`), via `serde_json`.
-json = ["dep:serde_json", "aquifer-value/json", "aquifer-macros?/json"]
+json = ["aquifer-value/json", "aquifer-macros?/json", "upwell-format/json"]
 # `format::json5` and `Json5` (`.json5`, and reading `.json`), via `json5`.
-json5 = ["dep:json5", "aquifer-value/json5", "aquifer-macros?/json5"]
+json5 = ["aquifer-value/json5", "aquifer-macros?/json5", "upwell-format/json5"]
 # `format::ron` and `Ron` (`.ron`), via `ron`.
-ron = ["dep:ron", "aquifer-value/ron", "aquifer-macros?/ron"]
+ron = ["aquifer-value/ron", "aquifer-macros?/ron", "upwell-format/ron"]
 # `format::sonic` and `SonicJson` (`.json`, ahead of `Json`), via `sonic-rs`.
-sonic-rs = ["dep:sonic-rs", "aquifer-value/sonic-rs", "aquifer-macros?/sonic-rs"]
+sonic-rs = ["aquifer-value/sonic-rs", "aquifer-macros?/sonic-rs", "upwell-format/sonic-rs"]
+# `Json` decodes every float to the nearest `f64`, via `serde_json`'s feature of the same name,
+# which cargo shares with the whole build and which makes parsing floats slower. Turns on no
+# format.
+float_roundtrip = ["aquifer-value/float_roundtrip", "aquifer-macros?/float_roundtrip", "upwell-format/float_roundtrip"]
 # `ProfilePlan`, `Select` and `Selector`: a root file chosen by an environment, then the
 # profiles selected beside it.
 profiles = []
@@ -103,23 +98,23 @@ embed = ["dep:aquifer-macros", "aquifer-macros/embed"]
 # Every `Deserialize` type is a `Codec`, read through serde, in place of the built-in impls of
 # the std types, `Option`, `Box`, the collections, tuples, `Secret<T>` and `Zeroizing<T>`, and
 # `ConfigValue` is no `Codec`; the derive then emits no `Codec`. Off by default: the one
-# feature that changes existing API rather than adding to it (see the README), so the gates run
-# every other feature together and this one in a job of its own.
+# feature that takes existing API away (see the README), so the gates run every other feature
+# together and this one in a job of its own.
 serde-blanket = ["serde", "aquifer-macros?/serde-blanket"]
 # `#[config(validate)]`: `#[derive(Config)]` also expands vetter's `#[validate(..)]` rules and
 # fills `Config::validate` with them, so every typed read and reload staging checks the value.
 validate = ["derive", "dep:vetter", "aquifer-macros/validate"]
 # Writing changed settings back to a config file: `File::writable`, `Files::writable`,
-# `Reloader::edit_file` and the per-format editors (aquifer#65), which keep a file's comments and
-# layout: `toml_edit` for TOML, `jsonc-parser` for the JSON family and `yaml-edit` for YAML.
-write = ["dep:toml_edit", "dep:jsonc-parser", "dep:yaml-edit"]
+# `Reloader::edit_file` (aquifer#65), with the editors of `upwell-format`, which keep a file's
+# comments and layout.
+write = ["upwell-format/edit"]
 # `Zeroize` for `Secret<T>`, and `Secret<Zeroizing<T>>` that wipes its value on drop, via `zeroize`.
 zeroize = ["dep:zeroize", "upwell-secret/zeroize"]
 
 [package.metadata.docs.rs]
 # Every feature but `serde-blanket`, which takes the built-in `Codec` impls away (the gates'
 # `cargo lint`, `just test` and `just doc` use the same list).
-features = ["toml", "yaml", "json", "json5", "ron", "sonic-rs", "profiles", "watch", "tokio", "dirs", "serde", "derive", "embed", "validate", "write", "zeroize"]
+features = ["toml", "yaml", "json", "json5", "ron", "sonic-rs", "float_roundtrip", "profiles", "watch", "tokio", "dirs", "serde", "derive", "embed", "validate", "write", "zeroize"]
 
 [dependencies]
 aquifer-macros = { workspace = true, optional = true }
@@ -128,17 +123,9 @@ serde = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 arc-swap = { workspace = true }
+upwell-format = { workspace = true }
 upwell-live = { workspace = true }
 upwell-secret = { workspace = true }
-toml = { workspace = true, optional = true }
-serde_yaml_ng = { workspace = true, optional = true }
-serde_json = { workspace = true, optional = true }
-json5 = { workspace = true, optional = true }
-ron = { workspace = true, optional = true }
-sonic-rs = { workspace = true, optional = true }
-toml_edit = { workspace = true, optional = true }
-jsonc-parser = { workspace = true, optional = true }
-yaml-edit = { workspace = true, optional = true }
 etcetera = { workspace = true, optional = true }
 notify = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true, features = ["rt", "signal", "sync", "time"] }

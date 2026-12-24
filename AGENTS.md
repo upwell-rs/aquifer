@@ -23,14 +23,17 @@ GitHub issues aquifer#1–#15.
   `toml`, `format::yaml` behind `yaml`, profiles behind `profiles` (aquifer#2, #4), and writing
   settings back behind `write` (aquifer#65).
 - **Features only add API.** Enabling a feature never changes an existing signature or
-  behaviour. There are two documented exceptions, both owner decisions. The first is
+  behaviour. There are three documented exceptions, all owner decisions. The first is
   `serde-blanket` (aquifer#5): it makes every `Deserialize` type a `Codec` and compiles out the
   built-in impls of the types serde reads, which then read through serde with the same results,
   so it takes impls away for every crate in the build. It is off by default, the gates run every
   other feature together, and it has gates of its own (`just blanket`). The second is `json5`
   (upwell#523): with it on, `Enabled` reads `.json` files with `Json5`, which accepts everything
-  JSON does and more, and still writes them as strict JSON when `json` or `sonic-rs` is on. No
-  other feature may change what exists.
+  JSON does and more, and still writes them as strict JSON when `json` or `sonic-rs` is on. The
+  third is `float_roundtrip` (upwell#523): with it on, `Json` decodes every float to the nearest
+  `f64`, so a float it read slightly off without the feature now reads exactly, and it turns on
+  `serde_json`'s feature of the same name for the whole build. No other feature may change what
+  exists.
 - The core stays synchronous and runtime-agnostic: runtime integrations such as tokio are
   optional, feature-gated modules (`aquifer::tokio`, aquifer#7). Without their feature the crate
   depends on no runtime.

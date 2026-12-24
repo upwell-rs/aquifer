@@ -2,13 +2,12 @@
 //! into the same tree.
 
 use super::builtin::assert_syntax_error_of;
+use super::string;
 use crate::ConfigValue;
 use crate::format::{Format, extensions, parse};
 
 /// The tree every format's sample document reads into.
 fn expected() -> ConfigValue {
-    let str = |raw: &str| ConfigValue::parsed_str(raw).expect("a valid template");
-
     ConfigValue::Table(vec![(
         "app".to_string(),
         ConfigValue::Table(vec![
@@ -16,10 +15,10 @@ fn expected() -> ConfigValue {
             ("ratio".to_string(), ConfigValue::Float(0.5)),
             ("on".to_string(), ConfigValue::Bool(true)),
             ("none".to_string(), ConfigValue::Null),
-            ("url".to_string(), str("http://${host}/x")),
+            ("url".to_string(), string("http://${host}/x")),
             (
                 "tags".to_string(),
-                ConfigValue::Array(vec![str("a"), ConfigValue::Int(2)]),
+                ConfigValue::Array(vec![string("a"), ConfigValue::Int(2)]),
             ),
         ]),
     )])

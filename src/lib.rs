@@ -25,6 +25,12 @@
 //! key once, so a repeated key is an error, and with the `json5` feature `.json` files are read
 //! by `Json5`. A format of your own implements [`Format`] and [`Decode`].
 //!
+//! The `float_roundtrip` feature, off by default and adding no format, makes `Json` decode every
+//! float to the nearest `f64`. Without it, a float with many digits may read slightly off, and
+//! saving one to a file `Json` reads is refused with `WriteErrorKind::Verify`, with nothing
+//! written. With it, parsing floats is slower for every user of `serde_json` in the build, since
+//! cargo shares its features.
+//!
 //! The parser's substitution failure type is [`TemplateError`]; loading and reading report
 //! [`ConfigError`]; reloads report [`ReloadError`]; writing a tree back to text with a
 //! [`Render`] format reports [`RenderError`]. With the `write` feature, writing settings back
@@ -41,8 +47,8 @@
 //! The `serde-blanket` feature, off by default, makes every `Deserialize` type a `Codec`,
 //! read through serde, and compiles out the built-in impls of the types serde reads, which
 //! then read through their `Deserialize` impls with the same results. [`ConfigValue`], which
-//! serde cannot read, is then no `Codec` at all. It is the one feature that changes existing
-//! API rather than adding to it, for every crate in the build: a type that derives
+//! serde cannot read, is then no `Codec` at all. It is the one feature that takes existing
+//! API away, and it does so for every crate in the build: a type that derives
 //! `Deserialize` cannot have a `Codec` of its own, and a type with a hand-written
 //! `Codec` reads at the top level but not inside `Option`, `Box`, `Vec`, a map, a tuple or
 //! `Secret`. `#[derive(Config)]` then implements no `Codec`, `codec_via_serde!` implements
@@ -326,6 +332,19 @@ mod resolve;
 pub mod schema;
 mod secret;
 pub mod sources;
+#[cfg(all(
+    test,
+    any(
+        feature = "toml",
+        feature = "yaml",
+        feature = "json",
+        feature = "json5",
+        feature = "ron",
+        feature = "sonic-rs",
+        feature = "write"
+    )
+))]
+mod test_support;
 #[cfg(feature = "tokio")]
 pub mod tokio;
 mod trigger;

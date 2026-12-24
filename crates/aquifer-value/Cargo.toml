@@ -26,9 +26,12 @@ json5 = ["upwell-format/json5"]
 ron = ["upwell-format/ron"]
 # `format::SonicJson` (`.json`), via `sonic-rs`.
 sonic-rs = ["upwell-format/sonic-rs"]
+# `Json` decodes every float to the nearest `f64`, via `serde_json`'s feature of the same name.
+# Turns on no format.
+float_roundtrip = ["upwell-format/float_roundtrip"]
 
 [package.metadata.docs.rs]
-features = ["toml", "yaml", "json", "json5", "ron", "sonic-rs"]
+features = ["toml", "yaml", "json", "json5", "ron", "sonic-rs", "float_roundtrip"]
 
 [dependencies]
 serde = { workspace = true }

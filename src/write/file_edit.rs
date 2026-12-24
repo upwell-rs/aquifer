@@ -4,9 +4,10 @@
 use aquifer_value::{StrKind, to_value};
 use serde::Serialize;
 
-use super::{SecretPaths, WriteError, WriteErrorKind};
+use super::editor::EditFn;
+use super::{SecretPaths, WriteError, WriteErrorKind, tree};
 use crate::ConfigValue;
-use crate::format::{EditFn, Edits, surgery};
+use crate::format::{Edits, FormatError, Limits, Node, REPEATED_KEY, check_at};
 use crate::managed::is_property_path;
 use crate::sources::WriteTarget;
 
@@ -24,7 +25,8 @@ use crate::sources::WriteTarget;
 /// 4. a `set` replaces no `${…}` template in the file, unless the edit called
 ///    [`replace_templates`](FileEdit::replace_templates)
 ///    ([`Templated`](WriteErrorKind::Templated));
-/// 5. the file's format can write the value ([`Render`](WriteErrorKind::Render)).
+/// 5. the file's format can write the value, and its editor can write it at the path
+///    ([`Edit`](WriteErrorKind::Edit)).
 ///
 /// Nothing is written while recording: the file is edited once the edit returns.
 pub struct FileEdit<'a> {
@@ -39,7 +41,8 @@ pub struct FileEdit<'a> {
 
 impl<'a> FileEdit<'a> {
     /// An edit of `target`, whose `text` parses to `tree`, refusing the `secrets` and checking
-    /// each value by replaying the edits with `edit`, the `EditSet::edit` of the reloader's set.
+    /// each value by replaying the edits with `edit`, [`apply`](super::apply) with the
+    /// reloader's set.
     pub(crate) fn new(
         target: &'a WriteTarget,
         text: &'a str,
@@ -51,7 +54,7 @@ impl<'a> FileEdit<'a> {
             target,
             text,
             tree,
-            edits: Edits::new(target.path.clone()),
+            edits: Edits::new(),
             secrets,
             edit,
             replace_templates: false,
@@ -97,17 +100,19 @@ impl FileEdit<'_> {
     }
 
     /// Removes `path` from this file. `false` when the file does not hold it. Removing a secret
-    /// or a template is allowed, since it writes neither.
+    /// or a template is allowed, since it writes neither. A removal the file's editor refuses is
+    /// [`Edit`](WriteErrorKind::Edit), and is not recorded.
     pub fn remove(&mut self, path: &str) -> Result<bool, WriteError> {
         let segments = segments(path)?;
 
-        if !surgery::remove(&mut self.tree, &segments) {
+        if tree::get(&self.tree, &segments).is_none() {
             return Ok(false);
         }
 
-        self.edits.remove(path);
+        self.edits.remove(&segments);
+        self.replay_last()?;
 
-        Ok(true)
+        Ok(tree::remove(&mut self.tree, &segments))
     }
 
     /// Lets later `set`s replace a `${…}` template in the file instead of failing with
@@ -119,6 +124,8 @@ impl FileEdit<'_> {
         self
     }
 
+    /// Records the checked `value` as a [`Node`], which writes each string as its source text, so
+    /// a placeholder stays `${…}` and a literal `$` stays escaped.
     fn record_set(
         &mut self,
         path: &str,
@@ -126,26 +133,25 @@ impl FileEdit<'_> {
         value: ConfigValue,
     ) -> Result<(), WriteError> {
         self.check(path, segments, &value)?;
-        self.edits.set(path, value.clone());
+        self.edits
+            .set(segments, &Node(&value))
+            .map_err(|error| WriteErrorKind::Edit(error.without_source()))?;
 
-        if let Err(error) = self.replay() {
-            self.edits.undo();
+        self.replay_last()?;
 
-            return Err(error);
-        }
-
-        surgery::set(&mut self.tree, segments, value)
+        tree::set(&mut self.tree, segments, value)
             .map_err(|depth| not_a_table(path, segments, depth).into())
     }
 
-    /// The checks of a `set` against the file's tree: tables, secrets and templates.
+    /// The checks of a `set`: tables, secrets and templates against the file's tree, and that no
+    /// table of `value` repeats a key, since recording the value would keep only the last one.
     fn check(
         &self,
         path: &str,
         segments: &[&str],
         value: &ConfigValue,
     ) -> Result<(), WriteErrorKind> {
-        if let Some(depth) = surgery::non_table_ancestor(&self.tree, segments) {
+        if let Some(depth) = tree::non_table_ancestor(&self.tree, segments) {
             return Err(not_a_table(path, segments, depth));
         }
 
@@ -156,7 +162,7 @@ impl FileEdit<'_> {
         }
 
         if !self.replace_templates
-            && let Some(current) = surgery::get(&self.tree, segments)
+            && let Some(current) = tree::get(&self.tree, segments)
             && let Some(below) = replaced_template(current, Some(value))
         {
             return Err(WriteErrorKind::Templated {
@@ -164,22 +170,29 @@ impl FileEdit<'_> {
             });
         }
 
-        Ok(())
+        // Limits that allow everything leave the walk one thing to refuse: a repeated key.
+        check_at(Limits::ANY, self.target.format, path, value).map_err(|repeated| {
+            WriteErrorKind::Edit(
+                FormatError::data(self.target.format)
+                    .with_path(repeated.path())
+                    .with_reason(REPEATED_KEY),
+            )
+        })
     }
 
-    /// Replays every recorded edit with the file's format, so a value the format cannot write
-    /// is refused now, with the format's own [`RenderError`](crate::RenderError).
-    fn replay(&self) -> Result<(), WriteError> {
-        let format = self.target.format;
+    /// Replays every recorded edit with the file's format, so an operation the format cannot
+    /// write is refused now, with the format's own [`FormatError`](crate::FormatError). The last
+    /// edit, the only one not yet checked, is then taken back.
+    fn replay_last(&mut self) -> Result<(), WriteError> {
+        let replayed = (self.edit)(self.target, self.text, &self.edits);
 
-        match (self.edit)(format, self.text, &self.edits) {
-            Some(edited) => edited.map(drop),
-            None => Err(WriteErrorKind::NotInSet {
-                path: self.target.path.clone(),
-                format,
-            }
-            .into()),
+        if let Err(error) = replayed {
+            self.edits.undo();
+
+            return Err(error);
         }
+
+        Ok(())
     }
 }
 

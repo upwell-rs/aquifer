@@ -10,8 +10,8 @@ use crate::WatchHint;
 use crate::format::Nil;
 use crate::managed::ConfigErrorKind;
 use crate::sources::Memory;
+use crate::sources::file::File;
 use crate::sources::origin::{Origin, Presence};
-use crate::sources::source::File;
 use crate::sources::source::Source;
 
 /// A `.lines` file read through the set of [`Lines`] alone.

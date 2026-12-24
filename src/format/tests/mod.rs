@@ -2,8 +2,6 @@
 //! so a test can tell which format of a set parsed or rendered a document. The parsing tests
 //! live with the set functions, in `aquifer-value`.
 
-#[cfg(feature = "write")]
-mod edit;
 mod render;
 
 use serde::de::DeserializeOwned;
@@ -43,7 +41,3 @@ test_format!(Alpha, "alpha", ["a", "shared"]);
 test_format!(Beta, "beta", ["b", "shared"]);
 test_format!(Gamma, "gamma", ["c"]);
 test_format!(Delta, "delta", ["d"]);
-#[cfg(feature = "write")]
-test_format!(Epsilon, "epsilon", ["e"]);
-#[cfg(feature = "write")]
-test_format!(Zeta, "zeta", ["z"]);

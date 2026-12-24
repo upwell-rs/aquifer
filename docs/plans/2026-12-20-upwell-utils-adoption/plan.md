@@ -606,12 +606,12 @@ aquifer:
     - `defaults!` on upwell's ids;
     - `lib.rs` re-exports at today's paths.
     done when: `just check`
-- [ ] **T8 — render and edit through upwell-format** — tier: standard; depends on: T7; branch `refactor/format/523/render-edit`; done when: `just check` passes
-  - [ ] **T8.1 — render on Pretty, EncodeSet and Format::LIMITS** — tier: standard; files: `src/format/mod.rs`, `src/format/render/**`, `src/format/{json,json5,ron,sonic,toml,yaml}.rs`;
+- [x] **T8 — render and edit through upwell-format** — tier: standard; depends on: T7; branch `refactor/format/523/render-edit`; done when: `just check` passes
+  - [x] **T8.1 — render on Pretty, EncodeSet and Format::LIMITS** — tier: standard; files: `src/format/mod.rs`, `src/format/render/**`, `src/format/{json,json5,ron,sonic,toml,yaml}.rs`;
     adds: Approach → Render and edit for render. The `Limits` walk reads `F::LIMITS`, and the per-format limits tables are deleted. `RenderError` is unchanged.
     tests: the existing render tests pass unchanged, and a writer error never appears as a `source`.
     done when: `cargo nextest run -p aquifer --all-features -E 'test(render)'`
-  - [ ] **T8.2 — edit through upwell-format** — tier: standard; depends on: T8.1; files: `src/format/edit/**` (deleted), `src/format/{toml,yaml,ron}/**` (editors deleted), `src/reload/edit/**`, `src/write/**`, `src/lib.rs`, `Cargo.toml` (`write` forwards `upwell-format/edit`; `toml_edit`, `jsonc-parser` and `yaml-edit` removed);
+  - [x] **T8.2 — edit through upwell-format** — tier: standard; depends on: T8.1; files: `src/format/edit/**` (deleted), `src/format/{toml,yaml,ron}/**` (editors deleted), `src/reload/edit/**`, `src/write/**`, `src/lib.rs`, `Cargo.toml` (`write` forwards `upwell-format/edit`; `toml_edit`, `jsonc-parser` and `yaml-edit` removed);
     adds:
     - Approach → Render and edit for editing: `Edits` built from `Node`s, `EditSet` dispatch by index through `Key::Id`, `WriteErrorKind::Edit(FormatError)`, and the transaction re-reading through the reader for the file's extension;
     - a test: with `json5` on, editing a `.json` file that holds a comment keeps the comment, writes strict JSON and reads back;
@@ -799,3 +799,43 @@ aquifer:
 - **Rejection reasons (2026-12-23, review of T7).** Why the tree refused a document is recorded on
   the decoding thread (`format/rejection.rs`), not looked for in the parser's text, which can quote
   the document. A custom format that decodes on another thread gets no reason, only the error.
+- **T8.1 as built (2026-12-23).** Output is byte for byte what it was: 3,904 trees rendered in all
+  six formats before and after, with no difference.
+  - TOML renders through `Toml`, not `Pretty<Toml>`, which would spread arrays over several lines.
+    JSON5 renders through `Json5`, since upwell-format has no pretty form for it.
+  - `RenderSet` still dispatches over aquifer's `Render`, not `EncodeSet<Node>`: the latter would
+    make a custom format encode `Node`, which is private.
+- **T8.2 as built (2026-12-23).** Old and new editors were compared on 136,230 edits through the
+  public API; no edit the old ones wrote correctly comes out with another value.
+  - `Source` gains `read_format`, a provided method: a path and the writer's id cannot tell a
+    `.json` file read by `Json5` from one its source reads strictly. An edit reads its file, before
+    and after the change, with that format, or with the writer when the reloader's set lacks it.
+  - A `set` of a table that repeats a key is refused at the key; `Edits` would keep the last one.
+  - `WriteErrorKind::Render` stays, as "Accepted changes" says, but no edit fails with it any more.
+  - Layout: TOML keeps the CRLF of existing lines (a new line ends in `\n`, upwell-utils#18), RON writes a new table or document as a struct, and a YAML map emptied
+    and filled again in one edit becomes flow style.
+  - Newly accepted: JSON5 floats with no fraction, and removing an integer key in YAML. Newly
+    refused: a string set over a bare RON unit variant, which would not read back.
+- **T8.2's breaking changes and how to migrate (2026-12-23).** The pull request lists them too.
+  - `Edit::open` and the methods of `Document` return `FormatError`, and `Document::set` takes a
+    `format::Value`.
+  - A custom format that used `Rewrite<Self>` with `Render` uses `Rewrite<Self, Self>` and
+    implements `Encode<Value>`.
+  - `EditSet::edit` takes the index `FormatSet::find_writer` gives, and returns a plain `Result`.
+  - `Edits::new()` takes no file, and `set` and `remove` take path segments.
+  - `WriteErrorKind::Shape` is gone: match `WriteErrorKind::Edit` and read `path()` and `reason()`.
+- **Fix-up on T8: an empty string (2026-12-23).** Setting a value to `""` was refused in every
+  format, before this plan too: `ConfigStr::parse("")` had no segment where `ConfigStr::literal("")`
+  has one, so the two never compared equal. `crates/aquifer-value/src/parse.rs` changes with it,
+  outside T8's files. The same round does the tidying T7's gate deferred (F38, F39).
+- **T8's review round (2026-12-23).** The review found faults that were there before this plan too;
+  the branch fixes them, outside T8's files where needed.
+  - A source whose whole document reads as null, such as an empty or commented-out YAML file, wiped
+    every layer below it. It now adds nothing, for profile selection too. A null below a key still
+    replaces.
+  - Such a file could not be edited; it is now edited like a new one. A file that spells out `null`
+    is refused with `WriteErrorKind::Edit`, where it was `NotATable`.
+  - `FileEdit::remove` checks the removal at once; a refused one used to fail the next `set`.
+  - New opt-in feature `float_roundtrip`, an owner decision (Q53): `Json` reads every float exactly.
+    Without it, saving some long decimals is refused with `Verify` and the file stays as it was. It
+    is the third documented exception in `AGENTS.md`.

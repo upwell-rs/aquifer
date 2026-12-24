@@ -35,9 +35,11 @@ impl Written {
     pub(super) fn of(edits: &Edits, file: &ConfigValue) -> Self {
         let mut leaves = Vec::new();
 
-        for path in edits.set_paths() {
-            if let Some(node) = file.get_path(path) {
-                collect(path.to_string(), node, &mut leaves);
+        for segments in edits.set_paths() {
+            let path = segments.join(".");
+
+            if let Some(node) = file.get_path(&path) {
+                collect(path, node, &mut leaves);
             }
         }
 

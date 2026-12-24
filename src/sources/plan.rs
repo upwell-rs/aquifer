@@ -6,7 +6,7 @@ use std::marker::PhantomData;
 use super::origin::Origin;
 use super::source::Source;
 #[cfg(feature = "write")]
-use super::write::WriteTarget;
+use super::write::Candidate;
 use crate::format::{ConfigFormats, Enabled};
 use crate::managed::{ConfigError, ConfigErrorKind};
 use crate::{Codec, ConfigValue, ResolverChain, WatchHint, decode_in};
@@ -145,7 +145,7 @@ pub struct Read {
     pub(super) probe: Option<Probe>,
     /// The source's write target, recorded as a candidate each time the read is layered.
     #[cfg(feature = "write")]
-    pub(super) target: Option<WriteTarget>,
+    pub(super) candidate: Option<Candidate>,
 }
 
 impl Read {

@@ -63,6 +63,18 @@ fn emitted(value: &ConfigValue) -> String {
     compact(&emit::Emitter::new(&Root::new(None)).value(value))
 }
 
+#[cfg(all(feature = "json", feature = "float_roundtrip"))]
+#[test]
+fn a_long_json_float_is_embedded_exactly() {
+    let tokens = expanded(
+        "defaults.json",
+        "{\"ratio\": 0.9452706955539223}",
+        quote!(, format = Json),
+    );
+
+    assert!(tokens.contains("0.9452706955539223f64"), "{tokens}");
+}
+
 #[cfg(feature = "toml")]
 #[test]
 fn expands_table() {

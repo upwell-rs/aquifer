@@ -15,6 +15,7 @@
 mod compose;
 pub(crate) mod engine;
 mod env;
+mod file;
 mod files;
 mod origin;
 mod pattern;
@@ -27,13 +28,14 @@ pub(crate) mod write;
 
 pub use compose::{BoxedPlan, Chain, Plans, Sources};
 pub use env::{Env, EnvError};
+pub use file::File;
 pub use files::{Files, Inherit, Narrowing};
 pub use origin::{Origin, Presence};
 pub use pattern::{FilePattern, InvalidName, PatternError};
 pub use plan::{Flow, Nothing, Phase, Plan, Probe, Read, Requests, Round, Single};
 #[cfg(feature = "profiles")]
 pub use profile::{ProfilePlan, Select, Selector};
-pub use source::{File, Memory, Source};
+pub use source::{Memory, Source};
 #[cfg(feature = "write")]
 pub use write::WriteTarget;
 

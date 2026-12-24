@@ -1,16 +1,13 @@
-//! The shared tree as a serde document, for the built-in formats, whose writers are all serde
-//! serializers: the inverse of the formats' readers.
+//! The shared tree as a serde document, the inverse of the formats' readers: what rendering and
+//! editing write.
 
 use serde::{Serialize, Serializer};
 
-use super::limits::Limits;
-use super::{RenderError, RenderErrorKind};
 use crate::ConfigValue;
-use crate::format::FormatId;
 
 /// A node of the tree as serde sees it. A string leaf is written as its source text, so its
 /// placeholders stay `${…}` and are never resolved.
-pub(in crate::format) struct Node<'a>(pub(in crate::format) &'a ConfigValue);
+pub(crate) struct Node<'a>(pub(crate) &'a ConfigValue);
 
 impl Serialize for Node<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -40,26 +37,4 @@ fn serialize_int<S: Serializer>(int: i128, serializer: S) -> Result<S::Ok, S::Er
     }
 
     serializer.serialize_i128(int)
-}
-
-/// Renders `value` with a serde writer, after checking it against the format's `limits`.
-///
-/// The writer's own error is dropped rather than kept as a source: its message may quote the
-/// node it rejected, and a [`RenderError`] never holds a value. The checks run first, so the
-/// writer rejecting a checked tree is a gap in `limits`, reported at the root.
-pub(in crate::format) fn render_with<'a, E>(
-    format: FormatId,
-    limits: &Limits,
-    value: &'a ConfigValue,
-    write: impl FnOnce(&Node<'a>) -> Result<String, E>,
-) -> Result<String, RenderError> {
-    limits.check(format, value)?;
-
-    write(&Node(value)).map_err(|_| {
-        RenderError::new(
-            format,
-            "",
-            RenderErrorKind::Unsupported("the format's writer rejected the tree"),
-        )
-    })
 }

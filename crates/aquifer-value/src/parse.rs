@@ -1,3 +1,5 @@
+//! The `${key}` placeholder grammar: parsing a string into segments, and rendering them back.
+
 use std::iter::Peekable;
 use std::str::Chars;
 
@@ -10,7 +12,8 @@ use crate::value::{Placeholder, Segment, StrKind};
 /// Grammar (single pass, no regex): `${key}` and `${key:default}` are placeholders;
 /// `$$` collapses to a literal `$` (so `$${X}` is the literal text `${X}`); a lone
 /// `$` not followed by `{` is a literal `$`. An unterminated `${` is an error.
-/// Nesting and recursive defaults are out of scope in v1.
+/// Nesting and recursive defaults are out of scope in v1. An empty text is one empty literal, as
+/// [`ConfigStr::literal`](crate::ConfigStr::literal) builds it.
 pub(crate) fn parse_template(raw: &str) -> Result<(Vec<Segment>, StrKind), ParseError> {
     let mut segments: Vec<Segment> = Vec::new();
     let mut literal = String::new();
@@ -46,7 +49,7 @@ pub(crate) fn parse_template(raw: &str) -> Result<(Vec<Segment>, StrKind), Parse
         }
     }
 
-    if !literal.is_empty() {
+    if !literal.is_empty() || segments.is_empty() {
         segments.push(Segment::Literal(literal));
     }
 
@@ -101,11 +104,10 @@ fn read_default(chars: &mut Peekable<Chars<'_>>) -> Result<String, ParseError> {
     Ok(default)
 }
 
-/// Classifies parsed segments. An empty or single-literal string is `Literal`; a
+/// Classifies parsed segments. A single literal is `Literal`; a
 /// lone placeholder is `FullPlaceholder`; anything else is `Templated`.
 fn classify(segments: &[Segment]) -> StrKind {
     match segments {
-        [] => StrKind::Literal,
         [Segment::Literal(_)] => StrKind::Literal,
         [Segment::Placeholder(_)] => StrKind::FullPlaceholder,
         _ => StrKind::Templated,

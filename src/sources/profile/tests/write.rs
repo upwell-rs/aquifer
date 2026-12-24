@@ -14,6 +14,7 @@ use crate::sources::{Files, ProfilePlan, Select, Selector, WriteTarget};
 fn candidate(path: &Path, present: bool) -> Candidate {
     Candidate {
         target: WriteTarget::new(path, Lines::ID),
+        reader: Lines::ID,
         present,
     }
 }

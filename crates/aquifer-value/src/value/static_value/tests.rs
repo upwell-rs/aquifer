@@ -87,6 +87,13 @@ fn an_invalid_template_is_its_literal_text() {
 }
 
 #[test]
+fn an_empty_str_is_the_empty_literal() {
+    let value = StaticValue::Str("").to_value();
+
+    assert_eq!(value, ConfigValue::Str(ConfigStr::literal("")));
+}
+
+#[test]
 fn scalars_map_to_the_variant_of_the_same_name() {
     let cases = [
         (StaticValue::Null, ConfigValue::Null),

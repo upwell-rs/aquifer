@@ -11,7 +11,7 @@ use super::source::Source;
 #[cfg(feature = "write")]
 use super::write::{Candidate, ReadOverride};
 use crate::format::ConfigFormats;
-use crate::managed::{BaseLayer, ConfigError, ConfigErrorKind, merge_into};
+use crate::managed::{BaseLayer, ConfigError, ConfigErrorKind, merge_document};
 use crate::{ConfigValue, ResolverChain, WatchHint};
 
 /// The most rounds a plan may take, so a plan that never finishes fails instead of spinning.
@@ -218,10 +218,10 @@ impl Layers {
 
                     self.reads.push(Read {
                         origin,
+                        #[cfg(feature = "write")]
+                        candidate: Candidate::of(&*source, value.as_ref()),
                         value,
                         probe,
-                        #[cfg(feature = "write")]
-                        target: source.write_target(),
                     });
                 }
 
@@ -256,11 +256,8 @@ impl Layers {
         };
 
         #[cfg(feature = "write")]
-        if let Some(target) = &read.target {
-            self.writable.push(Candidate {
-                target: target.clone(),
-                present: read.value.is_some(),
-            });
+        if let Some(candidate) = &read.candidate {
+            self.writable.push(candidate.clone());
         }
 
         let Some(value) = &read.value else {
@@ -273,7 +270,7 @@ impl Layers {
             entries.retain(|(name, _)| name != key);
         }
 
-        merge_into(&mut self.root, value);
+        merge_document(&mut self.root, value);
         debug!(target: "aquifer", origin = %read.origin, "merged config source");
         self.origins.push(read.origin.clone());
 
