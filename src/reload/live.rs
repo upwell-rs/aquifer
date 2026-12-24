@@ -1,16 +1,13 @@
 //! The typed live handle a binding publishes into.
 
-use std::fmt;
-use std::sync::{Arc, Weak};
-
-use arc_swap::ArcSwap;
-
 use crate::managed::ConfigSnapshot;
 
 /// A live, typed view of one bound config path.
 ///
 /// Cloning is cheap and every clone observes the same value. [`get`](Self::get) is a
-/// lock-free load that returns the value published by the latest committed reload.
+/// lock-free load, a guard that dereferences to the value published by the latest committed
+/// reload; [`snapshot`](Self::snapshot) returns an owned `Arc<T>` of it, for a value held for
+/// long or across an `.await`.
 ///
 /// Each read is atomic on its own and a handle never moves backwards. Once a commit (or a
 /// [`Reloader::reload`](super::Reloader::reload)) returns, every handle shows at least that
@@ -18,84 +15,15 @@ use crate::managed::ConfigSnapshot;
 /// Two separate reads, of two handles or of a handle and
 /// [`Reloader::get`](super::Reloader::get), can still fall on either side of a concurrent
 /// commit.
-pub struct Live<T> {
-    cell: Arc<ArcSwap<Published<T>>>,
-}
+///
+/// This is [`upwell_live::Live`], carrying the config snapshot each record was built from.
+pub type Live<T> = upwell_live::Live<T, ConfigSnapshot>;
 
 /// One published value with the generation and dependency snapshot it came from.
-pub(crate) struct Published<T> {
-    pub(crate) generation: u64,
-    pub(crate) value: Arc<T>,
-    pub(crate) snapshot: ConfigSnapshot,
-}
+pub(crate) type Published<T> = upwell_live::Published<T, ConfigSnapshot>;
 
-impl<T> Live<T> {
-    pub(crate) fn new(value: T, snapshot: ConfigSnapshot, generation: u64) -> Self {
-        let published = Published {
-            generation,
-            value: Arc::new(value),
-            snapshot,
-        };
+/// The write half of a binding's cell.
+pub(crate) type Publisher<T> = upwell_live::Publisher<T, ConfigSnapshot>;
 
-        Self {
-            cell: Arc::new(ArcSwap::from_pointee(published)),
-        }
-    }
-
-    /// The current value.
-    pub fn get(&self) -> Arc<T> {
-        Arc::clone(&self.cell.load().value)
-    }
-
-    /// The reload generation that last changed this value (`0` for the initial load). An
-    /// unchanged binding keeps its generation across later reloads, and this is a separate
-    /// load from [`get`](Self::get).
-    pub fn generation(&self) -> u64 {
-        self.cell.load().generation
-    }
-
-    /// The current published record.
-    pub(crate) fn current(&self) -> Arc<Published<T>> {
-        self.cell.load_full()
-    }
-
-    pub(crate) fn downgrade(&self) -> Weak<ArcSwap<Published<T>>> {
-        Arc::downgrade(&self.cell)
-    }
-}
-
-impl<T> Clone for Live<T> {
-    fn clone(&self) -> Self {
-        Self {
-            cell: Arc::clone(&self.cell),
-        }
-    }
-}
-
-impl<T: fmt::Debug> fmt::Debug for Live<T> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let current = self.cell.load();
-
-        formatter
-            .debug_struct("Live")
-            .field("generation", &current.generation)
-            .field("value", &current.value)
-            .finish()
-    }
-}
-
-/// Publishes `next` into `cell` unless the cell already holds a newer generation, so a
-/// commit that finishes publishing late never overwrites a later commit's value.
-pub(crate) fn publish<T>(cell: &ArcSwap<Published<T>>, next: &Arc<Published<T>>) {
-    if cell.load().generation >= next.generation {
-        return;
-    }
-
-    cell.rcu(|current| {
-        if current.generation < next.generation {
-            Arc::clone(next)
-        } else {
-            Arc::clone(current)
-        }
-    });
-}
+/// The weak write half a binding holds, so a dropped handle stops being reloaded.
+pub(crate) type WeakPublisher<T> = upwell_live::WeakPublisher<T, ConfigSnapshot>;

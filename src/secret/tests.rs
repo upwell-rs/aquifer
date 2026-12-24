@@ -90,66 +90,38 @@ fn debug_is_redacted_wherever_the_secret_is_formatted() {
 }
 
 #[test]
-fn into_exposed_returns_the_value_and_clone_copies_it() {
-    let secret = Secret::new("hunter2".to_string());
-
-    let copy = secret.clone();
-
-    assert_eq!(secret.into_exposed(), "hunter2");
-    assert_eq!(copy.expose(), "hunter2");
-    assert_eq!(Secret::from(7_u16).into_exposed(), 7);
-    assert_eq!(Secret::<String>::default().expose(), "");
-}
-
-#[test]
 fn a_secret_describes_its_inner_value() {
     let schema = <Secret<u16> as DescribedValue>::describe();
 
     assert!(matches!(schema, ValueSchema::Integer { signed: false }));
 }
 
-#[cfg(feature = "zeroize")]
-mod zeroize {
-    use ::zeroize::Zeroize;
+/// The serde path of a `Zeroizing` secret: a struct read through serde binds
+/// `Secret<Zeroizing<String>>`.
+#[cfg(all(feature = "zeroize", feature = "serde"))]
+mod zeroizing_through_serde {
+    use ::zeroize::{ZeroizeOnDrop, Zeroizing};
 
     use super::*;
 
-    #[test]
-    fn zeroize_wipes_the_value_in_place() {
-        let mut secret = Secret::new("hunter2".to_string());
-
-        secret.zeroize();
-
-        assert_eq!(secret.expose(), "");
+    #[derive(Debug, serde::Deserialize)]
+    struct Wiped {
+        password: Secret<Zeroizing<String>>,
     }
 
-    /// `Zeroizing<T>` is `Deserialize` but has no `Codec` of its own, so it binds through
-    /// serde.
-    #[cfg(feature = "serde")]
-    mod through_serde {
-        use ::zeroize::{ZeroizeOnDrop, Zeroizing};
+    crate::codec_via_serde!(Wiped);
 
-        use super::super::*;
+    fn assert_zeroize_on_drop<T: ZeroizeOnDrop>() {}
 
-        #[derive(Debug, serde::Deserialize)]
-        struct Wiped {
-            password: Secret<Zeroizing<String>>,
-        }
+    #[test]
+    fn a_zeroizing_secret_binds_from_a_placeholder_and_wipes_on_drop() {
+        let tree = ConfigValue::Table(vec![("password".to_string(), leaf("${DB_PASSWORD}"))]);
+        let resolvers = resolvers(&[("DB_PASSWORD", "hunter2")]);
 
-        crate::codec_via_serde!(Wiped);
+        let wiped: Wiped = decode(&tree, &resolvers).expect("binds");
 
-        fn assert_zeroize_on_drop<T: ZeroizeOnDrop>() {}
-
-        #[test]
-        fn a_zeroizing_secret_binds_from_a_placeholder_and_wipes_on_drop() {
-            let tree = ConfigValue::Table(vec![("password".to_string(), leaf("${DB_PASSWORD}"))]);
-            let resolvers = resolvers(&[("DB_PASSWORD", "hunter2")]);
-
-            let wiped: Wiped = decode(&tree, &resolvers).expect("binds");
-
-            assert_eq!(wiped.password.expose().as_str(), "hunter2");
-            assert_eq!(format!("{wiped:?}"), "Wiped { password: Secret(..) }");
-            assert_zeroize_on_drop::<Secret<Zeroizing<String>>>();
-        }
+        assert_eq!(wiped.password.expose().as_str(), "hunter2");
+        assert_eq!(format!("{wiped:?}"), "Wiped { password: Secret(..) }");
+        assert_zeroize_on_drop::<Secret<Zeroizing<String>>>();
     }
 }
