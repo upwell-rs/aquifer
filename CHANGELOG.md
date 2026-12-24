@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0-pre.2](https://github.com/upwell-rs/aquifer/compare/v0.1.0-pre.1...v0.1.0-pre.2) - 2026-12-24
+
+### Other
+
+- *(format)* [**breaking**] render and edit config through upwell-format (upwell-rs/upwell#523) ([#112](https://github.com/upwell-rs/aquifer/pull/112))
+- *(format)* [**breaking**] parse config through upwell-format ([#523](https://github.com/upwell-rs/aquifer/pull/523)) ([#109](https://github.com/upwell-rs/aquifer/pull/109))
+- *(reload)* [**breaking**] Secret and Live come from upwell-secret and upwell-live (upwell#523) ([#108](https://github.com/upwell-rs/aquifer/pull/108))
+
 ## [0.1.0-pre.1](https://github.com/upwell-rs/aquifer/compare/v0.0.0...v0.1.0-pre.1) - 2026-12-07
 
 ### Added
